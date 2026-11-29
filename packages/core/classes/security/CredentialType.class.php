@@ -42,7 +42,7 @@ class CredentialType extends Model {
 
             'secret_template' => [
                 'type'        => 'string',
-                'usage'       => 'text/json',
+                'usage'       => 'text/plain',
                 'description' => 'Template copied into the secret of a new credential.',
                 'required'    => true
             ]
