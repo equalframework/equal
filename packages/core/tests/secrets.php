@@ -364,5 +364,112 @@ $tests = [
                         CredentialType::id($credential_type_id)->delete(true);
                     }
                 }
+        ],
+
+    '6106' => [
+            'description' => 'Credential secret input: an instance keeps the input null and stores only the encrypted secret payload.',
+            'arrange'     => function () {
+                    if(
+                        !function_exists('sodium_crypto_secretbox')
+                        || !defined('CIPHER_KEY')
+                        || strlen((string) constant('CIPHER_KEY')) === 0
+                    ) {
+                        return [
+                            'id'          => 0,
+                            'unavailable' => true
+                        ];
+                    }
+
+                    $suffix = bin2hex(random_bytes(4));
+                    $credential_type = CredentialType::create([
+                            'code'            => "credential_secret_input_test_6106_{$suffix}",
+                            'description'     => 'Credential type used by the credential instance secret integration test.',
+                            'secret_template' => '{"token":""}'
+                        ])
+                        ->read(['id'])
+                        ->first();
+
+                    $credential = Credential::draft([
+                            'name'               => 'Credential instance secret test',
+                            'credential_type_id' => $credential_type['id']
+                        ])
+                        ->read(['id'])
+                        ->first();
+
+                    return [
+                        'id'                 => $credential['id'] ?? 0,
+                        'credential_type_id' => $credential_type['id'] ?? 0,
+                        'secret'             => '{"token":"instance-secret"}',
+                        'unavailable'        => false
+                    ];
+                },
+            'act'         => function ($fixtures) {
+                    if($fixtures['unavailable']) {
+                        return $fixtures;
+                    }
+
+                    Credential::id($fixtures['id'])->update([
+                        'secret_input' => $fixtures['secret'],
+                        'state'        => 'instance'
+                    ]);
+
+                    $instance_input_rejected = false;
+                    try {
+                        Credential::id($fixtures['id'])->update([
+                            'secret_input' => '{"token":"replacement"}',
+                            'state'        => 'instance'
+                        ]);
+                    }
+                    catch(Exception $e) {
+                        $instance_input_rejected = strpos($e->getMessage(), 'secret_not_editable') !== false;
+                    }
+
+                    $credential = Credential::id($fixtures['id'])
+                        ->read(['state', 'secret', 'secret_input'])
+                        ->first();
+
+                    ['db' => $db] = eQual::inject(['db']);
+                    $stored_records = $db->getRecords(
+                        Credential::getModelTable(),
+                        ['state', 'secret', 'secret_input'],
+                        [$fixtures['id']]
+                    );
+                    $stored_credential = $db->fetchArray($stored_records);
+
+                    return $fixtures + [
+                        'state'                   => $credential['state'] ?? null,
+                        'loaded_secret'           => $credential['secret'] ?? null,
+                        'loaded_secret_input'     => $credential['secret_input'] ?? null,
+                        'stored_state'            => $stored_credential['state'] ?? null,
+                        'stored_secret'           => $stored_credential['secret'] ?? null,
+                        'stored_secret_input'     => $stored_credential['secret_input'] ?? null,
+                        'instance_input_rejected' => $instance_input_rejected
+                    ];
+                },
+            'assert'      => function ($result) {
+                    $stored_secret = $result['stored_secret'] ?? null;
+
+                    return !$result['unavailable']
+                        && ($result['id'] ?? 0) > 0
+                        && ($result['state'] ?? null) === 'instance'
+                        && ($result['stored_state'] ?? null) === 'instance'
+                        && ($result['loaded_secret'] ?? null) === $result['secret']
+                        && is_null($result['loaded_secret_input'] ?? null)
+                        && is_null($result['stored_secret_input'] ?? null)
+                        && ($result['instance_input_rejected'] ?? false)
+                        && is_string($stored_secret)
+                        && strpos($stored_secret, 'eqsecret:v1:') === 0
+                        && strpos($stored_secret, $result['secret']) === false;
+                },
+            'rollback'    => function ($result) {
+                    $id = $result['id'] ?? 0;
+                    if($id > 0) {
+                        Credential::id($id)->delete(true);
+                    }
+                    $credential_type_id = $result['credential_type_id'] ?? 0;
+                    if($credential_type_id > 0) {
+                        CredentialType::id($credential_type_id)->delete(true);
+                    }
+                }
         ]
 ];

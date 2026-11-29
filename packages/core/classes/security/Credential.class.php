@@ -98,7 +98,7 @@ class Credential extends Model {
         return $result;
     }
 
-    protected static function computeSecretInput($credential_type_id): ?string {
+    protected static function computeSecretInput(int $credential_type_id): ?string {
 
         $credentialType = CredentialType::id($credential_type_id)
             ->read(['secret_template'])
@@ -111,10 +111,6 @@ class Credential extends Model {
         $self->read(['state', 'secret_input']);
 
         foreach($self as $id => $credential) {
-            if($credential['state'] !== 'draft') {
-                continue;
-            }
-
             self::id($id)->write(['secret' => $credential['secret_input'], 'secret_input' => null]);
         }
     }
