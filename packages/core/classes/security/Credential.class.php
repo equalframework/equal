@@ -37,6 +37,30 @@ class Credential extends Model {
                 'description' => 'Encrypted credential payload.',
                 'required'    => true,
                 'readonly'    => true
+            ],
+
+            'secret_input' => [
+                'type'        => 'string',
+                'usage'       => 'text/json',
+                'description' => 'Write-only credential payload input.',
+                'default'     => function($values=[]) {
+                    if(($values['state'] ?? null) !== 'draft') {
+                        return null;
+                    }
+
+                    return self::computeSecretInput($values['credential_type_id'] ?? 0);
+                },
+                'onupdate'    => 'onupdateSecretInput'
+            ]
+        ];
+    }
+
+    public static function getActions(): array {
+        return [
+            'update_secret' => [
+                'description' => 'Stores the credential secret supplied through the write-only input.',
+                'policies'    => ['secret_editable'],
+                'function'    => 'doUpdateSecret'
             ]
         ];
     }
@@ -44,7 +68,8 @@ class Credential extends Model {
     public static function getOperationPolicies(): array {
         return [
             EQ_R_UPDATE => [
-                'secret' => ['secret_editable']
+                'secret'        => ['secret_editable'],
+                'secret_input'  => ['secret_editable']
             ]
         ];
     }
@@ -59,42 +84,78 @@ class Credential extends Model {
     }
 
     public static function onchange($event, $values, $self): array {
-        if(!isset($event['credential_type_id'])) {
-            return [];
-        }
+        $result = [];
 
-        $state = $values['state'] ?? null;
-        if($self->count() > 0) {
-            $credential = $self->read(['state'])->first();
-            $state = $credential['state'] ?? $state;
-        }
+        if(array_key_exists('credential_type_id', $event)) {
+            $state = $values['state'] ?? null;
+            $has_secret = false;
 
-        if($state !== 'draft') {
-            return [];
-        }
+            if($self->count() > 0) {
+                $credential = $self
+                    ->read(['state', 'secret'])
+                    ->first();
 
-        $credential_type = CredentialType::id($event['credential_type_id'])
+                $state = $credential['state'] ?? $state;
+                $has_secret = isset($credential['secret']) && strlen($credential['secret']) > 0;
+            }
+
+            if($state !== 'draft' || $has_secret) {
+                return [];
+            }
+
+            $result['secret_input'] = self::computeSecretInput($event['credential_type_id']);
+        }
+        return $result;
+    }
+
+    protected static function computeSecretInput($credential_type_id): ?string {
+
+        $credentialType = CredentialType::id($credential_type_id)
             ->read(['secret_template'])
             ->first();
 
-        if(!$credential_type) {
-            return [];
-        }
-
-        return [
-            'secret' => $credential_type['secret_template']
-        ];
+        return $credentialType['secret_template'] ?? null;
     }
 
-    protected static function policySecretEditable($self): array {
-        $result = [];
+    protected static function onupdateSecretInput($self, $values): void {
+        $secret_input = $values['secret_input'] ?? null;
+        if(!is_string($secret_input) || strlen($secret_input) === 0) {
+            return;
+        }
 
         $self->read(['state']);
 
         foreach($self as $id => $credential) {
             if($credential['state'] !== 'draft') {
+                continue;
+            }
+
+            self::id($id)->do('update_secret', ['secret' => $secret_input]);
+        }
+    }
+
+    protected static function doUpdateSecret($self, $values): void {
+        $self->update([
+            'secret'       => $values['secret'],
+            'secret_input' => null,
+            'state'        => 'draft'
+        ]);
+    }
+
+    protected static function policySecretEditable($self): array {
+        $result = [];
+
+        $self->read(['state', 'secret']);
+
+        foreach($self as $id => $credential) {
+            if($credential['state'] !== 'draft') {
                 $result[$id] = [
                     'secret_not_editable' => 'The credential secret can only be updated while the credential is in draft state.'
+                ];
+            }
+            elseif(isset($credential['secret']) && strlen($credential['secret']) > 0) {
+                $result[$id] = [
+                    'secret_already_defined' => 'The credential secret cannot be updated once it has been defined.'
                 ];
             }
         }

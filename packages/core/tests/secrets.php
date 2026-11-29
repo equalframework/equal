@@ -37,7 +37,8 @@ $tests = [
 
                     $credential = Credential::create([
                             'name'               => 'Secret usage integration test',
-                            'credential_type_id' => $credential_type['id']
+                            'credential_type_id' => $credential_type['id'],
+                            'secret'             => 'credential-secret-integration-value'
                         ])
                         ->read(['id'])
                         ->first();
@@ -187,7 +188,7 @@ $tests = [
         ],
 
     '6103' => [
-            'description' => 'Credential onchange: selecting a credential type copies its secret template while the credential is in draft.',
+            'description' => 'Credential onchange: selecting a credential type copies its secret template to the write-only input while the credential is in draft.',
             'arrange'     => function () {
                     $credential_type = CredentialType::create([
                             'code'            => 'credential_onchange_test_6103',
@@ -201,13 +202,14 @@ $tests = [
                             'name'               => 'Credential onchange draft test',
                             'credential_type_id' => $credential_type['id']
                         ])
-                        ->read(['id'])
+                        ->read(['id', 'secret_input'])
                         ->first();
 
                     return [
-                        'id'                 => $credential['id'] ?? 0,
-                        'credential_type_id' => $credential_type['id'] ?? 0,
-                        'secret_template'    => '{"token":""}'
+                        'id'                   => $credential['id'] ?? 0,
+                        'credential_type_id'   => $credential_type['id'] ?? 0,
+                        'secret_template'      => '{"token":""}',
+                        'default_secret_input' => $credential['secret_input'] ?? null
                     ];
                 },
             'act'         => function ($fixtures) {
@@ -220,12 +222,13 @@ $tests = [
                     ]);
 
                     return $fixtures + [
-                        'secret' => $result['secret'] ?? null
+                        'secret_input' => $result['secret_input'] ?? null
                     ];
                 },
             'assert'      => function ($result) {
                     return ($result['id'] ?? 0) > 0
-                        && ($result['secret'] ?? null) === $result['secret_template'];
+                        && ($result['default_secret_input'] ?? null) === $result['secret_template']
+                        && ($result['secret_input'] ?? null) === $result['secret_template'];
                 },
             'rollback'    => function ($result) {
                     $id = $result['id'] ?? 0;
@@ -273,12 +276,83 @@ $tests = [
                     ]);
 
                     return $fixtures + [
-                        'secret_was_replaced' => array_key_exists('secret', $result)
+                        'secret_input_was_replaced' => array_key_exists('secret_input', $result)
                     ];
                 },
             'assert'      => function ($result) {
                     return ($result['id'] ?? 0) > 0
-                        && !($result['secret_was_replaced'] ?? true);
+                        && !($result['secret_input_was_replaced'] ?? true);
+                },
+            'rollback'    => function ($result) {
+                    $id = $result['id'] ?? 0;
+                    if($id > 0) {
+                        Credential::id($id)->delete(true);
+                    }
+                    $credential_type_id = $result['credential_type_id'] ?? 0;
+                    if($credential_type_id > 0) {
+                        CredentialType::id($credential_type_id)->delete(true);
+                    }
+                }
+        ],
+
+    '6105' => [
+            'description' => 'Credential secret input: the first draft value is stored as the secret and is no longer exposed through the input.',
+            'arrange'     => function () {
+                    $credential_type = CredentialType::create([
+                            'code'            => 'credential_secret_input_test_6105',
+                            'description'     => 'Credential type used by the credential secret input integration test.',
+                            'secret_template' => '{"token":""}'
+                        ])
+                        ->read(['id'])
+                        ->first();
+
+                    $credential = Credential::draft([
+                            'name'               => 'Credential secret input draft test',
+                            'credential_type_id' => $credential_type['id']
+                        ])
+                        ->read(['id'])
+                        ->first();
+
+                    return [
+                        'id'                 => $credential['id'] ?? 0,
+                        'credential_type_id' => $credential_type['id'] ?? 0,
+                        'secret'             => '{"token":"stored"}'
+                    ];
+                },
+            'act'         => function ($fixtures) {
+                    Credential::id($fixtures['id'])->update([
+                        'secret_input' => $fixtures['secret'],
+                        'state'        => 'draft'
+                    ]);
+
+                    $second_update_rejected = false;
+                    try {
+                        Credential::id($fixtures['id'])->update([
+                            'secret_input' => '{"token":"replacement"}',
+                            'state'        => 'draft'
+                        ]);
+                    }
+                    catch(Exception $e) {
+                        $second_update_rejected = strpos($e->getMessage(), 'secret_already_defined') !== false;
+                    }
+
+                    $credential = Credential::id($fixtures['id'])
+                        ->read(['state', 'secret', 'secret_input'])
+                        ->first();
+
+                    return $fixtures + [
+                        'state'                  => $credential['state'] ?? null,
+                        'stored_secret'          => $credential['secret'] ?? null,
+                        'secret_input'           => $credential['secret_input'] ?? null,
+                        'second_update_rejected' => $second_update_rejected
+                    ];
+                },
+            'assert'      => function ($result) {
+                    return ($result['id'] ?? 0) > 0
+                        && ($result['state'] ?? null) === 'draft'
+                        && ($result['stored_secret'] ?? null) === $result['secret']
+                        && is_null($result['secret_input'] ?? null)
+                        && ($result['second_update_rejected'] ?? false);
                 },
             'rollback'    => function ($result) {
                     $id = $result['id'] ?? 0;

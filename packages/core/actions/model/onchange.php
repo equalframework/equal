@@ -121,12 +121,6 @@ if(method_exists($params['entity'], 'onchange')) {
     $object_id = (int) ($params['id'] ?: ($values['id'] ?? 0));
     $self = $params['entity']::ids($object_id > 0 ? [$object_id] : [])->read(['state'])->lang($params['lang']);
 
-    $is_draft = false;
-    if($self->count() > 0) {
-        $object = $self->first();
-        $is_draft = ($object['state'] ?? null) === 'draft';
-    }
-
     // inject parameters based on the target method signature
 
     /** @var ReflectionMethod */
@@ -227,10 +221,7 @@ if(method_exists($params['entity'], 'onchange')) {
             $value = serialize($value);
         }
         elseif($f = $model->getField($field)) {
-            // Draft objects may expose onchange-generated secret values; other states keep the default redaction.
-            if($f->getUsage()->getType() !== 'secret' || !$is_draft) {
-                $value = $adapter->adaptOut($value, $f->getUsage());
-            }
+            $value = $adapter->adaptOut($value, $f->getUsage());
         }
         else {
             trigger_error('APP::invalid field '.$field, EQ_REPORT_WARNING);
