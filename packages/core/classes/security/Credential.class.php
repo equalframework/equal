@@ -108,7 +108,7 @@ class Credential extends Model {
     }
 
     protected static function onupdateSecretInput($self, $values): void {
-        $self->read(['state', 'secret_input']);
+        $self->read(['secret_input']);
 
         foreach($self as $id => $credential) {
             self::id($id)->write(['secret' => $credential['secret_input'], 'secret_input' => null]);
@@ -118,15 +118,10 @@ class Credential extends Model {
     protected static function policySecretEditable($self): array {
         $result = [];
 
-        $self->read(['state', 'secret']);
+        $self->read(['secret']);
 
         foreach($self as $id => $credential) {
-            if($credential['state'] !== 'draft') {
-                $result[$id] = [
-                    'secret_not_editable' => 'The credential secret can only be updated while the credential is in draft state.'
-                ];
-            }
-            elseif(isset($credential['secret']) && strlen($credential['secret']) > 0) {
+            if(isset($credential['secret']) && strlen($credential['secret']) > 0) {
                 $result[$id] = [
                     'secret_already_defined' => 'The credential secret cannot be updated once it has been defined.'
                 ];
