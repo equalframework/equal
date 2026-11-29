@@ -35,7 +35,6 @@ class Credential extends Model {
                 'type'        => 'string',
                 'usage'       => 'secret',
                 'description' => 'Encrypted credential payload.',
-                'required'    => true,
                 'readonly'    => true
             ],
 
@@ -50,17 +49,8 @@ class Credential extends Model {
 
                     return self::computeSecretInput($values['credential_type_id'] ?? 0);
                 },
-                'onupdate'    => 'onupdateSecretInput'
-            ]
-        ];
-    }
-
-    public static function getActions(): array {
-        return [
-            'update_secret' => [
-                'description' => 'Stores the credential secret supplied through the write-only input.',
-                'policies'    => ['secret_editable'],
-                'function'    => 'doUpdateSecret'
+                'onupdate'    => 'onupdateSecretInput',
+                'required'    => true
             ]
         ];
     }
@@ -118,28 +108,15 @@ class Credential extends Model {
     }
 
     protected static function onupdateSecretInput($self, $values): void {
-        $secret_input = $values['secret_input'] ?? null;
-        if(!is_string($secret_input) || strlen($secret_input) === 0) {
-            return;
-        }
-
-        $self->read(['state']);
+        $self->read(['state', 'secret_input']);
 
         foreach($self as $id => $credential) {
             if($credential['state'] !== 'draft') {
                 continue;
             }
 
-            self::id($id)->do('update_secret', ['secret' => $secret_input]);
+            self::id($id)->write(['secret' => $credential['secret_input'], 'secret_input' => null]);
         }
-    }
-
-    protected static function doUpdateSecret($self, $values): void {
-        $self->update([
-            'secret'       => $values['secret'],
-            'secret_input' => null,
-            'state'        => 'draft'
-        ]);
     }
 
     protected static function policySecretEditable($self): array {
