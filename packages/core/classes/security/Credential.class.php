@@ -58,6 +58,34 @@ class Credential extends Model {
         ];
     }
 
+    public static function onchange($event, $values, $self): array {
+        if(!isset($event['credential_type_id'])) {
+            return [];
+        }
+
+        $state = $values['state'] ?? null;
+        if($self->count() > 0) {
+            $credential = $self->read(['state'])->first();
+            $state = $credential['state'] ?? $state;
+        }
+
+        if($state !== 'draft') {
+            return [];
+        }
+
+        $credential_type = CredentialType::id($event['credential_type_id'])
+            ->read(['secret_template'])
+            ->first();
+
+        if(!$credential_type) {
+            return [];
+        }
+
+        return [
+            'secret' => $credential_type['secret_template']
+        ];
+    }
+
     protected static function policySecretEditable($self): array {
         $result = [];
 

@@ -184,5 +184,111 @@ $tests = [
                         CredentialType::id($credential_type_id)->delete(true);
                     }
                 }
+        ],
+
+    '6103' => [
+            'description' => 'Credential onchange: selecting a credential type copies its secret template while the credential is in draft.',
+            'arrange'     => function () {
+                    $credential_type = CredentialType::create([
+                            'code'            => 'credential_onchange_test_6103',
+                            'description'     => 'Credential type used by the credential onchange integration test.',
+                            'secret_template' => '{"token":""}'
+                        ])
+                        ->read(['id'])
+                        ->first();
+
+                    $credential = Credential::draft([
+                            'name'               => 'Credential onchange draft test',
+                            'credential_type_id' => $credential_type['id']
+                        ])
+                        ->read(['id'])
+                        ->first();
+
+                    return [
+                        'id'                 => $credential['id'] ?? 0,
+                        'credential_type_id' => $credential_type['id'] ?? 0,
+                        'secret_template'    => '{"token":""}'
+                    ];
+                },
+            'act'         => function ($fixtures) {
+                    $result = eQual::run('do', 'core_model_onchange', [
+                        'entity'  => Credential::class,
+                        'id'      => $fixtures['id'],
+                        'changes' => [
+                            'credential_type_id' => $fixtures['credential_type_id']
+                        ]
+                    ]);
+
+                    return $fixtures + [
+                        'secret' => $result['secret'] ?? null
+                    ];
+                },
+            'assert'      => function ($result) {
+                    return ($result['id'] ?? 0) > 0
+                        && ($result['secret'] ?? null) === $result['secret_template'];
+                },
+            'rollback'    => function ($result) {
+                    $id = $result['id'] ?? 0;
+                    if($id > 0) {
+                        Credential::id($id)->delete(true);
+                    }
+                    $credential_type_id = $result['credential_type_id'] ?? 0;
+                    if($credential_type_id > 0) {
+                        CredentialType::id($credential_type_id)->delete(true);
+                    }
+                }
+        ],
+
+    '6104' => [
+            'description' => 'Credential onchange: selecting a credential type does not replace the secret outside the draft state.',
+            'arrange'     => function () {
+                    $credential_type = CredentialType::create([
+                            'code'            => 'credential_onchange_test_6104',
+                            'description'     => 'Credential type used by the credential onchange integration test.',
+                            'secret_template' => '{"token":"replacement"}'
+                        ])
+                        ->read(['id'])
+                        ->first();
+
+                    $credential = Credential::create([
+                            'name'               => 'Credential onchange instance test',
+                            'credential_type_id' => $credential_type['id'],
+                            'secret'             => '{"token":"existing"}'
+                        ])
+                        ->read(['id'])
+                        ->first();
+
+                    return [
+                        'id'                 => $credential['id'] ?? 0,
+                        'credential_type_id' => $credential_type['id'] ?? 0
+                    ];
+                },
+            'act'         => function ($fixtures) {
+                    $result = eQual::run('do', 'core_model_onchange', [
+                        'entity'  => Credential::class,
+                        'id'      => $fixtures['id'],
+                        'changes' => [
+                            'credential_type_id' => $fixtures['credential_type_id']
+                        ]
+                    ]);
+
+                    return $fixtures + [
+                        'secret_was_replaced' => array_key_exists('secret', $result)
+                    ];
+                },
+            'assert'      => function ($result) {
+                    return ($result['id'] ?? 0) > 0
+                        && !($result['secret_was_replaced'] ?? true);
+                },
+            'rollback'    => function ($result) {
+                    $id = $result['id'] ?? 0;
+                    if($id > 0) {
+                        Credential::id($id)->delete(true);
+                    }
+                    $credential_type_id = $result['credential_type_id'] ?? 0;
+                    if($credential_type_id > 0) {
+                        CredentialType::id($credential_type_id)->delete(true);
+                    }
+                }
         ]
 ];
