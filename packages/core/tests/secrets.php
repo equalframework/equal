@@ -30,15 +30,17 @@ $tests = [
                     $credential_type = CredentialType::create([
                             'code'            => 'secret_usage_integration_test_6101',
                             'description'     => 'Credential type used by the secret usage integration test.',
-                            'secret_template' => 'credential-secret-integration-value'
+                            'secret_template' => '{"token":"credential-secret-integration-value"}'
                         ])
                         ->read(['id'])
                         ->first();
 
-                    $credential = Credential::create([
+                    $credential = Credential::draft([
                             'name'               => 'Secret usage integration test',
-                            'credential_type_id' => $credential_type['id'],
-                            'secret'             => 'credential-secret-integration-value'
+                            'credential_type_id' => $credential_type['id']
+                        ])
+                        ->update([
+                            'secret_input' => '{"token":"credential-secret-integration-value"}'
                         ])
                         ->read(['id'])
                         ->first();
@@ -73,7 +75,7 @@ $tests = [
                         'stored_is_encrypted' => is_string($stored_value)
                             && strpos($stored_value, 'eqsecret:v1:') === 0
                             && strpos($stored_value, 'credential-secret-integration-value') === false,
-                        'loaded_is_clear' => $loaded_value === 'credential-secret-integration-value'
+                        'loaded_is_clear' => $loaded_value === '{"token":"credential-secret-integration-value"}'
                     ];
                 },
             'assert'      => function ($result) {
@@ -111,17 +113,19 @@ $tests = [
                     $credential_type = CredentialType::create([
                             'code'            => 'secret_usage_integration_test_6102',
                             'description'     => 'Credential type used by the secret usage integration test.',
-                            'secret_template' => 'unused-secret-template'
+                            'secret_template' => '{"token":""}'
                         ])
                         ->read(['id'])
                         ->first();
 
                     $ids = [];
                     foreach(['A', 'B'] as $suffix) {
-                        $credential = Credential::create([
+                        $credential = Credential::draft([
                                 'name'               => "Secret usage integration test {$suffix}",
-                                'credential_type_id' => $credential_type['id'],
-                                'secret'             => 'repeated-secret-integration-value'
+                                'credential_type_id' => $credential_type['id']
+                            ])
+                            ->update([
+                                'secret_input' => '{"token":"repeated-secret-integration-value"}'
                             ])
                             ->read(['id'])
                             ->first();
@@ -253,10 +257,12 @@ $tests = [
                         ->read(['id'])
                         ->first();
 
-                    $credential = Credential::create([
+                    $credential = Credential::draft([
                             'name'               => 'Credential onchange instance test',
-                            'credential_type_id' => $credential_type['id'],
-                            'secret'             => '{"token":"existing"}'
+                            'credential_type_id' => $credential_type['id']
+                        ])
+                        ->update([
+                            'secret_input' => '{"token":"existing"}'
                         ])
                         ->read(['id'])
                         ->first();
@@ -321,15 +327,13 @@ $tests = [
                 },
             'act'         => function ($fixtures) {
                     Credential::id($fixtures['id'])->update([
-                        'secret_input' => $fixtures['secret'],
-                        'state'        => 'draft'
+                        'secret_input' => $fixtures['secret']
                     ]);
 
                     $second_update_rejected = false;
                     try {
                         Credential::id($fixtures['id'])->update([
-                            'secret_input' => '{"token":"replacement"}',
-                            'state'        => 'draft'
+                            'secret_input' => '{"token":"replacement"}'
                         ]);
                     }
                     catch(Exception $e) {
@@ -349,7 +353,7 @@ $tests = [
                 },
             'assert'      => function ($result) {
                     return ($result['id'] ?? 0) > 0
-                        && ($result['state'] ?? null) === 'draft'
+                        && ($result['state'] ?? null) === 'instance'
                         && ($result['stored_secret'] ?? null) === $result['secret']
                         && is_null($result['secret_input'] ?? null)
                         && ($result['second_update_rejected'] ?? false);
@@ -409,19 +413,17 @@ $tests = [
                     }
 
                     Credential::id($fixtures['id'])->update([
-                        'secret_input' => $fixtures['secret'],
-                        'state'        => 'instance'
+                        'secret_input' => $fixtures['secret']
                     ]);
 
                     $instance_input_rejected = false;
                     try {
                         Credential::id($fixtures['id'])->update([
-                            'secret_input' => '{"token":"replacement"}',
-                            'state'        => 'instance'
+                            'secret_input' => '{"token":"replacement"}'
                         ]);
                     }
                     catch(Exception $e) {
-                        $instance_input_rejected = strpos($e->getMessage(), 'secret_not_editable') !== false;
+                        $instance_input_rejected = strpos($e->getMessage(), 'secret_already_defined') !== false;
                     }
 
                     $credential = Credential::id($fixtures['id'])
