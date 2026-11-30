@@ -318,11 +318,10 @@ class ObjectManager extends Service {
 
                 $parent = '\\' . $parent_class;
                 /*
-                * #security #security-risk-cwe-94
-                *
-                * Runtime subclass generation for virtual models.
-                * Every interpolated class and namespace identifier is validated as a PHP identifier before reaching eval().
-                */
+                 * #security #security-risk-cwe-94
+                 * Runtime subclass generation for virtual models.
+                 * Every interpolated class and namespace identifier is validated as a PHP identifier before reaching eval().
+                 */
                 eval("namespace $namespace {
                     class $class_name extends $parent {
                         public static function getModelClass(): string {
