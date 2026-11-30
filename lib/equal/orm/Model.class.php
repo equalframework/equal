@@ -249,7 +249,7 @@ class Model implements \ArrayAccess, \Iterator {
      * #compat
      * #[\ReturnTypeWillChange]
      */
-    public function offsetGet($field)/*: mixed*/ {
+    public function offsetGet($field): mixed {
         /*
         // #todo
         if(!isset($this->schema[$field])) {
@@ -274,7 +274,7 @@ class Model implements \ArrayAccess, \Iterator {
      * #compat
      * #[\ReturnTypeWillChange]
      */
-    public function current()/*: mixed*/ {
+    public function current(): mixed {
         return current($this->values);
     }
 

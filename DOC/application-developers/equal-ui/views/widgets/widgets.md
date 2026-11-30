@@ -140,21 +140,64 @@ For a complete list of available usages, refer to [content-type specifications](
 
 ## Styling
 
-Widgets support simple, built-in styling properties that control visual appearance without requiring custom CSS. These properties follow consistent naming conventions and can be combined to create diverse visual effects.
+View items rendered by a widget can customize their appearance through `widget.styles`. A static style map is interpreted by `Widget.applyStyling()`; it is not an arbitrary CSS declaration block. Unsupported keys are ignored.
+
+```json
+{
+  "type": "field",
+  "value": "status",
+  "widget": {
+    "styles": {
+      "text_color": "#166534",
+      "text_weight": "600",
+      "text_align": "center",
+      "background_color": "#dcfce7",
+      "border_radius": 5
+    }
+  }
+}
+```
 
 ### Supported Style Properties
 
-| **PROPERTY**       | **TYPE** | **DESCRIPTION**                                                 |
-| ------------------ | -------- | --------------------------------------------------------------- |
-| `text_color`       | `string` | Text color (CSS color name or hex code)                         |
-| `text_weight`      | `string` | Font weight (e.g., `bold`, `500`, `700`)                        |
-| `text_width`       | `string` | Text width (CSS syntax, e.g., `100%`, `200px`)                  |
-| `text_align`       | `string` | Horizontal text alignment (`left`, `center`, `right`)           |
-| `text_padding`     | `string` | Inner spacing around text (CSS syntax, e.g., `4px`, `0.25rem`)  |
-| `text_decoration`  | `string` | Text decoration (e.g., `underline`, `overline`, `line-through`) |
-| `background_color` | `string` | Background color (CSS color name or hex code)                   |
-| `border_color`     | `string` | Border color (CSS color name or hex code)                       |
-| `border_radius`    | `string` | Border corner radius (CSS syntax, e.g., `4px`, `0.25rem`)       |
+| Property | Accepted value | Applied result |
+| --- | --- | --- |
+| `text_decoration` | `"underline"` | Adds `border-bottom: solid 1px black`. Other decoration values are currently ignored. |
+| `text_color` | CSS color | Sets `color`. |
+| `text_weight` | CSS font weight, such as `bold`, `500`, or `700` | Sets `font-weight`. |
+| `text_width` | Number, numeric string, or `"auto"` | Sets both `width` and `min-width`. Numeric values are converted to pixels. |
+| `text_padding` | CSS padding value, such as `4px`, `4px 8px`, or `0.25rem` | Sets `padding`. |
+| `text_align` | CSS text alignment, commonly `left`, `center`, or `right` | Sets `text-align`. When centered without an explicit `text_padding`, left and right padding are reset to `0`. |
+| `background_color` | CSS color | Sets `background-color`. |
+| `border_radius` | Number, numeric string, or `"auto"` | Sets `border-radius`. Numeric values are converted to pixels. |
+| `border_color` | CSS color | Sets `border-color`. A visible border also requires a border style and width from the widget's existing CSS. |
+
+`text_width` and `border_radius` do not preserve CSS units: the client parses a string as an integer and emits pixels. For example, `"200px"` becomes `200px`, but `"100%"` also becomes `100px`. Prefer a number or a plain numeric string for these two properties.
+
+### Widget-Level Styling Options
+
+`applyStyling()` also recognizes two options directly on `widget`, as siblings of `styles`:
+
+| Property | Accepted value | Applied result |
+| --- | --- | --- |
+| `wrap` | Boolean-like value | When truthy, adds the `sb-string-wrap` class to the widget root element. |
+| `margin` | CSS margin value | When truthy, sets `margin` on the styled element. |
+
+```json
+{
+  "type": "field",
+  "value": "description",
+  "widget": {
+    "wrap": true,
+    "margin": "4px 0",
+    "styles": {
+      "text_padding": "4px 8px",
+      "background_color": "#f3f4f6",
+      "border_radius": 4
+    }
+  }
+}
+```
 
 ### Color Values
 
@@ -167,18 +210,19 @@ Colors can be specified as:
 
 ### Conditional Styling
 
-Styling supports two modes of application:
+`styles` supports two shapes:
 
-1.  **Static Styling**: Apply fixed styles that do not change based on field values or context.
-2.  **Dynamic Styling**: Use conditional logic in the view configuration to apply different styles based on field values or other conditions (e.g., highlight overdue tasks in red).
+1. **Static styling:** an object containing the supported properties.
+2. **Conditional styling:** an array of style sets containing `visible` and `apply`.
 
-This allows for resolution of styles directly in the view configuration. This way, widgets never need to be aware of:
+Each conditional style set accepts:
 
-* The domain
-* The user
-* The object state
+| Property | Type | Description |
+| --- | --- | --- |
+| `visible` | `boolean` or domain array | Controls whether the style set is merged. If omitted, the set is applied. Domains can use the current `object`, `user`, `parent`, and `env` evaluation context. |
+| `apply` | object | Contains any of the supported style properties listed above. |
 
-Furthermore, this allows a default style to be applied, which can then be overloaded by a more specific style when certain conditions are met.
+Applicable sets are merged in declaration order, so a later set overrides earlier properties. An unconditional first set can therefore provide defaults.
 
 **Static Styling:**
 
@@ -187,7 +231,7 @@ Furthermore, this allows a default style to be applied, which can then be overlo
   "styles": {
     "text_align": "center",
     "background_color": "#dcfce7",
-    "border_radius": "5px"
+    "border_radius": 5
   }
 }
 ```
@@ -216,6 +260,7 @@ Here the widget will always have centered text, a light green background, and ro
 
 Here the widget will have a default light green background, but if the `status` field equals `cancelled`, the background will change to light red.
 
+Conditional arrays are currently resolved for scalar items in list layouts and by widgets that explicitly call the style resolver, notably label and one-to-many widgets. Use the static object form for other widget/layout combinations.
 
 
 ---
