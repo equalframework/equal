@@ -45,6 +45,16 @@
 		"access_tokens_ids":{"label":"Access tokens", "description": "Access tokens owned by the user.", "help": "This list contains the access tokens issued to the user."}
 	},
 	"view": {
+		"form.default": {
+			"name": "User form",
+			"description": "User account details.",
+			"actions": {
+				"action.change_password": {
+					"label": "Change password",
+					"description": "Change this user's password."
+				}
+			}
+		},
 		"identification":{"label":"Identification"},
 		"ok":{"label":"Connect"},
 		"subscribe":{"label":"Create an account"},

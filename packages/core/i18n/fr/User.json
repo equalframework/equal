@@ -101,6 +101,16 @@
         }
     },
     "view": {
+        "form.default": {
+            "name": "Formulaire utilisateur",
+            "description": "Détails du compte utilisateur.",
+            "actions": {
+                "action.change_password": {
+                    "label": "Modifier le mot de passe",
+                    "description": "Modifier le mot de passe de cet utilisateur."
+                }
+            }
+        },
         "group.user": {
             "label": "Infos de l'utilisateur"
         },

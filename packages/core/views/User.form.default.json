@@ -1,6 +1,25 @@
 {
     "name": "User",
     "description": "Basic form for displaying User.",
+    "actions": [
+        {
+            "id": "action.change_password",
+            "label": "Change password",
+            "description": "Change this user's password.",
+            "controller": "core_user_pass-update",
+            "params": {
+                "user_id": "object.id"
+            },
+            "visible": [
+                [
+                    ["admins", "in", "user.groups"]
+                ],
+                [
+                    ["object.id", "=", "user.id"]
+                ]
+            ]
+        }
+    ],
     "layout": {
         "groups": [
             {

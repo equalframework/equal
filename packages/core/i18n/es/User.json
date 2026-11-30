@@ -109,6 +109,12 @@
        "form.default": {
           "name": "Formulario del usuario",
           "description": "",
+          "actions": {
+             "action.change_password": {
+                "label": "Cambiar la contraseña",
+                "description": "Cambiar la contraseña de este usuario."
+             }
+          },
           "layout": {
              "group.user": {
                 "label": "Información del usuario"

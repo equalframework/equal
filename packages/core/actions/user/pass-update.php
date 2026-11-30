@@ -13,7 +13,7 @@ use core\User;
     'params'        => [
         'user_id' => [
             'type'              => 'many2one',
-            'foreign_object'    => 'identity\User',
+            'foreign_object'    => User::getType(),
             'description'       => 'Identifier of the user to update (when not current user).',
             'default'           => 0
         ],
@@ -78,7 +78,7 @@ if(!$targetUser) {
     throw new Exception("user_not_found", EQ_ERROR_INVALID_USER);
 }
 
-if(!$user_id || ($target_user_id !== $user_id && !$access->hasRight(EQ_R_MANAGE, User::getType(), [$target_user_id]))) {
+if(!$user_id || ($target_user_id !== $user_id && !$access->hasGroup('admins', $user_id))) {
     throw new Exception("restricted_operation", EQ_ERROR_NOT_ALLOWED);
 }
 
