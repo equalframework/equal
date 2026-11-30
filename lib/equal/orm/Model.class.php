@@ -318,7 +318,7 @@ class Model implements \ArrayAccess, \Iterator {
                 'type'              => 'string',
                 'usage'             => 'text/plain:200',
                 'readonly'          => true,
-                'default'           => static::getModelClass()
+                'default'           => static::getModelScope() ?? static::getModelClass()
             ],
             'creator' => [
                 'type'              => 'many2one',

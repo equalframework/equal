@@ -1960,7 +1960,7 @@ class ObjectManager extends Service {
                 }
             }
             // `model` is exclusively controlled by the ORM and cannot be supplied by callers.
-            $creation_array['model'] = $class::getModelClass();
+            $creation_array['model'] = $class::getModelScope() ?? $class::getModelClass();
 
             // append mandatory unique fields (set as INDEX in DBMS)
             $uniques = $object->getUnique();
