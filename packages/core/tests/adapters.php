@@ -937,12 +937,16 @@ $tests = [
                     $adapter = new DataAdapterSqlText();
                     $first = $adapter->adaptOut('clear value', 'secret/api-key');
                     $second = $adapter->adaptOut('clear value', 'secret/api-key');
-                    $payload = base64_decode(substr($first, strlen('eqsecret:v1:')), true);
+                    $prefix = '$eq$1$';
+                    $envelope = substr($first, strlen($prefix));
+                    [$key_id, $encoded_payload] = explode('$', $envelope, 2);
+                    $payload = base64_decode($encoded_payload, true);
                     $nonce = substr($payload, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
                     $ciphertext = substr($payload, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
                     $key = hex2bin(constant('CIPHER_KEY'));
                     return $first !== $second
-                        && strpos($first, 'eqsecret:v1:') === 0
+                        && strpos($first, $prefix) === 0
+                        && $key_id === md5($key)
                         && sodium_crypto_secretbox_open($ciphertext, $nonce, $key) === 'clear value'
                         && $adapter->adaptIn($first, 'secret/api-key') === 'clear value'
                         && $adapter->adaptIn($second, 'secret/api-key') === 'clear value';
@@ -985,7 +989,7 @@ $tests = [
                     }
                     $adapter = new DataAdapterSqlText();
                     $payload = $adapter->adaptOut('clear value', 'secret/private-key');
-                    $offset = strlen('eqsecret:v1:');
+                    $offset = strrpos($payload, '$') + 1;
                     $payload[$offset] = $payload[$offset] === 'A' ? 'B' : 'A';
                     try {
                         $adapter->adaptIn($payload, 'secret/private-key');
@@ -1068,6 +1072,61 @@ $tests = [
                     $uppercase_key = $decode_secret_key->invoke($adapter, str_repeat('AB', 32));
                     return strlen($lowercase_key) === 32
                         && strlen($uppercase_key) === 32;
+                },
+            'assert'        =>  function($result) {
+                    return ($result === true);
+                }
+        ],
+    '4132' => [
+            'description'   =>  'SQL secret adapter: key identifier mismatch is reported before decryption',
+            'act'           =>  function () {
+                    if(
+                        !function_exists('sodium_crypto_secretbox')
+                        || !defined('CIPHER_KEY')
+                        || strlen((string) constant('CIPHER_KEY')) === 0
+                    ) {
+                        return true;
+                    }
+                    $adapter = new DataAdapterSqlText();
+                    $payload = $adapter->adaptOut('clear value', 'secret/api-key');
+                    $offset = strlen('$eq$1$');
+                    $payload[$offset] = $payload[$offset] === '0' ? '1' : '0';
+                    try {
+                        $adapter->adaptIn($payload, 'secret/api-key');
+                    }
+                    catch(\Exception $e) {
+                        return $e->getMessage() === 'secret_key_mismatch'
+                            && $e->getCode() === EQ_ERROR_INVALID_CONFIG;
+                    }
+                    return false;
+                },
+            'assert'        =>  function($result) {
+                    return ($result === true);
+                }
+        ],
+    '4133' => [
+            'description'   =>  'SQL secret adapter: legacy payloads are rejected',
+            'act'           =>  function () {
+                    if(
+                        !function_exists('sodium_crypto_secretbox')
+                        || !defined('CIPHER_KEY')
+                        || strlen((string) constant('CIPHER_KEY')) === 0
+                    ) {
+                        return true;
+                    }
+                    $key = hex2bin(constant('CIPHER_KEY'));
+                    $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+                    $payload = 'eqsecret:v1:' . base64_encode(
+                        $nonce . sodium_crypto_secretbox('clear value', $nonce, $key)
+                    );
+                    try {
+                        (new DataAdapterSqlText())->adaptIn($payload, 'secret/api-key');
+                    }
+                    catch(\Exception $e) {
+                        return $e->getMessage() === 'invalid_secret_payload'
+                            && $e->getCode() === EQ_ERROR_INVALID_PARAM;
+                    }
+                    return false;
                 },
             'assert'        =>  function($result) {
                     return ($result === true);

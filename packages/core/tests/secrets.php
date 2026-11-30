@@ -73,7 +73,7 @@ $tests = [
 
                     return $fixtures + [
                         'stored_is_encrypted' => is_string($stored_value)
-                            && strpos($stored_value, 'eqsecret:v1:') === 0
+                            && strpos($stored_value, '$eq$1$') === 0
                             && strpos($stored_value, 'credential-secret-integration-value') === false,
                         'loaded_is_clear' => $loaded_value === '{"token":"credential-secret-integration-value"}'
                     ];
@@ -160,8 +160,8 @@ $tests = [
                     return $fixtures + [
                         'both_are_encrypted' => is_string($first_value)
                             && is_string($second_value)
-                            && strpos($first_value, 'eqsecret:v1:') === 0
-                            && strpos($second_value, 'eqsecret:v1:') === 0
+                            && strpos($first_value, '$eq$1$') === 0
+                            && strpos($second_value, '$eq$1$') === 0
                             && strpos($first_value, 'repeated-secret-integration-value') === false
                             && strpos($second_value, 'repeated-secret-integration-value') === false,
                         'payloads_are_distinct' => $first_value !== $second_value
@@ -460,7 +460,7 @@ $tests = [
                         && is_null($result['stored_secret_input'] ?? null)
                         && ($result['instance_input_rejected'] ?? false)
                         && is_string($stored_secret)
-                        && strpos($stored_secret, 'eqsecret:v1:') === 0
+                        && strpos($stored_secret, '$eq$1$') === 0
                         && strpos($stored_secret, $result['secret']) === false;
                 },
             'rollback'    => function ($result) {
