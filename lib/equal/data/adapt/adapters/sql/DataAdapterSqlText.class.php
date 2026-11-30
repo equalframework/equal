@@ -13,7 +13,16 @@ use equal\orm\usages\Usage;
 
 class DataAdapterSqlText implements DataAdapter {
 
-    private const SECRET_PREFIX = 'eqsecret:v1:';
+    /**
+     * Stored secret envelope format: $eq$1$<key-id>$<payload>
+     *
+     * - eq         identifier of the eQual secret envelope.
+     * - 1          version of the envelope format.
+     * - key-id     lowercase MD5 hex digest of the decoded CIPHER_KEY (32 characters), used to detect a key mismatch.
+     * - payload    base64 encoding of nonce + cipher text.
+     */
+    private const SECRET_PREFIX = '$eq$1$';
+    private const SECRET_KEY_ID_LENGTH = 32;
 
     public function getType() {
         return 'sql/text';
@@ -85,7 +94,7 @@ class DataAdapterSqlText implements DataAdapter {
         $key = $this->getSecretKey();
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
         $payload = $nonce . sodium_crypto_secretbox($value, $nonce, $key);
-        return self::SECRET_PREFIX . base64_encode($payload);
+        return self::SECRET_PREFIX . $this->getSecretKeyId($key) . '$' . base64_encode($payload);
     }
 
     private function decryptSecret(string $value): string {
@@ -96,7 +105,29 @@ class DataAdapterSqlText implements DataAdapter {
             throw new \Exception('invalid_secret_payload', EQ_ERROR_INVALID_PARAM);
         }
 
-        $encoded_payload = substr($value, strlen(self::SECRET_PREFIX));
+        $envelope = substr($value, strlen(self::SECRET_PREFIX));
+        $separator_position = strpos($envelope, '$');
+        if($separator_position === false) {
+            trigger_error('ORM::secret - Invalid secret payload format.', EQ_REPORT_ERROR);
+            throw new \Exception('invalid_secret_payload', EQ_ERROR_INVALID_PARAM);
+        }
+
+        $key_id = substr($envelope, 0, $separator_position);
+        if(
+            strlen($key_id) !== self::SECRET_KEY_ID_LENGTH
+            || !ctype_xdigit($key_id)
+            || strtolower($key_id) !== $key_id
+        ) {
+            trigger_error('ORM::secret - Invalid secret key identifier.', EQ_REPORT_ERROR);
+            throw new \Exception('invalid_secret_payload', EQ_ERROR_INVALID_PARAM);
+        }
+
+        if(!hash_equals($key_id, $this->getSecretKeyId($key))) {
+            trigger_error('ORM::secret - Secret key identifier does not match CIPHER_KEY.', EQ_REPORT_ERROR);
+            throw new \Exception('secret_key_mismatch', EQ_ERROR_INVALID_CONFIG);
+        }
+
+        $encoded_payload = substr($envelope, $separator_position + 1);
         $payload = base64_decode($encoded_payload, true);
         $minimum_length = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES;
 
@@ -110,8 +141,8 @@ class DataAdapterSqlText implements DataAdapter {
         }
 
         $nonce = substr($payload, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $ciphertext = substr($payload, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $result = sodium_crypto_secretbox_open($ciphertext, $nonce, $key);
+        $cipher = substr($payload, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $result = sodium_crypto_secretbox_open($cipher, $nonce, $key);
 
         if($result === false) {
             trigger_error('ORM::secret - Secret payload authentication failed.', EQ_REPORT_ERROR);
@@ -119,6 +150,18 @@ class DataAdapterSqlText implements DataAdapter {
         }
 
         return $result;
+    }
+
+    /**
+     * Returns a non-security fingerprint used only to identify the encryption key.
+     */
+    private function getSecretKeyId(string $key): string {
+        /*
+         * #security #security-risk-cwe-327 #security-risk-cwe-328
+         * MD5 is used only as a stable key identifier, not as a security measure.
+         * Secrets encryption/decryption is exclusively enforced by sodium_crypto_secretbox functions.
+         */
+        return md5($key);
     }
 
     private function getSecretKey(): string {
