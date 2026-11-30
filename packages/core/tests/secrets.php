@@ -220,6 +220,9 @@ $tests = [
                     $result = eQual::run('do', 'core_model_onchange', [
                         'entity'  => Credential::class,
                         'id'      => $fixtures['id'],
+                        'values'  => [
+                            'secret_input' => $fixtures['default_secret_input']
+                        ],
                         'changes' => [
                             'credential_type_id' => $fixtures['credential_type_id']
                         ]
