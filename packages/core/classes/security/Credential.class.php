@@ -79,25 +79,24 @@ class Credential extends Model {
     public static function onchange($event, $values, $self): array {
         $result = [];
 
-        if(array_key_exists('credential_type_id', $event)) {
-            $state = $values['state'] ?? null;
-            $has_secret = false;
+        if(array_key_exists('credential_type_id', $values) || array_key_exists('credential_type_id', $event) || array_key_exists('description', $event)) {
+            $credential_type_id = array_key_exists('credential_type_id', $event)
+                ? (int) $event['credential_type_id']
+                : (int) ($values['credential_type_id'] ?? 0);
+            $description = array_key_exists('description', $event)
+                ? (string) ($event['description'] ?? '')
+                : (string) ($values['description'] ?? '');
+            $credential_type = CredentialType::id($credential_type_id)
+                ->read(['code'])
+                ->first();
 
-            if($self->count() > 0) {
-                $credential = $self
-                    ->read(['state', 'secret'])
-                    ->first();
+            $result['name'] = trim(($credential_type['code'] ?? '').' '.$description);
+        }
 
-                $state = $credential['state'] ?? $state;
-                $has_secret = isset($credential['secret']) && strlen($credential['secret']) > 0;
-            }
-
-            if($state !== 'draft' || $has_secret) {
-                return [];
-            }
-
+        if(array_key_exists('credential_type_id', $event) && array_key_exists('secret_input', $values)) {
             $result['secret_input'] = self::computeDefaultSecretInput($event['credential_type_id']);
         }
+
         return $result;
     }
 
