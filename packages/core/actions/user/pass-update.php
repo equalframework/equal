@@ -20,7 +20,8 @@ use core\User;
         'token' => [
             'type'              => 'string',
             'description'       => 'access token in case of password recovery with email',
-            'default'           => ''
+            'default'           => '',
+            'visible'           => false
         ],
         'password' => [
             'type'              => 'string',

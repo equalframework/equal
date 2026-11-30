@@ -12,10 +12,12 @@
             },
             "visible": [
                 [
-                    ["admins", "in", "user.groups"]
+                    ["admins", "in", "user.groups"],
+                    ["object.id", "<>", 1]
                 ],
                 [
-                    ["object.id", "=", "user.id"]
+                    ["object.id", "=", "user.id"],
+                    ["object.id", "<>", 1]
                 ]
             ]
         }
