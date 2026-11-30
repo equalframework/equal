@@ -69,6 +69,7 @@ class DataAdapterSqlText implements DataAdapter {
         $result = (string) $value;
         switch($usage->getType()) {
             case 'password':
+                // #todo - use a dedicated private method hashPassword
                 if(substr($result, 0, 4) != '$2y$') {
                     $result = password_hash($result, PASSWORD_BCRYPT);
                 }
