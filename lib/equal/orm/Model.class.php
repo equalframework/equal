@@ -318,7 +318,7 @@ class Model implements \ArrayAccess, \Iterator {
                 'type'              => 'string',
                 'usage'             => 'text/plain:200',
                 'readonly'          => true,
-                'default'           => static::getModelScope() ?? static::class
+                'default'           => static::getModelClass()
             ],
             'creator' => [
                 'type'              => 'many2one',
@@ -373,6 +373,15 @@ class Model implements \ArrayAccess, \Iterator {
      * @return string
      */
     public static function getType() {
+        return static::class;
+    }
+
+    /**
+     * Returns the canonical model class stored in the `model` field.
+     * This is the source of truth for persistent model identity, including for virtual classes,
+     * and, unlike `getModelScope()`, it never returns null.
+     */
+    public static function getModelClass(): string {
         return static::class;
     }
 

@@ -130,7 +130,9 @@ namespace {
     use core\tests\fixtures\get_table\trait_storage\StorageChild as TraitStorageChild;
     use core\tests\fixtures\get_table\trait_storage\StorageRoot as TraitStorageRoot;
     use core\email\Email;
+    use core\security\Credential;
     use core\security\factor\Passkey;
+    use core\test\Test as TestModel;
     use equal\orm\ObjectManager;
 
     $get_table = static function(string $class): string {
@@ -376,6 +378,51 @@ namespace {
                     'discriminator' => $virtual_class::getModelScope(),
                     'inherits_root' => ObjectManager::getObjectRootClass($virtual_class) === ObjectManager::getObjectRootClass(Passkey::class)
                 ];
+            }
+        ],
+
+        '1203' => [
+            'description'   => "A virtual root model persists the concrete class name without changing its null discriminator scope.",
+            'return'        => ['array'],
+            'expected'      => [
+                'model'        => Credential::class,
+                'scope_is_null' => true
+            ],
+            'test'          => function() {
+                $virtual_class = 'infra\\' . Credential::class;
+                $orm = ObjectManager::getInstance();
+
+                if(!$orm->getModel($virtual_class)) {
+                    return [];
+                }
+
+                return [
+                    'model'         => $virtual_class::getModelClass(),
+                    'scope_is_null' => is_null($virtual_class::getModelScope())
+                ];
+            }
+        ],
+
+        '1204' => [
+            'description'   => "Creating through a virtual root model stores the concrete class name.",
+            'return'        => ['string'],
+            'expected'      => TestModel::class,
+            'test'          => function() {
+                $virtual_class = 'infra\\' . TestModel::class;
+                $orm = ObjectManager::getInstance();
+                $id = $orm->create($virtual_class, ['string_short' => 'virtual']);
+
+                if(!is_int($id) || $id <= 0) {
+                    return '';
+                }
+
+                try {
+                    $objects = $orm->read($virtual_class, [$id], ['model']);
+                    return $objects[$id]['model'] ?? '';
+                }
+                finally {
+                    $orm->delete($virtual_class, [$id], true);
+                }
             }
         ]
 

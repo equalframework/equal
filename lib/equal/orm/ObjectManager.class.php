@@ -325,6 +325,9 @@ class ObjectManager extends Service {
                 */
                 eval("namespace $namespace {
                     class $class_name extends $parent {
+                        public static function getModelClass(): string {
+                            return $parent::getModelClass();
+                        }
                         public static function getModelScope(): ?string {
                             return $parent::getModelScope();
                         }
@@ -1957,7 +1960,7 @@ class ObjectManager extends Service {
                 }
             }
             // `model` is exclusively controlled by the ORM and cannot be supplied by callers.
-            $creation_array['model'] = $this->getObjectModelScope($class) ?? $class;
+            $creation_array['model'] = $class::getModelClass();
 
             // append mandatory unique fields (set as INDEX in DBMS)
             $uniques = $object->getUnique();
