@@ -32,22 +32,25 @@ class Credential extends Model {
             ],
 
             'secret' => [
-                'type'        => 'string',
-                'usage'       => 'secret',
-                'description' => 'Encrypted credential payload.',
-                'readonly'    => true
+                'type'          => 'string',
+                'usage'         => 'secret',
+                'description'   => 'For security reasons, this value cannot be displayed.',
+                'help'          => 'Encrypted credential payload, encrypted with private cipher key.',
+                'readonly'      => true
             ],
 
             'secret_input' => [
                 'type'        => 'string',
                 'usage'       => 'text/json',
                 'description' => 'Write-only credential payload input.',
+                'help'        => 'Temporary input initialized from the credential type secret template while the credential is in draft state.
+                    On update, its value is stored encrypted in `secret`, then cleared so it is not persisted nor returned.',
                 'default'     => function($values=[]) {
                     if(($values['state'] ?? null) !== 'draft') {
                         return null;
                     }
 
-                    return self::computeSecretInput($values['credential_type_id'] ?? 0);
+                    return self::computeDefaultSecretInput($values['credential_type_id'] ?? 0);
                 },
                 'onupdate'    => 'onupdateSecretInput',
                 'required'    => true
@@ -93,13 +96,12 @@ class Credential extends Model {
                 return [];
             }
 
-            $result['secret_input'] = self::computeSecretInput($event['credential_type_id']);
+            $result['secret_input'] = self::computeDefaultSecretInput($event['credential_type_id']);
         }
         return $result;
     }
 
-    protected static function computeSecretInput(int $credential_type_id): ?string {
-
+    protected static function computeDefaultSecretInput(int $credential_type_id): ?string {
         $credentialType = CredentialType::id($credential_type_id)
             ->read(['secret_template'])
             ->first();
