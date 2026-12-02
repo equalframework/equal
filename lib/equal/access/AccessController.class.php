@@ -33,9 +33,10 @@ class AccessController extends Service {
     private $default_rights;
 
     /**
-     * This method cannot be called directly (should be invoked through Singleton::getInstance).
+     * This method cannot be called directly (should be invoked through Singleton::getInstance)
+     * @phpstan-ignore constructor.unusedParameter (kept for service-container compatibility)
      */
-    protected function __construct() {
+    protected function __construct(Container $container) {
         $this->is_request_compliant = false;
         $this->complying_policy_id = 0;
         $this->permissionsTable = [];

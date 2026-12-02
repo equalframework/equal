@@ -16,8 +16,9 @@ class Scheduler extends Service {
 
     /**
      * This method cannot be called directly (should be invoked through Singleton::getInstance)
+     * @phpstan-ignore constructor.unusedParameter (kept for service-container compatibility)
      */
-    protected function __construct() {
+    protected function __construct(Container $container) {
     }
 
     public static function constants() {
