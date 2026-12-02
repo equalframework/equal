@@ -139,7 +139,7 @@ class Model implements \ArrayAccess, \Iterator {
         // get default values, set fields for default language, and mark fields as modified
         foreach($map_fields as $field => $descriptor) {
             // init related field instance
-            $f = new Field($descriptor, $field, $package_name);
+            $f = new Field($descriptor, $field, $class_name, $package_name);
             $this->fields[$field] = $f;
             $this->schema[$field] = $f->getDescriptor();
         }
