@@ -48,7 +48,7 @@ if(!$entityInstance) {
 $method_name = 'getRoles' ;
 $class = new ReflectionClass($entityInstance::getType());
 if(!($class->getMethod($method_name)->class == $entityInstance::getType())) {
-    equal::run('do','core_config_create-roles',['entity' => $entity->getFullName()], true);
+    eQual::run('do', 'core_config_create-roles', ['entity' => $entity->getFullName()], true);
 }
 
 

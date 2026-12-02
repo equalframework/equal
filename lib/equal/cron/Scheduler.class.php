@@ -17,7 +17,7 @@ class Scheduler extends Service {
     /**
      * This method cannot be called directly (should be invoked through Singleton::getInstance)
      */
-    protected function __construct(Container $container) {
+    protected function __construct() {
     }
 
     public static function constants() {

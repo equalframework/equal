@@ -342,9 +342,9 @@ class Signature extends Model {
         $common_name_words = preg_split('/\s+/', preg_replace('/\s*\(.*\)$/u', '', $subject['commonName']));
 
         $intersectWords = function (array $a, array $b) {
-            $aLower = array_map('mb_strtolower', $a);
+            // $aLower = array_map('mb_strtolower', $a);
             $bLower = array_map('mb_strtolower', $b);
-            $inter = array_uintersect_assoc($a, $a, function ($w1, $w2) use ($aLower, $bLower) {
+            $inter = array_uintersect_assoc($a, $a, function($w1, $w2) use($bLower) {
                 return (in_array(mb_strtolower($w1), $bLower)) ? 0 : 1;
             });
             return $inter;

@@ -43,12 +43,15 @@
     'access'        => [
         'visibility'    => 'protected'
     ],
+    /*
+    #todo - fix because overwritten by other response (should this be not cacheable?)
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'UTF-8',
         'accept-origin' => '*',
         'cacheable'     => false
     ],
+    */
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'utf-8',

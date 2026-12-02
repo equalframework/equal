@@ -19,6 +19,7 @@ use equal\services\Container;
  * @method static \equal\orm\Collection ids(int[] $ids=[]) Create a new Collection by using a list of objects identifiers.
  * @method static \equal\orm\Collection search(array $domain=[], array $params=[], string $lang=null) Create a new Collection by filtering existing objects with a given domain.
  * @method static \equal\orm\Collection create(mixed[] $values=null, $lang=null) Create a new Collection by creating a new object assigned with the given values.
+ * @method static \equal\orm\Collection draft(mixed[] $values = null, $lang = null) Create a new Collection by creation a new draft object assigned with the given values.
  *
  * List of static methods with variable parameters:
  * (These are magic methods to allow dynamic signature and prevent PHP strict errors & aot warnings.)
@@ -102,8 +103,7 @@ class Model implements \ArrayAccess, \Iterator {
             $constants = $called_class::constants();
             foreach($constants as $name) {
                 if(\config\defined($name) && !defined($name)) {
-                    $value = \config\constant($name);
-                    \config\export($name, $value);
+                    \config\export($name);
                 }
                 if(!defined($name)) {
                     throw new \Exception("Requested constant {$name} is missing from configuration", EQ_ERROR_INVALID_CONFIG);
@@ -139,7 +139,7 @@ class Model implements \ArrayAccess, \Iterator {
         // get default values, set fields for default language, and mark fields as modified
         foreach($map_fields as $field => $descriptor) {
             // init related field instance
-            $f = new Field($descriptor, $field, $class_name, $package_name);
+            $f = new Field($descriptor, $field, $package_name);
             $this->fields[$field] = $f;
             $this->schema[$field] = $f->getDescriptor();
         }
@@ -244,11 +244,6 @@ class Model implements \ArrayAccess, \Iterator {
         }
     }
 
-    /**
-     * @return mixed
-     * #compat
-     * #[\ReturnTypeWillChange]
-     */
     public function offsetGet($field): mixed {
         /*
         // #todo
@@ -269,11 +264,6 @@ class Model implements \ArrayAccess, \Iterator {
         reset($this->values);
     }
 
-    /**
-     * @return mixed
-     * #compat
-     * #[\ReturnTypeWillChange]
-     */
     public function current(): mixed {
         return current($this->values);
     }

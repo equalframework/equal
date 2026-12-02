@@ -18,6 +18,6 @@ class Package {
      * @param string $name Name of the package.
      */
     public final function __construct(string $package_name) {
-
+        $this->name = $package_name;
     }
 }

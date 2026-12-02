@@ -97,7 +97,7 @@ catch(Exception $e) {
     if ($data !== false) {
         $msg = $data;
     }
-    throw new \Exception(serialize([$field => $msg]), $e->getCode());
+    throw new \Exception(serialize([($field ?? 'error') => $msg]), $e->getCode());
 }
 
 

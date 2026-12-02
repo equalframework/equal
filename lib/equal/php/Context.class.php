@@ -561,7 +561,7 @@ class Context extends Service {
             $uri = $this->getHttpUri();
             // for GET methods, PHP improperly fills $_GET and $_REQUEST with query string parameters
             // we allow this only when there's nothing from php://input
-            if(isset($_FILES) && !empty($_FILES)) {
+            if(!empty($_FILES)) {
                 $body = array_merge_recursive($_REQUEST, self::normalizeFiles());
             }
             else {

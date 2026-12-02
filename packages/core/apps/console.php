@@ -59,50 +59,52 @@ list($params, $providers) = eQual::announce([
  */
 list($context) = [$providers['context']];
 
-$style_red          = function($text) {return "\e[31;1m".$text."\e[0m";};
-$style_green        = function($text) {return "\e[32;1m".$text."\e[0m";};
-$style_blue         = function($text) {return "\e[34;1m".$text."\e[0m";};
-$style_yellow       = function($text) {return "\e[33;1m".$text."\e[0m";};
-$style_white        = function($text) {return "\e[0m".$text."\e[0m";};
-$style_bold         = function($text) {return "\e[1m".$text."\e[0m";};
-$style_italic       = function($text) {return "\e[3m".$text."\e[0m";};
-$style_underline    = function($text) {return "\e[4m".$text."\e[0m";};
+$styles = [
+    'red'       => function($text) {return "\e[31;1m".$text."\e[0m";},
+    'green'     => function($text) {return "\e[32;1m".$text."\e[0m";},
+    'blue'      => function($text) {return "\e[34;1m".$text."\e[0m";},
+    'yellow'    => function($text) {return "\e[33;1m".$text."\e[0m";},
+    'white'     => function($text) {return "\e[0m".$text."\e[0m";},
+    'bold'      => function($text) {return "\e[1m".$text."\e[0m";},
+    'italic'    => function($text) {return "\e[3m".$text."\e[0m";},
+    'underline' => function($text) {return "\e[4m".$text."\e[0m";},
+];
 
 /**
  * @var string $level
  * @return string ANSI escape codes to change the color of the level text according to their values
  * example $level = "WARNING" returns yellow color
  */
-$style_level = function (string $level) use($style_red, $style_green, $style_blue, $style_yellow, $style_white, $style_bold, $style_italic, $style_underline) {
+$style_level = function (string $level) use($styles) {
     if(!is_null($level)) {
         switch(strtoupper($level)) {
             case 'WARNING':
             case E_USER_WARNING:
-                return $style_yellow($level);
+                return $styles['yellow']($level);
             case 'DEBUG':
             case E_USER_DEPRECATED:
-                return $style_green($level);
+                return $styles['green']($level);
             case 'INFO':
             case 'NOTICE':
             case E_USER_NOTICE:
-                return $style_blue($level);
+                return $styles['blue']($level);
             case 'ERROR':
             case 'FATAL':
             case 'Fatal error':
             case 'Parse error':
-                return $style_red($level);
+                return $styles['red']($level);
             default:
-                return $style_white($level);
+                return $styles['white']($level);
         }
     }
-    return $style_white($level);
+    return $styles['white']($level);
 };
 
 /**
  * Displays a thread
  * @var Array $thread
  */
-$thread_display = function (array $thread) use($style_red, $style_green, $style_blue, $style_yellow, $style_white, $style_bold, $style_italic, $style_underline, $style_level) {
+$thread_display = function(array $thread) use($styles, $style_level) {
 
     $text = "";
 
@@ -119,14 +121,14 @@ $thread_display = function (array $thread) use($style_red, $style_green, $style_
         'stack'     => []
     ], $thread);
 
-    $text .= $style_red($info['thread_id']).' ';
-    $text .= $style_bold($info['time']).' ';
-    $text .= $style_bold($info['mtime']).' ';
+    $text .= $styles['red']($info['thread_id']).' ';
+    $text .= $styles['bold']($info['time']).' ';
+    $text .= $styles['bold']($info['mtime']).' ';
     $text .= $style_level($info['level']).' ';
     $text .= $info['mode'].' ';
-    $text .= $style_underline($info['function']).'() ';
+    $text .= $styles['underline']($info['function']).'() ';
     $text .= "@ {$info['file']} : ";
-    $text .= 'line '.$style_bold($info['line']).' ';
+    $text .= 'line '.$styles['bold']($info['line']).' ';
 
     $text .= PHP_EOL;
 
@@ -141,19 +143,19 @@ $thread_display = function (array $thread) use($style_red, $style_green, $style_
                         if(is_array($val)) {
                             $val = implode(',', $val);
                         }
-                        $m .= $style_bold($id).' : '.$style_italic($val).PHP_EOL;
+                        $m .= $styles['bold']($id).' : '.$styles['italic']($val).PHP_EOL;
                     }
                     $text .= "$m".PHP_EOL;
                 }
                 elseif(is_string($value)) {
                     // message displays in italics
-                    $text .= $style_italic($value).PHP_EOL;
+                    $text .= $styles['italic']($value).PHP_EOL;
                 }
             }
         }
         else {
             // message displays in italics
-            $text .= $style_italic($info['message']);
+            $text .= $styles['italic']($info['message']);
         }
     }
     $stack = (array) $info['stack'];
@@ -172,7 +174,6 @@ $thread_display = function (array $thread) use($style_red, $style_green, $style_
 
 /**
  * Filters a thread arguments are given in params
- * @return Array $thread | null
  */
 $thread_filter = function (array $thread, array $params) {
     if(isset($params['mode']) && $params['mode'] !== '') {

@@ -35,7 +35,7 @@ class AccessController extends Service {
     /**
      * This method cannot be called directly (should be invoked through Singleton::getInstance).
      */
-    protected function __construct(Container $container) {
+    protected function __construct() {
         $this->is_request_compliant = false;
         $this->complying_policy_id = 0;
         $this->permissionsTable = [];
@@ -546,7 +546,10 @@ class AccessController extends Service {
                         $orm->update(Permission::getType(), $acl_id, ['rights' => $acl['rights']]);
                     }
                 }
+                /*
+                #todo - fix because it doesn't seem to be needed
                 $rights = $acl['rights'];
+                */
             }
             else if($operator == '+') {
                 $orm->create(Permission::getType(), ['class_name' => $object_class, $identity.'_id' => $identity_id, 'rights' => $rights]);

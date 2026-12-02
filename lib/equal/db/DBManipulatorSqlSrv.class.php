@@ -58,7 +58,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         if(!function_exists('sqlsrv_connect')) {
             throw new \Exception('Missing mandatory driver (sqlsrv).', EQ_ERROR_UNKNOWN_SERVICE);
         }
-        if($this->canConnect($this->host, $this->port)) {
+        if($this->canConnect()) {
             // prevent warnings from raising errors
             sqlsrv_configure('WarningsReturnAsErrors', 0);
             $connection_info = [
@@ -256,7 +256,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         foreach ($values as $val_array) {
             $line = [];
             foreach($val_array as $value) {
-                $line[] .= $this->escapeString($value);
+                $line[] = $this->escapeString($value);
             }
             $vals[] = '('.implode(',', $line).')';
         }
@@ -559,5 +559,4 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         $sql .= 'COMMIT;';
         return $this->sendQuery($sql, 'update');
     }
-
 }
