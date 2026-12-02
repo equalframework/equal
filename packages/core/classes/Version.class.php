@@ -19,11 +19,13 @@ class Version extends Model {
             /* override state field */
             'state' => [
                 'type'              => 'string',
+                'usage'             => 'text/plain:25',
                 'selection'         => ['draft', 'version']
             ],
 
             'object_class' => [
-                'type'              => 'string'
+                'type'              => 'string',
+                'usage'             => 'text/plain:200'
             ],
 
             'object_id' => [
@@ -32,11 +34,12 @@ class Version extends Model {
 
             'serialized_value' => [
                 'type'              => 'string',
-                'usage'             => 'text/plain',
+                'usage'             => 'text/plain'
             ],
 
             'lang' => [
-                'type'              => 'string'
+                'type'              => 'string',
+                'usage'             => 'text/plain:200'
             ]
         ];
     }
