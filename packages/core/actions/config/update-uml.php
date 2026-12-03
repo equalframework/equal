@@ -59,6 +59,7 @@ if(!file_exists(EQ_BASEDIR."/packages/{$package}")) {
 
 if(!file_exists(EQ_BASEDIR."/packages/{$package}/uml")) {
     if(!mkdir(EQ_BASEDIR."/packages/{$package}/uml", 0775, true)) {
+        // #todo - fix message format (static translatable constant)
         throw new Exception('io_error'.EQ_BASEDIR."/packages/{$package}/uml/{$path}", EQ_ERROR_INVALID_CONFIG);
     }
 }

@@ -808,6 +808,7 @@ class FSManipulator {
 
 
     public static function getSanitizedName($file_name) {
+        // #todo - user TextTransformer::toAscii
         // note: remember to maintain current file charset to UTF-8 !
         $ascii = array(
             'Š'=>'S', 'š'=>'s', 'Ð'=>'Dj','Ž'=>'Z', 'ž'=>'z', 'À'=>'A', 'Á'=>'A', 'Â'=>'A', 'Ã'=>'A', 'Ä'=>'A',

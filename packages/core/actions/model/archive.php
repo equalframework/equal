@@ -55,11 +55,13 @@ if(!class_exists($params['entity'])) {
 }
 
 if(!$ac->isAllowed(EQ_R_WRITE, $params['entity'], ['state'], $params['ids'])) {
+    // #todo - fix message format (static translatable constant)
     throw new Exception('UPDATE;'.$params['entity'].';['.implode(',', $fields).'];['.implode(',', $ids).']', EQ_ERROR_NOT_ALLOWED);
 }
 
 $res = $orm->update($params['entity'], $params['ids'], ['state' => 'archive']);
 if($res <= 0) {
+    // #todo - fix message format (static translatable constant)
     throw new Exception($params['entity'].'::state', $res);
 }
 
