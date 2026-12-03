@@ -34,7 +34,7 @@ class DataAdapterTxtArray implements DataAdapter {
      */
 	public function adaptIn($value, $usage, $locale='en') {
         $result = null;
-        if(!is_null($result)) {
+        if(!is_null($value)) {
             $result = explode(',', $value);
         }
         return (array) $result;
