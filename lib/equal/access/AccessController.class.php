@@ -1039,25 +1039,42 @@ class AccessController extends Service {
         if($this->is_request_compliant) {
             return true;
         }
-        $result = true;
+        $result = false;
         $time = time();
 
         // fetch security policies: request must be compliant with at least one policy.
         /** @var \equal\orm\ObjectManager */
         $orm = $this->container->get('orm');
         $security_policies_ids = $orm->search(SecurityPolicy::getType(), [['is_active', '=', true]]);
-        if(is_array($security_policies_ids) && count($security_policies_ids)) {
-            $result = false;
+        if(is_array($security_policies_ids) && empty($security_policies_ids)) {
+            $result = true;
+        }
+        elseif(is_array($security_policies_ids)) {
             $policies = $orm->read(SecurityPolicy::getType(), $security_policies_ids, ['id', 'policy_rules_ids']);
+            if(!is_array($policies)) {
+                trigger_error("ORM::" . __METHOD__ . " : unable to retrieve active security policies.", EQ_REPORT_ERROR);
+                $this->is_request_compliant = false;
+                return false;
+            }
 
             foreach($policies as $policy) {
                 $is_compliant = true;
                 // request must comply with all rules of the policy to comply with the latter
                 $rules = $orm->read(SecurityPolicyRule::getType(), $policy['policy_rules_ids'], ['user_id', 'policy_rule_type', 'rule_values_ids']);
+                if(!is_array($rules)) {
+                    // unable to validate this policy, try the next one
+                    trigger_error("ORM::" . __METHOD__ . " : unable to retrieve rules for security policy '" . ($policy['id'] ?? 'unknown') . "'.", EQ_REPORT_ERROR);
+                    continue;
+                }
                 foreach($rules as $rule) {
                     $is_match = false;
                     $values = $orm->read(SecurityPolicyRuleValue::getType(), $rule['rule_values_ids'], ['value']);
-                    if($values < 0 || empty($values)) {
+                    if(!is_array($values)) {
+                        trigger_error("ORM::" . __METHOD__ . " : unable to retrieve values for rule '".($rule['policy_rule_type'] ?? 'unknown') . "' of security policy '" . ($policy['id'] ?? 'unknown') . "'.", EQ_REPORT_ERROR);
+                        $is_compliant = false;
+                        break;
+                    }
+                    if(empty($values)) {
                         // ignore empty rules
                         continue;
                     }
@@ -1093,6 +1110,9 @@ class AccessController extends Service {
                     break;
                 }
             }
+        }
+        else {
+            trigger_error("ORM::" . __METHOD__ . " : unable to retrieve active security policy identifiers.", EQ_REPORT_ERROR);
         }
         $this->is_request_compliant = $result;
         return $result;
