@@ -731,7 +731,7 @@ class Setting extends Model {
      * @param array         $selector   (optional) Map used as filter to target a specific value (ex. `[user_id => 2]`).
      * @param string|null   $lang       (optional) Lang in which to retrieve the value (for multilang settings).
      *
-     * @return  boolean
+     * @return  mixed
      */
     public static function set_value(string $package, string $section, string $code, $value, array $selector=[], string $lang=null) {
         if(!self::setting_exists($package, $section, $code)) {
