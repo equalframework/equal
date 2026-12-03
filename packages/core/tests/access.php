@@ -52,6 +52,18 @@ class ActionPolicyValuesTestModel {
 
 $providers = eQual::inject(['context', 'orm', 'auth', 'access']);
 
+$validate_ip_address = function($ip, $pattern) use($providers) {
+    $method = new ReflectionMethod($providers['access'], 'validateIpAddress');
+    $method->setAccessible(true);
+    return $method->invoke($providers['access'], $ip, $pattern);
+};
+
+$validate_time_range = function($time, $pattern) use($providers) {
+    $method = new ReflectionMethod($providers['access'], 'validateTimeRange');
+    $method->setAccessible(true);
+    return $method->invoke($providers['access'], $time, $pattern);
+};
+
 $tests = [
     '0101' => [
             'description'       =>  "Retrieve Access Controller service from eQual::announce",
@@ -345,5 +357,95 @@ $tests = [
                     ]);
                     $providers['orm']->remove(Assignment::getType(), $ids);
                 }
+        ],
+
+  // IP address restrictions
+  '0501' => [
+            'description'       => "Accept an IPv4 address within a /24 CIDR subnet.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_ip_address) {
+                    return $validate_ip_address('192.168.1.42', '192.168.1.0/24');
+                },
+            'expected'          => true
+        ],
+
+  '0502' => [
+            'description'       => "Reject an IPv4 address outside a /24 CIDR subnet.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_ip_address) {
+                    return $validate_ip_address('192.168.2.42', '192.168.1.0/24');
+                },
+            'expected'          => false
+        ],
+
+  '0503' => [
+            'description'       => "Accept an IPv4 address matching a /32 CIDR host.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_ip_address) {
+                    return $validate_ip_address('192.168.1.42', '192.168.1.42/32');
+                },
+            'expected'          => true
+        ],
+
+  '0504' => [
+            'description'       => "Reject an IPv4 address not matching a /32 CIDR host.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_ip_address) {
+                    return $validate_ip_address('192.168.1.43', '192.168.1.42/32');
+                },
+            'expected'          => false
+        ],
+
+  '0505' => [
+            'description'       => "Accept an IPv4 address within the /0 CIDR subnet.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_ip_address) {
+                    return $validate_ip_address('192.168.1.42', '0.0.0.0/0');
+                },
+            'expected'          => true
+        ],
+
+  '0506' => [
+            'description'       => "Reject a CIDR prefix greater than 32.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_ip_address) {
+                    return $validate_ip_address('192.168.1.42', '192.168.1.0/33');
+                },
+            'expected'          => false
+        ],
+
+  '0507' => [
+            'description'       => "Reject a negative CIDR prefix.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_ip_address) {
+                    return $validate_ip_address('192.168.1.42', '192.168.1.0/-1');
+                },
+            'expected'          => false
+        ],
+
+  '0508' => [
+            'description'       => "Reject an invalid CIDR subnet address.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_ip_address) {
+                    return $validate_ip_address('192.168.1.42', 'invalid/24');
+                },
+            'expected'          => false
+        ],
+
+  // Time range restrictions
+  '0601' => [
+            'description'       => "Use the local day when timezone conversion crosses midnight.",
+            'return'            => ['boolean'],
+            'test'              => function() use($validate_time_range) {
+                    $tz = new DateTimeZone(\core\setting\Setting::get_value('core', 'locale', 'time.zone', 'Europe/Brussels'));
+                    $utc_midnight = (new DateTimeImmutable('2026-01-05 00:00:00', new DateTimeZone('UTC')))->getTimestamp();
+                    $offset = $tz->getOffset(new DateTimeImmutable('@'.$utc_midnight));
+                    $time = $utc_midnight + ($offset <=> 0) * -60;
+                    $local_date = (new DateTimeImmutable('@'.$time))->setTimezone($tz);
+                    $local_time = strtolower($local_date->format('D')).'@'.$local_date->format('H:i');
+
+                    return $validate_time_range($time, $local_time.'-'.$local_time);
+                },
+            'expected'          => true
         ]
 ];
