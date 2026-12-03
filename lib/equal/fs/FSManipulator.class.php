@@ -758,8 +758,7 @@ class FSManipulator {
      *
      * @param string $path The full file path (including the filename) to validate and prepare.
      *
-     * @throws Exception If the path is invalid, if a non-directory exists in the parent path,
-     *                   or if the directories cannot be created.
+     * @throws \Exception If the path is invalid, if a non-directory exists in the parent path, or if the directories cannot be created.
      */
     public static function assertPath(string $path): void {
         if (!self::isValidPath($path)) {

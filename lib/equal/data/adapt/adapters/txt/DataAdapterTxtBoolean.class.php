@@ -9,6 +9,7 @@ namespace equal\data\adapt\adapters\txt;
 
 use equal\data\adapt\DataAdapter;
 use equal\locale\Locale;
+use equal\orm\usages\Usage;
 
 class DataAdapterTxtBoolean implements DataAdapter {
 

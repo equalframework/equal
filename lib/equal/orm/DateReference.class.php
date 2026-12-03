@@ -210,7 +210,7 @@ class DateReference {
                                             $start = $dates[count($dates) - 1];
                                         }
                                         else {
-                                            $start = $dates[$index - 1];
+                                            $start = $dates[(int) $index - 1];
                                         }
                                     }
                                     break;

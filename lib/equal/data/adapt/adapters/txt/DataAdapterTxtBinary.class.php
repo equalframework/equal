@@ -8,6 +8,7 @@
 namespace equal\data\adapt\adapters\txt;
 
 use equal\data\adapt\DataAdapter;
+use equal\orm\usages\Usage;
 
 class DataAdapterTxtBinary implements DataAdapter {
 

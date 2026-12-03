@@ -11,7 +11,7 @@ namespace core\test;
 use equal\orm\Model;
 
 /**
- * @property alias $name rest
+ * @property string $name rest
  * @property string $login
  * @property string $username test bonjour 1 24 5d  344 555  666
  */

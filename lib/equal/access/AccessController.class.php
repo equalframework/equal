@@ -92,7 +92,7 @@ class AccessController extends Service {
         };
 
         foreach(array_keys($roles) as $role) {
-            $getImpliedRoles($role, $roles, $map_roles);
+            $getImpliedRoles($role);
         }
 
         return $map_roles;
@@ -388,7 +388,7 @@ class AccessController extends Service {
      * In case neither given wildcard nor subsequent wildcard match any ACL, 0 is returned (default_rights is not considered).
      *
      * @param   int     $user_id        Identifier of targeted user.
-     * @param   string  $object_class   Name of the class for which the ACL are requested.
+     * @param   string  $wildcard       Wildcarded name of the class for which the ACL are requested.
      *
      */
     private function getUserRightsOnWildcard($user_id, $wildcard) {
@@ -768,7 +768,7 @@ class AccessController extends Service {
      *
      * @param string        $role             The role for which assignment is being tested.
      * @param string        $object_class     Class on which the check must be performed.
-     * @param int[]         $object_ids       List of objects identifiers (relating to $object_class) against which the check must be performed.
+     * @param int[]         $objects_ids      List of objects identifiers (relating to $object_class) against which the check must be performed.
      * @param integer       $user_id          (optional) The identifier of the user for which the test is requested. If not provided falls back to current user.
      */
     public function hasRole($role, $object_class, $objects_ids=[], $user_id=null): bool {
@@ -1113,10 +1113,20 @@ class AccessController extends Service {
             }
         }
         elseif(strpos($pattern, '/') !== false) {
-            list($subnet, $mask) = explode('/', $pattern);
-            if(ip2long($ip) >> (32 - $mask) == ip2long($subnet) >> (32 - $mask)) {
-                return true;
+            [$subnet, $prefix] = explode('/', $pattern, 2);
+            $prefix = trim($prefix, " \t\n\r\v\f");
+            if(!ctype_digit($prefix) || (int) $prefix > 32) {
+                return false;
             }
+
+            $ip_number = ip2long($ip);
+            $subnet_number = ip2long($subnet);
+            if($ip_number === false || $subnet_number === false) {
+                return false;
+            }
+
+            $shift = 32 - (int) $prefix;
+            return $shift === 32 || ($ip_number >> $shift) === ($subnet_number >> $shift);
         }
         elseif($ip === $pattern) {
             return true;
@@ -1134,8 +1144,13 @@ class AccessController extends Service {
      * var_dump(validate_time_range(1719925622, 'tue@13:00-tue@14:00')); // true
      */
     private function validateTimeRange($time, $pattern) {
+        if(!preg_match('/^([a-z]+)@([0-9]+):([0-9]+)-([a-z]+)@([0-9]+):([0-9]+)$/iD', $pattern, $matches)) {
+            return false;
+        }
+        [, $day_start, $start_hours, $start_minutes, $day_end, $end_hours, $end_minutes] = $matches;
+
         list($hours, $minutes) = explode(':', date('H:i', $time));
-        $time_of_day = ($hours * 3600) + ($minutes * 60);
+        $time_of_day = ((int) $hours * 3600) + ((int) $minutes * 60);
 
         // retrieve timezone offset between local timezone and UTC (times in settings use local time)
         $tz = new \DateTimeZone(Setting::get_value('core', 'locale', 'time.zone', 'Europe/Brussels'));
@@ -1150,10 +1165,6 @@ class AccessController extends Service {
         }
         $day_of_week = $map_days[$day_of_week];
 
-        list($start, $end) = explode('-', $pattern);
-        list($day_start, $time_start) = explode('@', $start);
-        list($day_end, $time_end) = explode('@', $end);
-
         $day_start = strtolower(substr($day_start, 0, 3));
         $day_end = strtolower(substr($day_end, 0, 3));
 
@@ -1164,11 +1175,8 @@ class AccessController extends Service {
         $day_start = $map_days[$day_start];
         $day_end = $map_days[$day_end];
 
-        list($hours, $minutes) = explode(':', $time_start);
-        $time_start_seconds = ($hours * 3600) + ($minutes * 60);
-
-        list($hours, $minutes) = explode(':', $time_end);
-        $time_end_seconds = ($hours * 3600) + ($minutes * 60);
+        $time_start_seconds = ((int) $start_hours * 3600) + ((int) $start_minutes * 60);
+        $time_end_seconds = ((int) $end_hours * 3600) + ((int) $end_minutes * 60);
 
         if ($day_start < $day_end || ($day_start == $day_end && $time_start_seconds <= $time_end_seconds)) {
             return ($day_of_week > $day_start || ($day_of_week == $day_start && $time_of_day >= $time_start_seconds)) &&

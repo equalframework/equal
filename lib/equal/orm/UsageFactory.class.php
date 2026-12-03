@@ -39,7 +39,7 @@ class UsageFactory {
 
     /**
      * Creates an instance of a Usage object based on a usage string descriptor.
-     * @param string $usage     String representation of the usage (not an Usage instance).
+     * @param string $str_usage     String representation of the usage (not an Usage instance).
      */
     public static function create(string $str_usage): Usage {
         // split parts and check usage string consistency

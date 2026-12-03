@@ -38,7 +38,7 @@ class DataAdapterProvider extends Service implements AdapterProvider {
     public function get(string $content_type): DataAdapter {
         static $adapters = [];
 
-        /** @var DataAdapter */
+        /** @var DataAdapter|null $adapterInstance */
         $adapterInstance = null;
 
         if(!preg_match('/([a-zA-Z]+)\/?([-+.a-z0-9]+)?(;(.+))*/', $content_type, $matches)) {

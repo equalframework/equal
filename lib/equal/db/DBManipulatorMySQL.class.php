@@ -272,7 +272,7 @@ final class DBManipulatorMySQL extends DBManipulator {
     /**
      * Sends a SQL query.
      *
-     * @param string The query to send to the DBMS.
+     * @param string $query The query to send to the DBMS.
      *
      * @return resource Returns a resource identifier or -1 if the query was not executed correctly.
      */

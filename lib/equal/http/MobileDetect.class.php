@@ -1059,12 +1059,12 @@ class MobileDetect
     }
 
     /**
-     * Magic overloading method.
+     * Match the current User-Agent against the rule named after the `is` prefix.
+     * For example, `isiPhone()` checks the `iPhone` rule.
      *
-     * @method boolean is[...]()
      * @param  string                 $name
      * @param  array                  $arguments
-     * @return mixed
+     * @return bool Whether the rule exists and matches the current User-Agent.
      * @throws BadMethodCallException when the method doesn't exist and doesn't start with 'is'
      */
     public function __call($name, $arguments)

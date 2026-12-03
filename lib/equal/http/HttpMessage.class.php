@@ -84,7 +84,7 @@ class HttpMessage {
     /** @var HttpUri */
     private $uri;
 
-    /** @var HttpHeader */
+    /** @var HttpHeaders */
     protected $headers;
 
     /** @var string[] */

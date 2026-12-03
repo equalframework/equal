@@ -188,6 +188,7 @@ class DBManipulator {
      * @access public
      */
     public function disconnect() {
+        return null;
     }
 
     /**
@@ -548,7 +549,9 @@ class DBManipulator {
      *
      * @return string[]|null Names of all database tables, or null when unsupported.
      */
-    public function getTables() {}
+    public function getTables() {
+        return null;
+    }
 
     /**
      * Retrieves the schema of the specified table.
@@ -556,7 +559,9 @@ class DBManipulator {
      * @param string $table_name    The name of the table whose schema is to be retrieved.
      * @return array<string, array{type: mixed, collation: mixed, nullable: mixed, default: mixed}>|null Table schema indexed by column name, or null when unsupported.
      */
-    public function getTableSchema($table_name) {}
+    public function getTableSchema($table_name) {
+        return null;
+    }
 
     /**
      * Retrieves the columns of the specified table.
@@ -564,7 +569,9 @@ class DBManipulator {
      * @param string $table_name    The name of the table whose columns are to be retrieved.
      * @return string[]|null Column names, or null when unsupported.
      */
-    public function getTableColumns($table_name) {}
+    public function getTableColumns($table_name) {
+        return null;
+    }
 
     /**
      * Retrieves the unique constraints of the specified table.
@@ -572,7 +579,9 @@ class DBManipulator {
      * @param string $table_name    The name of the table whose constraints are to be retrieved.
      * @return string[]|null Unique constraint names, or null when unsupported.
      */
-    public function getTableUniqueConstraints($table_name) {}
+    public function getTableUniqueConstraints($table_name) {
+        return null;
+    }
 
     /**
      * Generates the SQL query to create a specific table.
@@ -581,7 +590,9 @@ class DBManipulator {
      * @param string $table_name    The name of the table for which the creation SQL is generated.
      * @return string|null SQL query to create the specified table, or null when unsupported.
      */
-    public function getQueryCreateTable($table_name) {}
+    public function getQueryCreateTable($table_name) {
+        return null;
+    }
 
     /**
      * Generates one or more SQL queries related to a column creation, according to a given column definition.
@@ -600,7 +611,9 @@ class DBManipulator {
      * @param array $def            Array describing the column properties such as type, nullability, default value, etc.
      * @return string|null SQL query to add a column, or null when unsupported.
     */
-    public function getQueryAddColumn($table_name, $column_name, $def) {}
+    public function getQueryAddColumn($table_name, $column_name, $def) {
+        return null;
+    }
 
     /**
      * Generates a SQL query to add an index to a table.
@@ -609,7 +622,9 @@ class DBManipulator {
      * @param string $column        The name of the column to index.
      * @return string|null SQL query to add an index, or null when unsupported.
      */
-    public function getQueryAddIndex($table_name, $column) {}
+    public function getQueryAddIndex($table_name, $column) {
+        return null;
+    }
 
     /**
      * Generates a SQL query to add a composite index to a table.
@@ -618,7 +633,9 @@ class DBManipulator {
      * @param string[] $columns    Names of the columns included in the composite index.
      * @return string|null SQL query to add an index, or null when the active driver does not implement composite indexes.
      */
-    public function getQueryAddCompositeIndex($table_name, $columns) {}
+    public function getQueryAddCompositeIndex($table_name, $columns) {
+        return null;
+    }
 
     /**
      * Generates a SQL query to add a unique constraint to one or more columns in a table.
@@ -627,7 +644,9 @@ class DBManipulator {
      * @param string[] $columns         The names of the columns to include in the unique constraint.
      * @return string|null SQL query to add a unique constraint, or null when unsupported.
      */
-    public function getQueryAddUniqueConstraint($table_name, $columns) {}
+    public function getQueryAddUniqueConstraint($table_name, $columns) {
+        return null;
+    }
 
     /**
      * Generates a SQL query to add records to a table.
@@ -637,7 +656,9 @@ class DBManipulator {
      * @param array $values     Array of values to be inserted; each sub-array corresponds to a row.
      * @return string|null SQL query to add records, or null when unsupported.
      */
-    public function getQueryAddRecords($table, $fields, $values) {}
+    public function getQueryAddRecords($table, $fields, $values) {
+        return null;
+    }
 
     /**
      * Generates the initial SQL query used to update columns according to an associative array.
@@ -648,5 +669,7 @@ class DBManipulator {
      * @param array $fields     Map of column names to their new values.
      * @return string|null Initial SQL query used to update records, or null when unsupported.
      */
-    public function getQuerySetRecords($table, $fields) {}
+    public function getQuerySetRecords($table, $fields) {
+        return null;
+    }
 }

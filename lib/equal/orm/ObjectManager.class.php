@@ -397,8 +397,10 @@ class ObjectManager extends Service {
     /**
      * Gets the name of the table associated to the specified class (required to convert namespace notation).
      *
-     * @param   string      $class          The full name of the class, with its namespace.
-     * @return  mixed(string|integer)       Returns the name of the table related to the Class, or an error code (integer) if class cannot be resolved.
+     * @param string $class The full name of the class, with its namespace.
+     * @return mixed Returns one of:
+     *  - string -> the name of the table related to the Class
+     *  - integer -> an error code
      */
     public function getObjectTableName($class) {
         try {
@@ -3446,7 +3448,7 @@ class ObjectManager extends Service {
      * @param   string     $class       Class of the objects to search for.
      * @param   array      $domain      Domain (disjunction of conjunctions) defining the criteria the objects have to match.
      * @param   array      $sort        Associative array mapping fields and orders on which result have to be sorted.
-     * @param   integer    $start       The offset at which to start the segment of the list of matching objects.
+     * @param   string     $start       The offset at which to start the segment of the list of matching objects.
      * @param   string     $limit       The maximum number of results/identifiers to return.
      *
      * @return  integer|array   Returns an array of matching objects ids sorted according to the $sort param, or a negative integer in case of error.

@@ -28,6 +28,7 @@ $tests = [
         'description' => "Create an SMTP mailer using the configured connection parameters.",
         'act' => function() use ($get_smtp_mailer, $get_swift_mailer) {
             $smtp_mailer = $get_smtp_mailer(Mailer::create('smtp'));
+            /** @var Swift_SmtpTransport $transport */
             $transport = $get_swift_mailer($smtp_mailer)->getTransport();
             $from_email = new ReflectionProperty(MailerSmtp::class, 'from_email');
             $from_email->setAccessible(true);
@@ -63,6 +64,7 @@ $tests = [
                 'username' => 'test-user',
                 'password' => 'test-password'
             ]);
+            /** @var Swift_SmtpTransport $transport */
             $transport = $get_swift_mailer($get_smtp_mailer($mailer))->getTransport();
 
             return [

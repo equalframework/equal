@@ -8,6 +8,8 @@
 namespace equal\data\adapt;
 
 
+use equal\orm\usages\Usage;
+
 interface DataAdapter {
 
     /**

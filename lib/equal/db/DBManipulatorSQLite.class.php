@@ -289,7 +289,7 @@ final class DBManipulatorSQLite extends DBManipulator {
     /**
      * Sends a SQL query.
      *
-     * @param string The query to send to the DBMS.
+     * @param string $query The query to send to the DBMS.
      *
      * @return resource Returns a resource identifier or -1 if the query was not executed correctly.
      */
@@ -329,14 +329,14 @@ final class DBManipulatorSQLite extends DBManipulator {
     }
 
     /**
-     * @param SQLite3Result   $result
+     * @param \SQLite3Result   $result
      */
     public static function fetchRow($result) {
         return $result->fetchArray(SQLITE3_NUM);
     }
 
     /**
-     * @param SQLite3Result   $result
+     * @param \SQLite3Result   $result
      */
     public static function fetchArray($result) {
         return $result->fetchArray(SQLITE3_ASSOC);

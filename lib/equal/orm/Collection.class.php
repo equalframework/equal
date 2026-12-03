@@ -64,8 +64,8 @@ class Collection implements \Iterator, \Countable {
      * Collections service is a factory that creates Collection instances when requested.
      * (i.e. when a magic method is called on a class that derives from namespace `equal\orm\Model`)
      *
-     * @var string                      $class
-     * @var \equal\service\Container    $container      Service container relayed from Collections service.
+     * @param string                       $class
+     * @param \equal\services\Container    $container      Service container relayed from Collections service.
      */
     public function __construct($class, $container) {
         // init objects map
@@ -325,9 +325,9 @@ class Collection implements \Iterator, \Countable {
      * Setter - initialize the Collection with a list of identifiers (that are mapped with empty objects).
      * Note: neither ids validity not user rights are checked at this point (will be within subsequent CRUD calls).
      *
-     * @param array     Optional. If given, sets current objects array, if not returns current ids
+     * The optional first positional argument supplies the identifiers for the setter.
      *
-     * @return Collection|array  The setter version returns the Collection as a map of identifiers with empty object. The getter version returns an array with all objects identifiers in the Collection.
+     * @return Collection|array  The current identifiers for the getter, or this collection for the setter.
      */
     public function ids() {
         $args = func_get_args();

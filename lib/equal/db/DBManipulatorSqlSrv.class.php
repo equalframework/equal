@@ -293,11 +293,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
     }
 
     /**
-     * Sends a SQL query.
+     * Executes a SQL query using the SQL Server driver.
      *
-     * @param string The query to send to the DBMS.
-     *
-     * @return resource Returns a resource identifier or -1 if the query was not executed correctly.
+     * @param string $query The SQL query to execute.
+     * @param string $sql_operation Optional operation name used for result tracking and replication.
+     * @return resource|null The statement resource, or null if the query is empty.
+     * @throws \Exception If the query fails.
      */
     function sendQuery($query, $sql_operation='') {
         trigger_error("SQL::$query", QN_REPORT_DEBUG);

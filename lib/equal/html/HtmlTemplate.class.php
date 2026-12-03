@@ -73,11 +73,9 @@ class HtmlTemplate {
 
 
 	/**
-	 * Replaces 'var' tags with content specified by the decorator method.
+	 * Render the stored template by replacing `<var>` tags with the output of `decorator()`.
 	 *
-	 *
-	 * @param  string $template	Some HTML to parse
-	 * @return string        	HTML resulting from the processed template
+	 * @return string The rendered HTML.
 	 */
 	public function getHtml() {
 		$previous_pos = 0;

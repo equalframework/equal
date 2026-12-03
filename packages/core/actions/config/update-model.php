@@ -7,7 +7,6 @@
 */
 
 use equal\orm\Model;
-use PhpParser\PhpVersion;
 use PhpParser\{Node, NodeTraverser, NodeVisitorAbstract, ParserFactory, NodeFinder, NodeDumper, PrettyPrinter, BuilderFactory, Comment};
 
 [$params, $providers] = eQual::announce([
@@ -39,7 +38,7 @@ use PhpParser\{Node, NodeTraverser, NodeVisitorAbstract, ParserFactory, NodeFind
 ['context' => $context] = $providers;
 
 // Create all the object to use for using PhpParser
-$parser = (new ParserFactory)->createForVersion(PhpVersion::getHostVersion());
+$parser = (new ParserFactory)->create(ParserFactory::PREFER_PHP7);
 $nodeFinder = new NodeFinder;
 $traverser = new NodeTraverser;
 $prettyPrinter = new PhpParser\PrettyPrinter\Standard;
@@ -62,21 +61,25 @@ $code_string = str_replace("\\\\", "\\", var_export($code_php, true));
 // Create a virtual file holing the default structure with the parsed code and generate a minimal AST
 $ast_temp = $parser->parse("<?php \nclass temp { public static function getColumns() {return ".$code_string.";}}");
 // Find the getColumns node in the AST of the temporary file
-$nodeGetColumns = $nodeFinder->findFirst($ast_temp, function(Node $node) {return $node->name->name === "getColumns";});
+$nodeGetColumns = $nodeFinder->findFirst($ast_temp ?? [], static function(Node $node): bool {
+    return $node instanceof Node\Stmt\ClassMethod && $node->name->toString() === 'getColumns';
+});
+if(!$nodeGetColumns instanceof Node\Stmt\ClassMethod) {
+    throw new Exception('invalid_model_schema', EQ_ERROR_INVALID_PARAM);
+}
 
-// Add a visitor hijack the getColumns method and update its content with new schema
+// Replace the getColumns method with the generated schema.
 $traverser->addVisitor(
-        new class($nodeGetColumns, "getColumns") extends NodeVisitorAbstract {
-            private $node;
-            private $target;
-            public function __construct($node, $target) {
+        new class($nodeGetColumns) extends NodeVisitorAbstract {
+            private Node\Stmt\ClassMethod $node;
+            public function __construct(Node\Stmt\ClassMethod $node) {
                 $this->node = $node;
-                $this->target = $target;
             }
-            public function leaveNode(Node $node) {
-                if ($node->name->name === $this->target) {
+            public function leaveNode(Node $node): ?Node\Stmt\ClassMethod {
+                if ($node instanceof Node\Stmt\ClassMethod && $node->name->toString() === $this->node->name->toString()) {
                     return $this->node;
                 }
+                return null;
             }
         }
     );
@@ -88,11 +91,12 @@ $traverser->addVisitor(
             public function __construct($code_php) {
                 $this->code_php = $code_php;
             }
-            public function leaveNode(Node $node) {
+            public function leaveNode(Node $node): ?int {
                 if ($node instanceof Node\Stmt\Class_) {
                     $node->setDocComment(new Comment\Doc(getPropertiesAsComments($this->code_php)));
                     return NodeTraverser::STOP_TRAVERSAL;
                 }
+                return null;
             }
         }
     );
@@ -150,7 +154,7 @@ function sanitizeColumns($properties) {
 /**
  * Generate the PHP comments for the properties of the model.
  *
- * @param   array   The properties which need to be in the doc.
+ * @param   array $properties   The properties which need to be in the doc.
  * @return  string  PHP Doc string.
  */
 function getPropertiesAsComments($properties) {
