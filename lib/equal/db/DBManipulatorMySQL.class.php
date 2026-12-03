@@ -81,8 +81,7 @@ final class DBManipulatorMySQL extends DBManipulator {
     /**
      * Close the DBMS connection
      *
-     * @return   integer   Status of the close function call
-     * @access   public
+     * @return true
      */
     public function disconnect() {
         if(isset($this->dbms_handler)) {
@@ -272,9 +271,9 @@ final class DBManipulatorMySQL extends DBManipulator {
     /**
      * Sends a SQL query.
      *
-     * @param string $query The query to send to the DBMS.
-     *
-     * @return resource Returns a resource identifier or -1 if the query was not executed correctly.
+     * @param string $query
+     * @return bool|mixed|\mysqli_result|void
+     * @throws \Exception
      */
     public function sendQuery($query) {
         trigger_error("SQL::$query", QN_REPORT_DEBUG);

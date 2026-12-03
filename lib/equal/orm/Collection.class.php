@@ -24,7 +24,7 @@ class Collection implements \Iterator, \Countable {
     /** @var \equal\data\adapt\DataAdapterProvider */
     protected $dap;
 
-    /** @var \equal\data\adapt\DataAdapter */
+    /** @var \equal\data\adapt\DataAdapter|null */
     protected $adapter;
 
     /** @var string */
@@ -1868,7 +1868,7 @@ class Collection implements \Iterator, \Countable {
      * This method does not imply an actual update of the model, but a potential one (not made yet) and is intended for front-end only.
      *
      * Accepts variable list of arguments, based on their names (@see \equal\orm\Model class for list of available).
-     * @return void
+     * @return array
      */
     public static function onchange(...$params) {
         return [];

@@ -656,7 +656,7 @@ class DataGenerator {
     }
 
     public static function addressZip(): string {
-        return mt_rand(1000, 9999);
+        return (string) mt_rand(1000, 9999);
     }
 
     public static function addressCity($lang = null): string {

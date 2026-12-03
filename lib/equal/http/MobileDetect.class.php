@@ -90,7 +90,7 @@ class MobileDetect
 
     /**
      * The User-Agent HTTP header is stored in here.
-     * @var string
+     * @var string|null
      */
     protected $userAgent = null;
 
@@ -109,14 +109,14 @@ class MobileDetect
     /**
      * The matching Regex.
      * This is good for debug.
-     * @var string
+     * @var string|null
      */
     protected $matchingRegex = null;
 
     /**
      * The matches extracted from the regex expression.
      * This is good for debug.
-     * @var string
+     * @var array
      */
     protected $matchesArray = null;
 
@@ -1293,7 +1293,7 @@ class MobileDetect
      *                             is optional and defaults to self::VERSION_TYPE_STRING. Passing an
      *                             invalid parameter will default to the this type as well.
      *
-     * @return string|float The version of the property we are trying to extract.
+     * @return boolean|string|float The version of the property we are trying to extract.
      */
     public function version($propertyName, $type = self::VERSION_TYPE_STRING)
     {

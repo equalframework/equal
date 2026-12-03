@@ -85,8 +85,7 @@ final class DBManipulatorSQLite extends DBManipulator {
     /**
      * Close the DBMS connection
      *
-     * @return   integer   Status of the close function call
-     * @access   public
+     * @return true
      */
     public function disconnect() {
         if(isset($this->dbms_handler)) {
@@ -290,8 +289,8 @@ final class DBManipulatorSQLite extends DBManipulator {
      * Sends a SQL query.
      *
      * @param string $query The query to send to the DBMS.
-     *
-     * @return resource Returns a resource identifier or -1 if the query was not executed correctly.
+     * @return mixed|void Returns a resource identifier or -1 if the query was not executed correctly.
+     * @throws \Exception
      */
     public function sendQuery($query) {
         trigger_error("SQL::$query", QN_REPORT_DEBUG);

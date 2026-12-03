@@ -10,7 +10,10 @@ namespace equal\http;
 
 class HttpHeaders {
 
-    // map of headers
+    /**
+     * Map of headers
+     * @var array
+     */
     private $headers;
 
     // map for cookies extra data (for HttpResponse)

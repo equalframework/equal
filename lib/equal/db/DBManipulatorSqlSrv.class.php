@@ -108,8 +108,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
      * Close the DBMS connection.
      * This method is meant to assign a value to `$this->dbms_handler`.
      *
-     * @return   integer   Status of the close function call
-     * @access   public
+     * @return true
      */
     public function disconnect() {
         if(isset($this->dbms_handler) && $this->dbms_handler !== false) {
@@ -297,7 +296,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
      *
      * @param string $query The SQL query to execute.
      * @param string $sql_operation Optional operation name used for result tracking and replication.
-     * @return resource|null The statement resource, or null if the query is empty.
+     * @return false|mixed|resource|void The statement resource, or null if the query is empty.
      * @throws \Exception If the query fails.
      */
     function sendQuery($query, $sql_operation='') {

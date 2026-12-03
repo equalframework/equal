@@ -50,7 +50,7 @@ class ObjectManager extends Service {
 
     /**
      * Array holding names of defined packages (folders under /package directory)
-     * @var array
+     * @var array|null
      */
     private $packages;
 
@@ -513,7 +513,7 @@ class ObjectManager extends Service {
      * (and this is only done in the getStaticInstance method)
      *
      * @param   string  $class   The full name of the entity with its namespace.
-     * @return  array
+     * @return  array|integer|mixed
      */
     public function getObjectSchema($class) {
         try {
@@ -1570,9 +1570,8 @@ class ObjectManager extends Service {
             trigger_error("ORM::ignoring non-existing method '$method' for class '$class'", EQ_REPORT_INFO);
             return $result;
         }
-        /** @var \ReflectionMethod */
+
         $reflectionMethod = new \ReflectionMethod($called_class, $called_method);
-        /** @var \ReflectionParameter */
         $methodParams = $reflectionMethod->getParameters();
 
         $args = [];
@@ -3231,10 +3230,10 @@ class ObjectManager extends Service {
      *
      * note : This nomenclature is preferred because it has a recognized semantics and equivalence in many programming languages.
      *
-     * @param   string    $class            Class name of the object to clone.
-     * @param   array     $ids              Array of ids of the objects to update.
-     * @param   string    $field            Name of the field to increment (must have a numeric type).
-     * @param   integer   $increment        Value by witch increment the field (positive or negative).
+     * @param   string          $class            Class name of the object to clone.
+     * @param   array|integer   $ids              Array of ids of the objects to update.
+     * @param   string          $field            Name of the field to increment (must have a numeric type).
+     * @param   integer         $increment        Value by witch increment the field (positive or negative).
      *
      * @return  int|array Returns an array of updated ids, or an error identifier in case an error occurred.
      */
