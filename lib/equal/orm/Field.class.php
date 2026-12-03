@@ -54,6 +54,7 @@ class Field {
 
     /**
      * @param array $descriptor Associative array mapping field properties and their values.
+     * @phpstan-ignore constructor.unusedParameter (kept for service-container compatibility)
      */
     public function __construct(array $descriptor, string $field_name='', string $class_name='', string $package_name='') {
         if(isset($descriptor['type'])) {

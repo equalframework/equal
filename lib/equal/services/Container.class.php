@@ -71,7 +71,6 @@ class Container extends Service {
             if(count($parameters)) {
                 foreach($parameters as $parameter) {
                     // #memo - ReflectionType::__toString has been deprecated PHP 7.4 and undeprecated in 8.0
-                    /** @var ReflectionType */
                     $type_name = @ (string) $parameter->getType();
                     // ignore scalar types
                     if(empty($type_name) || in_array($type_name, ['array', 'bool', 'callable', 'float', 'int', 'null', 'object', 'string', 'false', 'iterable', 'mixed', 'never', 'true', 'void'])) {

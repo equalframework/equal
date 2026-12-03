@@ -192,12 +192,11 @@ class HttpMessage {
     ];
 
     /**
-     *
-     * @param $headline string
-     * @param $headers  array   associative array with headers names as keys and headers content as values
-     * @param $body mixed (array, string)   either associative array (of key-value pairs) or raw text for unknown content-type
+     * @param $_headline string handled in HttpResponse and HttpRequest constructors (which might update protocol and method)
+     * @param $headers array associative array with headers names as keys and headers content as values
+     * @param $body mixed array, string)   either associative array (of key-value pairs) or raw text for unknown content-type
      */
-    public function __construct($headline, $headers=[], $body='') {
+    public function __construct($_headline, $headers=[], $body='') {
         // $headline is handled in HttpResponse and HttpRequest constructors (which might update protocol and method)
         $this->setStatus(null);
         // headers have to be set before body

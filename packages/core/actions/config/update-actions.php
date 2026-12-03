@@ -48,7 +48,7 @@ $method_name = 'getActions' ;
 $class = new ReflectionClass($model::getType());
 
 if(!$class->hasMethod($method_name) || $class->getMethod($method_name)->class !== $model::getType()) {
-    equal::run('do','core_config_create-actions',['entity' => $entity->getFullName()], true);
+    eQual::run('do','core_config_create-actions',['entity' => $entity->getFullName()], true);
 }
 
 $entity->updateMethod($method_name, $params['payload']);

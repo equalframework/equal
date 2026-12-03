@@ -102,11 +102,11 @@ $tests = [
                 'description'       =>   "Verify assignment with non-existing group.",
                 'help'              => "Create a user, check with a non existing group.",
                 'return'            => ['integer'],
-                'arrange'           => function() use($providers) {
+                'arrange'           => function() {
                         $user = User::create(['login' => 'user_test_1@example.com', 'password' => 'abcd1234'])->first();
                         return $user['id'];
                     },
-                'act'            => function($user_id) use($providers) {
+                'act'            => function($user_id) {
                         return $user_id;
                     },
                 'assert'            => function($user_id) use($providers) {
@@ -122,11 +122,11 @@ $tests = [
             'description'       => "Verify that new user is assigned only to `users` group.",
             'help'              => "Create a user, check with a non existing group.",
             'return'            => ['integer'],
-            'arrange'           => function() use($providers) {
+            'arrange'           => function() {
                     $user = User::create(['login' => 'user_test_2@example.com', 'password' => 'abcd1234'])->first();
                     return $user['id'];
                 },
-            'act'            => function($user_id) use($providers) {
+            'act'            => function($user_id) {
                     return $user_id;
                 },
             'assert'            => function($user_id) use($providers) {
@@ -142,7 +142,7 @@ $tests = [
             'description'       => "Ensure that a user can be added to a group.",
             'help'              => "Create a user, assign it to a group, and check the group membership  of the user.",
             'return'            => ['array'],
-            'arrange'           => function() use($providers) {
+            'arrange'           => function() {
                     $user = User::create(['login' => 'user_test_3@example.com', 'password' => 'abcd1234'])->first();
                     $group = Group::create(['name' => 'test1'])->first();
                     return [$user['id'], $group['id']];
@@ -195,7 +195,7 @@ $tests = [
     '0303' => [
             'description'       => "Check if a user can update its own profile fields.",
             'help'              => "Create a user, then check that this user can update firstname, lastname and password on its own User object.",
-            'arrange'           => function() use($providers) {
+            'arrange'           => function() {
                     $user = User::create(['login' => 'user_test_4@example.com', 'password' => 'abcd1234'])->first();
                     return $user['id'];
             },
@@ -281,7 +281,7 @@ $tests = [
   '0401' => [
             'description'       => "Check if an action is authorized.",
             'help'              => "Create a user, and check if the user can perform an action on its own object.",
-            'arrange'           => function() use($providers) {
+            'arrange'           => function() {
                     $user = User::create(['login' => 'user_test_7@example.com', 'password' => 'abcd1234'])->first();
                     return $user['id'];
                 },

@@ -34,6 +34,7 @@
  */
 ['context' => $context] = $providers;
 
+$result = [];
 
 $context
     ->httpResponse()

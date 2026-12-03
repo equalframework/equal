@@ -589,7 +589,6 @@ $formatParamsItem = static function(string $item) use(
     $alignItems,
     $findClosingBracket,
     $formatNestedArray,
-    $itemKey,
     $reorderKnownItems,
     $splitArrayItems
 ): string {

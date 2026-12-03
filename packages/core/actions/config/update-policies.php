@@ -48,7 +48,7 @@ if(!$entityInstance) {
 $method_name = 'getPolicies' ;
 $class = new ReflectionClass($entityInstance::getType());
 if(!($class->getMethod($method_name)->class == $entityInstance::getType())) {
-    equal::run('do','core_config_create-policies',['entity' => $entity->getFullName()], true);
+    eQual::run('do', 'core_config_create-policies', ['entity' => $entity->getFullName()], true);
 }
 
 $entity->updateMethod($method_name,$params['payload']);

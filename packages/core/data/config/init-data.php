@@ -40,7 +40,7 @@ use equal\fs\FSManipulator;
 
 $package = $params['package'];
 
-$packages = equal::run("get", "config_packages");
+$packages = eQual::run("get", "config_packages");
 
 if(!in_array($package, $packages)) {
     throw new Exception("unknown_package", EQ_ERROR_INVALID_PARAM);

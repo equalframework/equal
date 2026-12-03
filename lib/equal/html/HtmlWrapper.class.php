@@ -12,6 +12,7 @@ class HtmlTag {
 	protected $tag_name;
 	protected $style;
 	protected $attributes;
+    protected $children;
 
 	public function __construct($id, $tag_name, $style, $attributes, $children) {
 		$this->setId($id);

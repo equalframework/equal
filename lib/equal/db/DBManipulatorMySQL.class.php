@@ -48,7 +48,7 @@ final class DBManipulatorMySQL extends DBManipulator {
      */
     public function connect($auto_select=true) {
         $result = false;
-        if($this->canConnect($this->host, $this->port)) {
+        if($this->canConnect()) {
             if($auto_select) {
                 if($this->dbms_handler = mysqli_connect($this->host, $this->user_name, $this->password, $this->db_name, $this->port)) {
                     if($result = $this->select($this->db_name)) {
