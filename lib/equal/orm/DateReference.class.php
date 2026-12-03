@@ -209,7 +209,7 @@ class DateReference {
                                         elseif($index === 'last') {
                                             $start = $dates[count($dates) - 1];
                                         }
-                                        else {
+                                        elseif(is_numeric($index) && isset($dates[(int) $index - 1])) {
                                             $start = $dates[(int) $index - 1];
                                         }
                                     }
