@@ -347,12 +347,14 @@ class HttpMessage {
             switch($content_type) {
                 case 'multipart/form-data':
                     // retrieve boundary from content type header
-                    preg_match('/boundary=(.*)$/', $this->getHeader('Content-Type'), $matches);
-                    // ignore malformed request #todo - will always break here because no matches[2], only one groupe captured
-                    if(!isset($matches[1]) || !isset($matches[2])) break;
-                    $boundary = $matches[1];
+                    $content_type_header = (string) $this->getHeader('Content-Type', '');
+                    if(!preg_match('/(?:^|;)\s*boundary\s*=\s*(?:"([^"]+)"|([^;\s]+))/i', $content_type_header, $matches)) {
+                        // ignore malformed request
+                        break;
+                    }
+                    $boundary = ($matches[1] !== '') ? $matches[1] : $matches[2];
                     // split content by boundary and get rid of last -- element
-                    $blocks = preg_split("/-+$boundary/", $body);
+                    $blocks = explode('--'.$boundary, $body);
                     array_pop($blocks);
                     // build request array
                     $request = [];
