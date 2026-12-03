@@ -121,7 +121,7 @@ if(method_exists($params['entity'], 'onchange')) {
     $object_id = (int) ($params['id'] ?: ($values['id'] ?? 0));
 
     $self = null;
-    if(is_a($params['entity'], \equal\orm\Model::class)) {
+    if(is_a($params['entity'], \equal\orm\Model::class, true)) {
         $self = $params['entity']::ids($object_id > 0 ? [$object_id] : [])->read(['state'])->lang($params['lang']);
     }
 
