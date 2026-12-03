@@ -1149,21 +1149,15 @@ class AccessController extends Service {
         }
         [, $day_start, $start_hours, $start_minutes, $day_end, $end_hours, $end_minutes] = $matches;
 
-        list($hours, $minutes) = explode(':', date('H:i', $time));
-        $time_of_day = ((int) $hours * 3600) + ((int) $minutes * 60);
-
-        // retrieve timezone offset between local timezone and UTC (times in settings use local time)
+        // retrieve local date and time (times in settings use local time)
         $tz = new \DateTimeZone(Setting::get_value('core', 'locale', 'time.zone', 'Europe/Brussels'));
-        // apply timezone offset, in seconds to apply, depending on the date of the given date (based on received timestamp)
-        $time_of_day += $tz->getOffset(new \DateTime('@'.$time));
+        $date = new \DateTime('@'.$time);
+        $date = $date->setTimezone($tz);
+
+        $day_of_week = (int) $date->format('w');
+        $time_of_day = ((int) $date->format('H') * 3600) + ((int) $date->format('i') * 60);
 
         $map_days = ['sun' => 0, 'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6];
-
-        $day_of_week = strtolower(date('D', $time));
-        if(!isset($map_days[$day_of_week])) {
-            return false;
-        }
-        $day_of_week = $map_days[$day_of_week];
 
         $day_start = strtolower(substr($day_start, 0, 3));
         $day_end = strtolower(substr($day_end, 0, 3));
