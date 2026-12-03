@@ -52,7 +52,7 @@ class HtmlTag {
 	public function setTagName($tag) {$this->tag_name = $tag;}
 
 	public final function getTagName() {return $this->tag_name;}
-	
+
 	public final function setStyle($style) {
 		if(empty($style)) return;
 		foreach($style as $property => $value) $this->style[$property] = $value;
@@ -160,12 +160,12 @@ class HtmlWrapper {
 	 */
 	function addMeta($name, $content) {
 		$this->metas[$name] = $content;
-		return $this;		
+		return $this;
 	}
 
 	function addJSFile($file) {
 		$this->js_files[] = $file;
-		return $this;	
+		return $this;
 	}
 
 	function addCSSFile($file) {
@@ -180,16 +180,21 @@ class HtmlWrapper {
 
 	function addStyle($style) {
 		$this->style .= $style;
-		return $this;	
+		return $this;
 	}
 
 	function add($html) {
 		if(is_null($this->htmlBody)) {
-			if(is_a($html, 'equal\html\HtmlTag') && $html->getTagName() == 'body') {
+			if(
+                $html instanceof HtmlTag
+				&& $html->getTagName() === 'body'
+            ) {
 				$this->htmlBody = $html;
 				return $this;
 			}
-			else $this->htmlBody = new HtmlBlock(0, 'body');
+			else {
+                $this->htmlBody = new HtmlBlock(0, 'body');
+            }
 		}
 		$this->htmlBody->add($html);
 		return $this;
@@ -201,7 +206,7 @@ class HtmlWrapper {
 	* @deprecated
 	*/
 	function setBody($html) {
-		if(is_string($html) || is_a($html, 'HtmlTag')) {
+		if(is_string($html) || $html instanceof HtmlTag) {
 			$this->htmlBody = &$html;
 			return true;
 		}
