@@ -185,7 +185,7 @@ class HtmlWrapper {
 
 	function add($html) {
 		if(is_null($this->htmlBody)) {
-			if(is_a($html, 'HtmlTag') && $html->getTagName() == 'body') {
+			if(is_a($html, 'equal\html\HtmlTag') && $html->getTagName() == 'body') {
 				$this->htmlBody = $html;
 				return $this;
 			}

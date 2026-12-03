@@ -48,17 +48,18 @@ $filename = array_pop($parts);
 // Get the class path from the remaining part
 $class_path = implode('/', $parts);
 
-// Add a visitor hijack the getWorkflow method and update its content with new schema
+// Remove the getWorkflow method from the class.
 $traverser->addVisitor(
         new class("getWorkflow") extends NodeVisitorAbstract {
             private $target;
             public function __construct($target) {
                 $this->target = $target;
             }
-            public function leaveNode(Node $node) {
-                if ($node->name->name === $this->target) {
+            public function leaveNode(Node $node): ?int {
+                if($node instanceof Node\Stmt\ClassMethod && $node->name->toString() === $this->target) {
                     return NodeTraverser::REMOVE_NODE;
                 }
+                return null;
             }
         }
     );

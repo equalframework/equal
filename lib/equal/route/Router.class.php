@@ -204,7 +204,7 @@ class Router  extends Service {
     /**
     * Add a route collection provider
     *
-    * @param mixed (array | string) $provider   Either an associative array of routes or a path (or glob) to one or more JSON files
+    * @param mixed $provider   Either an associative array of routes or a path (or glob) to one or more JSON files (array | string)
     *
     */
     public function add($provider) {

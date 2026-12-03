@@ -9,6 +9,7 @@ namespace equal\data\adapt\adapters\json;
 
 use equal\data\adapt\DataAdapter;
 use equal\data\DataConverter;
+use equal\orm\usages\Usage;
 
 class DataAdapterJsonTime implements DataAdapter {
 

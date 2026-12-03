@@ -10,7 +10,7 @@ namespace equal\data\adapt;
 use equal\orm\usages\Usage;
 
 class DataAdapterJson implements DataAdapter {
-    /** @var DataAdapterProviderJson */
+    /** @var DataAdapterProviderJson|null */
     private $dap;
 
     /** @var string */

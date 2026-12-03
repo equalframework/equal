@@ -10,6 +10,7 @@ namespace equal\data\adapt\adapters\txt;
 use equal\data\adapt\DataAdapter;
 use equal\data\DataFormatter;
 use equal\locale\Locale;
+use equal\orm\usages\Usage;
 
 class DataAdapterTxtDateTime implements DataAdapter {
 

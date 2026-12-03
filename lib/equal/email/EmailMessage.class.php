@@ -13,7 +13,7 @@ class EmailMessage {
     /**
      * Unique identifier of the message (relates to id field in `core\Mail`).
      * (optional)
-     * @var string
+     * @var string|integer
      */
     public $id;
 

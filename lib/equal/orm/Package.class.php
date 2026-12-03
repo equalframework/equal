@@ -15,7 +15,7 @@ class Package {
     private $name;
 
     /**
-     * @param string $name Name of the package.
+     * @param string $package_name Name of the package.
      * @phpstan-ignore constructor.unusedParameter (kept for service-container compatibility)
      */
     public final function __construct(string $package_name) {

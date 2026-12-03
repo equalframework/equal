@@ -209,8 +209,8 @@ class Usage {
             $this->length = (isset($matches[8]) && strlen($matches[8])) ? intval($matches[8]) : 0;
             $this->precision = (isset($matches[9]) && strlen($matches[9])) ? intval($matches[9]) : 0;
             $this->scale = (isset($matches[10]) && strlen($matches[10])) ? intval($matches[10]) : 0;
-            $this->min = (isset($matches[12]) && strlen($matches[12])) ? +$matches[12] : 0;
-            $this->max = (isset($matches[14]) && strlen($matches[14])) ? +$matches[14] : 0;
+            $this->min = (isset($matches[12]) && is_numeric($matches[12])) ? +$matches[12] : 0;
+            $this->max = (isset($matches[14]) && is_numeric($matches[14])) ? +$matches[14] : 0;
         }
 
     }

@@ -84,7 +84,7 @@ class HttpMessage {
     /** @var HttpUri */
     private $uri;
 
-    /** @var HttpHeader */
+    /** @var HttpHeaders */
     protected $headers;
 
     /** @var string[] */
@@ -417,7 +417,7 @@ class HttpMessage {
     }
 
     /**
-     * @param $status   mixed (string | integer)
+     * @param string|integer $status
      *
      * @return HttpMessage
      */
@@ -433,11 +433,10 @@ class HttpMessage {
     }
 
     /**
+     * Can be forced to cast to string using $as_string boolean
      *
-     * can be forced to cast to string using $as_string boolean
-     *
-     * @return HttpUri
-     *
+     * @param boolean $as_string
+     * @return \equal\http\HttpUri|string
      */
     public function getUri($as_string=false) {
         if($as_string) {
@@ -447,11 +446,10 @@ class HttpMessage {
     }
 
     /**
+     * Can be forced to cast to array using $as_array boolean
      *
-     * can be forced to cast to array using $as_array boolean
-     *
-     * @return HttpHeaders|array
-     *
+     * @param boolean $as_array
+     * @return \equal\http\HttpHeaders|array
      */
     public function getHeaders($as_array=false) {
         if($as_array) {

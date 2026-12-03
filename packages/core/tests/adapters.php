@@ -107,8 +107,8 @@ $tests = [
     '2101' => [
             'description'   =>  "DataAdapterProvider: provider retrieval - JSON",
             'act'           =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -121,8 +121,8 @@ $tests = [
     '2201' => [
             'description'   =>  "DataAdapterProvider: provider retrieval - SQL",
             'act'           =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('sql');
                     return $adapter;
@@ -134,8 +134,8 @@ $tests = [
     '2301' => [
             'description'   =>  "DataAdapterProvider: provider retrieval - TXT",
             'act'           =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('txt');
                     return $adapter;
@@ -272,8 +272,8 @@ $tests = [
     '4001' => [
             'description'   =>  "JSON adapter IN - number/real",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -289,8 +289,8 @@ $tests = [
     '4002' => [
             'description'   =>  "JSON adapter IN - number/boolean",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -306,8 +306,8 @@ $tests = [
     '4003' => [
             'description'   =>  "JSON adapter IN - number/natural",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -323,8 +323,8 @@ $tests = [
     '4004' => [
             'description'   =>  "JSON adapter IN - number/integer",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -340,8 +340,8 @@ $tests = [
     '4005' => [
             'description'   =>  "JSON adapter IN - time",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -357,8 +357,8 @@ $tests = [
     '4006' => [
             'description'   =>  "JSON adapter IN - date",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -374,8 +374,8 @@ $tests = [
     '4007' => [
             'description'   =>  "JSON adapter IN - datetime",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -391,8 +391,8 @@ $tests = [
     '4008' => [
             'description'   =>  "JSON adapter IN - array (1)",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -408,8 +408,8 @@ $tests = [
     '4009' => [
             'description'   =>  "JSON adapter IN - array (2)",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -425,8 +425,8 @@ $tests = [
     '4010' => [
             'description'   =>  "JSON adapter IN - array (3)",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -442,8 +442,8 @@ $tests = [
     '4011' => [
             'description'   =>  "JSON adapter IN - array (3)",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -520,8 +520,8 @@ $tests = [
     '4101' => [
             'description'   =>  "JSON adapter OUT - number/real",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -537,8 +537,8 @@ $tests = [
     '4102' => [
             'description'   =>  "JSON adapter OUT - number/boolean",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -554,8 +554,8 @@ $tests = [
     '4103' => [
             'description'   =>  "JSON adapter OUT - number/natural",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -571,8 +571,8 @@ $tests = [
     '4104' => [
             'description'   =>  "JSON adapter OUT - number/integer",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -588,8 +588,8 @@ $tests = [
     '4105' => [
             'description'   =>  "JSON adapter OUT - amount/money",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -605,8 +605,8 @@ $tests = [
     '4106' => [
             'description'   =>  "JSON adapter OUT - number/real",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -623,8 +623,8 @@ $tests = [
     '4107' => [
             'description'   =>  "JSON adapter OUT - time",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -640,8 +640,8 @@ $tests = [
     '4108' => [
             'description'   =>  "JSON adapter OUT - datetime",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -657,8 +657,8 @@ $tests = [
     '4109' => [
             'description'   =>  "JSON adapter OUT - date",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;
@@ -674,8 +674,8 @@ $tests = [
     '4110' => [
             'description'   =>  "JSON adapter OUT - array",
             'arrange'       =>  function () {
-                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $providers = eQual::inject(['adapt']);
+                    /** @var \equal\data\adapt\DataAdapterProvider $dap */
                     $dap = $providers['adapt'];
                     $adapter = $dap->get('json');
                     return $adapter;

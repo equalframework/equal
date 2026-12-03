@@ -9,7 +9,6 @@
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
-use core\setting\Setting;
 use equal\orm\DateReference;
 use equal\orm\Domain;
 
@@ -114,28 +113,9 @@ foreach($params['params'] as $param => $value) {
 $values = eQual::run('get', $controller, $body, true);
 
 
-// generate a virtual layout
+// Use the first row to determine the column order.
 $first = reset($values);
 $fields = array_keys($first);
-$view_fields = array_map(function($a) { return ['value' => $a]; }, $fields);
-
-// generate a virtual schema
-// fields descriptors
-$descriptors = array_merge( [['type' => 'string']], array_fill(0, count($fields)-1, ['type' => 'float']));
-$schema = array_combine($fields, $descriptors);
-
-
-/*
-    Fetch settings
-*/
-
-$settings = [
-    'date_format'       => Setting::get_value('core', 'locale', 'date_format', 'm/d/Y'),
-    'time_format'       => Setting::get_value('core', 'locale', 'time_format', 'H:i'),
-    'format_currency'   => function($a) { return Setting::format_number_currency($a); }
-];
-
-
 
 $doc = new Spreadsheet();
 
@@ -156,91 +136,18 @@ $column = 'A';
 $row = 1;
 
 // generate head row
-foreach($view_fields as $item) {
-    $field = $item['value'];
-
-    $name = $field;
-    $sheet->setCellValue($column.$row, $name);
+foreach($fields as $field) {
+    $sheet->setCellValue($column.$row, $field);
     $sheet->getColumnDimension($column)->setAutoSize(true);
     $sheet->getStyle($column.$row)->getFont()->setBold(true);
     ++$column;
 }
 
-foreach($values as $oid => $odata) {
+foreach($values as $odata) {
     ++$row;
     $column = 'A';
-    foreach($view_fields as $item) {
-        $field = $item['value'];
-
-        $value = $odata[$field];
-
-        $type = $schema[$field]['type'];
-        // #todo - handle 'alias'
-        if($type == 'computed') {
-            $type = $schema[$field]['result_type'];
-        }
-
-        $usage = (isset($schema[$field]['usage']))?$schema[$field]['usage']:'';
-        $align = 'left';
-
-        // for relational fields, we need to check if the Model has been fetched
-        if(in_array($type, ['one2many', 'many2one', 'many2many'])) {
-            // by convention, `name` subfield is always loaded for relational fields
-            if($type == 'many2one' && isset($value['name'])) {
-                $value = $value['name'];
-            }
-            else {
-                $value = "...";
-            }
-            if(is_numeric($value)) {
-                $align = 'right';
-            }
-        }
-        else if($type == 'date') {
-            // #todo - convert using PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel
-            $align = 'center';
-            $value = date($settings['date_format'], $value);
-        }
-        else if($type == 'time') {
-            $align = 'center';
-            $value = date($settings['time_format'], strtotime('today') + $value);
-        }
-        else if($type == 'datetime') {
-            $align = 'center';
-            $value = date($settings['date_format'].' '.$settings['time_format'], $value);
-        }
-        else {
-            if($type == 'string') {
-                $align = 'center';
-            }
-            else {
-                if(strpos($usage, 'amount/money') === 0) {
-                    $align = 'right';
-                    $value = $settings['format_currency']($value);
-                }
-                if(is_numeric($value)) {
-                    $align = 'right';
-                }
-            }
-        }
-
-        // handle html content
-        if($type == 'string' && strlen($value) && $usage == 'text/html') {
-            $align = 'left';
-            $value = strip_tags(str_replace(['</p>', '<br />'], "\r\n", $value));
-        }
-        else {
-            // translate 'select' values
-            if($type == 'string' && isset($schema[$field]['selection'])) {
-                if(isset($translations[$field]) && isset($translations[$field]['selection'])) {
-                    $value = $translations[$field]['selection'][$value];
-                }
-            }
-            $value =  $value;
-        }
-
-
-        $sheet->setCellValue($column.$row, $value);
+    foreach($fields as $field) {
+        $sheet->setCellValue($column.$row, $odata[$field]);
         ++$column;
     }
 }

@@ -31,8 +31,8 @@ class HttpUri {
  */
 
 
-    /** @var string $parts stores the parts of current URI */
-    private $parts = null;
+    /** @var array $parts stores the parts of current URI */
+    private $parts;
 
     public static $standard_ports = [
         'ftp'   => 21,

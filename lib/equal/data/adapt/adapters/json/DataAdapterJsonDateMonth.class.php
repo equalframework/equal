@@ -8,6 +8,7 @@
 namespace equal\data\adapt\adapters\json;
 
 use equal\data\adapt\DataAdapter;
+use equal\orm\usages\Usage;
 
 class DataAdapterJsonDateMonth implements DataAdapter {
 

@@ -68,21 +68,21 @@ class MailerSmtp extends Mailer {
     /**
      * @param array{
      *     to: string,
-     *     reply_to: ?string,
-     *     cc: ?string,
-     *     bcc: ?string,
-     *     subject: ?string,
-     *     content-type: ?string,
-     *     body: ?string,
-     *     attachments: ?array{
+     *     reply_to?: string|null,
+     *     cc?: string|array<array-key, string>|null,
+     *     bcc?: string|array<array-key, string>|null,
+     *     subject?: string|null,
+     *     'content-type'?: string|null,
+     *     body?: string|null,
+     *     attachments?: array<array{
      *         name: string,
      *         type: string,
      *         data: string
-     *     }[]
+     *     }>|null
      * } $message
      * @param array{
-     *     from: ?string,
-     *     username: ?string
+     *     from?: string|null,
+     *     username?: string|null
      * } $options
      * @return \Swift_Message|null
      */

@@ -119,13 +119,15 @@ if(method_exists($params['entity'], 'onchange')) {
 
     // use the current object id so uniqueness validation does not conflict with the object itself
     $object_id = (int) ($params['id'] ?: ($values['id'] ?? 0));
-    $self = $params['entity']::ids($object_id > 0 ? [$object_id] : [])->read(['state'])->lang($params['lang']);
+
+    $self = null;
+    if(is_a($params['entity'], \equal\orm\Model::class, true)) {
+        $self = $params['entity']::ids($object_id > 0 ? [$object_id] : [])->read(['state'])->lang($params['lang']);
+    }
 
     // inject parameters based on the target method signature
 
-    /** @var ReflectionMethod */
     $method = new ReflectionMethod($params['entity'], 'onchange');
-    /** @var ReflectionParameter */
     $parameters = $method->getParameters();
 
     $args = [];

@@ -112,7 +112,7 @@ while ($count != count($result_map)) {
                         ->httpResponse()
                         ->status(200)
                         ->body([
-             -                   'error' => 'Pipeline execution failed at node: ' . $node['name'],
+                                'error' => 'Pipeline execution failed at node: ' . $node['name'],
                                 'message' => $e->getMessage(),
                                 'partial_results' => $result_map
                             ])

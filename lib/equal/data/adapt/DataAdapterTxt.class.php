@@ -10,7 +10,8 @@ namespace equal\data\adapt;
 use equal\orm\usages\Usage;
 
 class DataAdapterTxt implements DataAdapter {
-    /** @var DataAdapterProviderTxt */
+
+    /** @var DataAdapterProviderTxt|null */
     private $dap;
 
     /** @var string */

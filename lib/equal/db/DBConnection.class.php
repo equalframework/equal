@@ -14,7 +14,7 @@ namespace equal\db;
 class DBConnection {
 
     public static function create(string $dbms='', string $host='', int $port=null, string $name='', string $user='', string $password='', string $charset='', string $collation='') {
-        /** @var DBManipulator */
+        /** @var DBManipulator|null $dbConnection */
         $dbConnection = null;
 
         switch($dbms) {

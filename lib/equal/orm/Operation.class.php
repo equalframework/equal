@@ -88,10 +88,11 @@ class Operation {
     }
 
     /**
-     * Apply operator on given values (1 or 2 operands).
-     * @param   mixed   operand_a   Value of the first operand.
-     * @param   mixed   operand_b   Value of the second operand, if any.
-     * @return  mixed   Returns the resulting value of the operation. If operand_a is an array, the result will be an array.
+     * Apply the current operator to one or two positional operands.
+     * Binary operators require a second operand.
+     *
+     * @return mixed ABS and binary operators return an array when the first operand is an array.
+     *               Other unary operators return a single aggregate value.
      */
     private function apply() {
         if(in_array($this->operator, self::$unary_operators)) {
