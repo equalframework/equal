@@ -26,7 +26,7 @@ class HttpRequest extends HttpMessage {
             $uri = $matches[4];
         }
         if(isset($matches[5]) && strlen($matches[5])) {
-            $protocol = $matches[5];
+            $protocol = trim($matches[5]);
         }
 
         // 1) retrieve protocol
