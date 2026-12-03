@@ -81,6 +81,7 @@ class Tester {
             $args = [];
             $result = null;
             $success = true;
+            $precondition = null;
 
             if(isset($test['arrange']) && is_callable($test['arrange'])) {
                 try {

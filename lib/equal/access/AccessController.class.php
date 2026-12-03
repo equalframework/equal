@@ -33,7 +33,8 @@ class AccessController extends Service {
     private $default_rights;
 
     /**
-     * This method cannot be called directly (should be invoked through Singleton::getInstance).
+     * This method cannot be called directly (should be invoked through Singleton::getInstance)
+     * @phpstan-ignore constructor.unusedParameter (kept for service-container compatibility)
      */
     protected function __construct(Container $container) {
         $this->is_request_compliant = false;
@@ -546,7 +547,10 @@ class AccessController extends Service {
                         $orm->update(Permission::getType(), $acl_id, ['rights' => $acl['rights']]);
                     }
                 }
+                /*
+                #todo - fix because it doesn't seem to be needed
                 $rights = $acl['rights'];
+                */
             }
             else if($operator == '+') {
                 $orm->create(Permission::getType(), ['class_name' => $object_class, $identity.'_id' => $identity_id, 'rights' => $rights]);

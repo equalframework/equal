@@ -45,7 +45,7 @@ $tests = [
         ],
     '40102' => [
             'description'       =>  "Check the return value of ::first() on an empty collection initialized with `id(\$non_existing_id)`.",
-            'act'               =>  function () use ($providers) {
+            'act'               =>  function () {
                     return User::id(9999999)->first();
                 },
             'assert'            =>  function($result) {

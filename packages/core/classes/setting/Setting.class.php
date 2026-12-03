@@ -262,12 +262,12 @@ class Setting extends Model {
     }
 
     private static function get_cache(string $package, string $section, string $code, array $selector = [], ?string $lang = null) {
-        $index = static::build_cache_index($package, $section, $code, $selector, $lang);
+        $index = self::build_cache_index($package, $section, $code, $selector, $lang);
         return $GLOBALS['_equal_core_setting_cache'][$index] ?? null;
     }
 
     private static function set_cache(string $package, string $section, string $code, $value, array $selector = [], ?string $lang = null): void {
-        $index = static::build_cache_index($package, $section, $code, $selector, $lang);
+        $index = self::build_cache_index($package, $section, $code, $selector, $lang);
 
         if(!isset($GLOBALS['_equal_core_setting_cache'])) {
             $GLOBALS['_equal_core_setting_cache'] = [];
@@ -317,7 +317,7 @@ class Setting extends Model {
      * Returns a boolean telling of the setting targeted by package, section & code exists or not.
      */
     private static function setting_exists($package, $section, $code) {
-        return static::get_setting_id($package, $section, $code) !== null;
+        return self::get_setting_id($package, $section, $code) !== null;
     }
 
     /**
@@ -403,7 +403,7 @@ class Setting extends Model {
      */
     private static function create_setting($package, $section, $code, $type = 'string'): int {
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if($setting_id) {
             return $setting_id;
@@ -444,7 +444,7 @@ class Setting extends Model {
         /** @var \equal\orm\ObjectManager $orm */
         ['orm' => $orm] = \eQual::inject(['orm']);
 
-        $setting_value_id = static::get_setting_value_id($setting_id, $selector);
+        $setting_value_id = self::get_setting_value_id($setting_id, $selector);
 
         if($setting_value_id) {
             return $setting_value_id;
@@ -481,7 +481,7 @@ class Setting extends Model {
         /** @var \equal\orm\ObjectManager $orm */
         ['orm' => $orm] = \eQual::inject(['orm']);
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if($setting_sequence_id) {
             return $setting_sequence_id;
@@ -518,20 +518,20 @@ class Setting extends Model {
      * @return  int|false
      */
     public static function set_sequence(string $package, string $section, string $code, int $value, array $selector=[]) {
-        if(!static::setting_exists($package, $section, $code)) {
+        if(!self::setting_exists($package, $section, $code)) {
             return false;
         }
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if(!$setting_id) {
             return false;
         }
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if(!$setting_sequence_id) {
-            $setting_sequence_id = static::create_sequence($setting_id, $selector);
+            $setting_sequence_id = self::create_sequence($setting_id, $selector);
             if($setting_sequence_id <= 0) {
                 return false;
             }
@@ -554,9 +554,9 @@ class Setting extends Model {
      */
     public static function ensure_value(string $package, string $section, string $code, $default=null, array $selector=[], string $lang=null) {
 
-        if(!static::setting_exists($package, $section, $code)) {
+        if(!self::setting_exists($package, $section, $code)) {
             $type = str_replace('double', 'float', gettype($default));
-            $setting_id = static::create_setting(
+            $setting_id = self::create_setting(
                 $package,
                 $section,
                 $code,
@@ -564,13 +564,13 @@ class Setting extends Model {
             );
         }
         else {
-            $setting_id = static::get_setting_id($package, $section, $code);
+            $setting_id = self::get_setting_id($package, $section, $code);
         }
 
-        $setting_value_id = static::get_setting_value_id($setting_id, $selector);
+        $setting_value_id = self::get_setting_value_id($setting_id, $selector);
 
         if(!$setting_value_id) {
-            $setting_value_id = static::create_value($setting_id, $selector, $default);
+            self::create_value($setting_id, $selector, $default);
         }
     }
 
@@ -589,18 +589,18 @@ class Setting extends Model {
      */
     public static function ensure_sequence(string $package, string $section, string $code, $default=1, array $selector=[], string $lang=null) {
 
-        if(!static::setting_exists($package, $section, $code)) {
-            $setting_id = static::create_setting($package, $section, $code);
+        if(!self::setting_exists($package, $section, $code)) {
+            $setting_id = self::create_setting($package, $section, $code);
             static::id($setting_id)->update(['is_sequence' => true]);
         }
         else {
-            $setting_id = static::get_setting_id($package, $section, $code);
+            $setting_id = self::get_setting_id($package, $section, $code);
         }
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if(!$setting_sequence_id) {
-            static::create_sequence($setting_id, $selector, $default);
+            self::create_sequence($setting_id, $selector, $default);
         }
     }
 
@@ -618,7 +618,7 @@ class Setting extends Model {
      */
     public static function get_value(string $package, string $section, string $code, $default=null, array $selectors=[], string $lang=null) {
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
         if(!$setting_id) {
             // Handle setting does not exist
             return $default;
@@ -637,11 +637,11 @@ class Setting extends Model {
         $setting_value = null;
         foreach($selectors as $selector) {
 
-            $cached_value = static::get_cache($package, $section, $code, $selector, $lang);
+            $cached_value = self::get_cache($package, $section, $code, $selector, $lang);
 
             if($cached_value === null) {
 
-                $setting_value_id = static::get_setting_value_id($setting_id, $selector);
+                $setting_value_id = self::get_setting_value_id($setting_id, $selector);
 
                 if(!$setting_value_id) {
                     // Go to next selector if setting value does not exist
@@ -672,12 +672,12 @@ class Setting extends Model {
 
                         settype($result, $map_types[$setting['type']] ?? 'string');
 
-                        static::set_cache($package, $section, $code, $result, $selector, $lang);
+                        self::set_cache($package, $section, $code, $result, $selector, $lang);
                     }
                 }
             }
 
-            $setting_value = static::get_cache($package, $section, $code, $selector, $lang);
+            $setting_value = self::get_cache($package, $section, $code, $selector, $lang);
 
             if($setting_value !== null) {
                 break;
@@ -698,13 +698,13 @@ class Setting extends Model {
         /** @var \equal\orm\ObjectManager $orm */
         ['orm' => $orm] = \eQual::inject(['orm']);
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if(!$setting_id) {
             return $default;
         }
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if(!$setting_sequence_id) {
             return $default;
@@ -734,20 +734,20 @@ class Setting extends Model {
      * @return  void
      */
     public static function set_value(string $package, string $section, string $code, $value, array $selector=[], string $lang=null) {
-        if(!static::setting_exists($package, $section, $code)) {
+        if(!self::setting_exists($package, $section, $code)) {
             return false;
         }
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if(!$setting_id) {
             return false;
         }
 
-        $setting_value_id = static::get_setting_value_id($setting_id, $selector);
+        $setting_value_id = self::get_setting_value_id($setting_id, $selector);
 
         if(!$setting_value_id) {
-            $setting_value_id = static::create_value($setting_id, $selector);
+            $setting_value_id = self::create_value($setting_id, $selector);
             if($setting_value_id <= 0) {
                 return false;
             }
@@ -761,7 +761,7 @@ class Setting extends Model {
         // update all targeted values for given lang
         $orm->update(static::getSettingValueClass(), (array) $setting_value_id, ['value' => $value], $lang);
 
-        static::set_cache($package, $section, $code, $value, $selector, $lang);
+        self::set_cache($package, $section, $code, $value, $selector, $lang);
 
         return $value;
     }
@@ -771,13 +771,13 @@ class Setting extends Model {
      */
     public static function fetch_and_add(string $package, string $section, string $code, $increment=1, array $selector=[]) {
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if(!$setting_id) {
             return null;
         }
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if(!$setting_sequence_id) {
             return;

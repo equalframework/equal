@@ -1,6 +1,8 @@
 <?php
 namespace equal\http;
 
+use http\Exception\BadMethodCallException;
+
 /**
  * Mobile Detect Library
  * =====================

@@ -573,7 +573,7 @@ class ObjectManager extends Service {
     * @return bool      Returns true if all attributes in $check_array actually exist in the given schema.
     */
     public static function checkFieldAttributes($check_array, $schema, $field) {
-        if (!isset($schema) || !isset($schema[$field]) || !isset($schema[$field]['type'])) {
+        if (empty($schema) || !isset($schema[$field]) || !isset($schema[$field]['type'])) {
             throw new Exception("empty schema or unknown field name '$field'", EQ_ERROR_UNKNOWN_OBJECT);
         }
         $required_attributes = $check_array[$schema[$field]['type']];
@@ -724,7 +724,7 @@ class ObjectManager extends Service {
                     // nothing to do : this type is handled in read methods
                 },
                 // 'multilang' is a particular case of simple field (or stored computed field)
-                'multilang'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'multilang'    =>    function($om, $ids, $fields) use ($class, $table_name, $lang) {
                     $final_class = self::getObjectRootClass($class);
 
                     $result = $om->db->getRecords(
@@ -761,7 +761,7 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'simple'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'simple'    =>    function($om, $ids, $fields) use ($schema, $table_name) {
                     // #memo - this handler is for non-multilang fields
                     $lang = constant('DEFAULT_LANG');
                     /** @var \equal\data\adapt\DataAdapterProvider */
@@ -791,7 +791,7 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'binary'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'binary'    =>    function($om, $ids, $fields) use ($table_name) {
                     // #memo - this handler is for binary fields when FILE_STORAGE_MODE is set to 'FS'
                     $lang = constant('DEFAULT_LANG');
                     foreach($fields as $field) {
@@ -811,7 +811,7 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'one2many'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'one2many'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name) {
                     // #memo - this handler is for non-multilang fields
                     $lang = constant('DEFAULT_LANG');
                     foreach($fields as $field) {
@@ -879,7 +879,7 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'many2many'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'many2many'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name) {
                     // #memo - this handler is for non-multilang fields
                     $lang = constant('DEFAULT_LANG');
                     /*
@@ -1131,7 +1131,7 @@ class ObjectManager extends Service {
             // array holding functions to store each type of fields
             $store_fields = array(
             // 'multilang' is a particular case of simple field
-            'multilang'    =>    function($om, $ids, $fields) use ($adapter, $auth, $schema, $class, $table_name, $lang) {
+            'multilang'    =>    function($om, $ids, $fields) use ($adapter, $auth, $class, $table_name, $lang) {
                 $final_class = self::getObjectRootClass($class);
 
                 $om->db->deleteRecords(
@@ -1190,7 +1190,7 @@ class ObjectManager extends Service {
                         $values_array
                     );
             },
-            'simple'    =>    function($om, $ids, $fields) use ($adapter, $auth, $schema, $class, $table_name) {
+            'simple'    =>    function($om, $ids, $fields) use ($adapter, $schema, $class, $table_name) {
                 // #memo - this handler is for non-multilang fields
                 $lang = constant('DEFAULT_LANG');
                 foreach($ids as $oid) {
@@ -1208,7 +1208,7 @@ class ObjectManager extends Service {
                     $om->db->setRecords($om->getObjectTableName($class), array($oid), $fields_values);
                 }
             },
-            'binary'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+            'binary'    =>    function($om, $ids, $fields) use ($table_name) {
                 // #memo - this handler is for binary fields when FILE_STORAGE_MODE is set to 'FS'
                 $lang = constant('DEFAULT_LANG');
                 foreach($ids as $oid) {
@@ -1352,10 +1352,10 @@ class ObjectManager extends Service {
                     }
                 }
             },
-            'computed' =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+            'computed' =>    function($om, $ids, $fields) {
                 // nothing to store for computed fields (ending up here means that the 'store' attribute is not set)
             },
-            'alias' =>       function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+            'alias' =>       function($om, $ids, $fields) {
                 // nothing to store for virtual fields
             });
 

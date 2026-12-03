@@ -104,5 +104,5 @@ foreach($collection as $oid => $odata) {
 // send back basic info of the User object
 $context
     ->httpResponse()
-    ->body(array_values($res))
+    ->body(array_values($result))
     ->send();

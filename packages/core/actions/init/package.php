@@ -465,6 +465,7 @@ else {
     // if script is running at top-level, it must run composer to install vendor dependencies
     if($params['root'] && $params['composer']) {
 
+        $map_composer_current = null;
         if(file_exists(EQ_BASEDIR.'/composer.json')) {
             $json = file_get_contents(EQ_BASEDIR.'/composer.json');
             $map_composer_current = json_decode($json, true);
