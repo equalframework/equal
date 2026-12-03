@@ -24,6 +24,9 @@ class DataGenerator {
                 $usage = UsageFactory::create($field_descriptor['usage']);
                 return $usage->generateRandomValue();
             }
+            catch(\InvalidArgumentException $e) {
+                throw $e;
+            }
             catch(\Exception $e) {
                 // Usage problem
             }
@@ -125,10 +128,8 @@ class DataGenerator {
     }
 
     public static function integerByLength(int $length): int {
-        $min = (pow(10, $length) - 1) * -1;
-        $max = pow(10, $length) - 1;
-
-        return mt_rand($min, $max);
+        $max = self::decimalScale($length) - 1;
+        return mt_rand(-$max, $max);
     }
 
     public static function integer(int $min, int $max): int {
@@ -136,22 +137,49 @@ class DataGenerator {
     }
 
     public static function realNumberByLength(int $precision, int $scale): float {
-        $max_int_part = pow(10, $precision) - 1;
-        $min_int_part = -$max_int_part;
+        $fractional_scale = self::decimalScale($scale);
+        $int_part = self::integerByLength($precision);
+        $fractional_part = mt_rand(0, $fractional_scale - 1) / $fractional_scale;
 
-        $int_part = mt_rand($min_int_part, $max_int_part);
-
-        $fractional_part = mt_rand(0, pow(10, $scale) - 1) / pow(10, $scale);
-
-        $random_float = $int_part + $fractional_part;
-
-        return round($random_float, $scale);
+        return round($int_part + $fractional_part, $scale);
     }
 
     public static function realNumber(float $min, float $max, int $decimals): float {
-        $scale = pow(10, $decimals);
+        $scale = self::decimalScale($decimals);
+        if(!is_finite($min) || !is_finite($max) || $min > $max) {
+            throw new \InvalidArgumentException('invalid_numeric_range', EQ_ERROR_INVALID_PARAM);
+        }
 
-        return mt_rand($min * $scale, $max * $scale) / $scale;
+        // Start with enclosing bounds, then compare the scaled values in the original range.
+        // This avoids dropping a boundary such as 0.29 when 0.29 * 100 rounds below 29.
+        $scaled_min = floor($min * $scale);
+        $scaled_max = ceil($max * $scale);
+        // The exclusive upper limit stays exact as a float, even on 64-bit PHP.
+        if($scaled_min < PHP_INT_MIN || $scaled_max >= -(float) PHP_INT_MIN) {
+            throw new \InvalidArgumentException('invalid_numeric_range', EQ_ERROR_INVALID_PARAM);
+        }
+
+        $lower = (int) $scaled_min;
+        $upper = (int) $scaled_max;
+        if($lower / $scale < $min) {
+            ++$lower;
+        }
+        if($upper / $scale > $max) {
+            --$upper;
+        }
+        if($lower > $upper || $lower / $scale < $min || $upper / $scale > $max) {
+            throw new \InvalidArgumentException('invalid_numeric_range', EQ_ERROR_INVALID_PARAM);
+        }
+
+        return mt_rand($lower, $upper) / $scale;
+    }
+
+    private static function decimalScale(int $digits): int {
+        if($digits < 0 || $digits >= strlen((string) PHP_INT_MAX)) {
+            throw new \InvalidArgumentException('invalid_numeric_precision', EQ_ERROR_INVALID_PARAM);
+        }
+
+        return 10 ** $digits;
     }
 
     public static function hexadecimal(int $length): string {
