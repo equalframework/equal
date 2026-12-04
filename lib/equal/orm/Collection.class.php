@@ -431,14 +431,17 @@ class Collection implements \Iterator, \Countable {
             }
             elseif($operation == 'update') {
                 // discard readonly fields
-                $readonly_fields = array_filter($allowed_fields, function ($field) use($schema) {
-                        return (isset($schema[$field]['readonly'])) ? ($schema[$field]['readonly'] && $schema[$field]['type'] != 'computed') : false;
+                $readonly_fields = array_filter(array_keys($fields), function ($field) use($schema) {
+                        return isset($schema[$field])
+                            && ($schema[$field]['readonly'] ?? false)
+                            && $schema[$field]['type'] != 'computed';
                     });
                 $allowed_fields = array_diff($allowed_fields, $readonly_fields);
                 // discard special fields (except `state`)
                 $allowed_fields = array_diff($allowed_fields, ['id','creator','created','modifier','modified','locked','lock','deleted']);
-                // log a notice about discarded readonly fields
-                trigger_error("ORM::discarding readonly fields " . implode(', ', $readonly_fields), EQ_REPORT_INFO);
+                if(count($readonly_fields)) {
+                    trigger_error("ORM::discarding readonly fields " . implode(', ', $readonly_fields), EQ_REPORT_WARNING);
+                }
             }
             // filter $fields argument
             $result = array_intersect_key($fields, array_flip($allowed_fields));
