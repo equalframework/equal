@@ -89,6 +89,107 @@ $tests = [
                     return ($usage->getName() == 'numeric/natural');
                 }
         ],
+    '1105' => [
+            'description'   =>  "Usage Factory: absent numeric bounds remain undefined",
+            'act'           =>  function () {
+                    return UsageFactory::create('number/integer');
+                },
+            'assert'        =>  function($usage) {
+                    return is_null($usage->getMin()) && is_null($usage->getMax());
+                }
+        ],
+    '1106' => [
+            'description'   =>  "Usage Factory: an explicit zero minimum is preserved",
+            'act'           =>  function () {
+                    return UsageFactory::create('number/integer{0}');
+                },
+            'assert'        =>  function($usage) {
+                    $constraints = $usage->getConstraints();
+                    return $usage->getMin() === 0
+                        && is_null($usage->getMax())
+                        && !$constraints['too_low']['function'](-1)
+                        && $constraints['too_low']['function'](0)
+                        && $constraints['too_high']['function'](1);
+                }
+        ],
+    '1107' => [
+            'description'   =>  "Usage Factory: an explicit zero range only accepts zero",
+            'act'           =>  function () {
+                    return UsageFactory::create('number/integer{0,0}');
+                },
+            'assert'        =>  function($usage) {
+                    $constraints = $usage->getConstraints();
+                    return $usage->getMin() === 0
+                        && $usage->getMax() === 0
+                        && !$constraints['too_low']['function'](-1)
+                        && $constraints['too_low']['function'](0)
+                        && $constraints['too_high']['function'](0)
+                        && !$constraints['too_high']['function'](1);
+                }
+        ],
+    '1108' => [
+            'description'   =>  "Usage Factory: a minimum-only range has no implicit zero maximum",
+            'act'           =>  function () {
+                    return UsageFactory::create('number/integer:2{5}');
+                },
+            'assert'        =>  function($usage) {
+                    $constraints = $usage->getConstraints();
+                    $random_value = $usage->generateRandomValue();
+                    return $usage->getMin() === 5
+                        && is_null($usage->getMax())
+                        && !$constraints['too_low']['function'](4)
+                        && $constraints['too_low']['function'](5)
+                        && $constraints['too_high']['function'](99)
+                        && $random_value >= 5
+                        && $random_value <= 99;
+                }
+        ],
+    '1109' => [
+            'description'   =>  "Usage Factory: a complete numeric range preserves both bounds",
+            'act'           =>  function () {
+                    return UsageFactory::create('number/integer{0,100}');
+                },
+            'assert'        =>  function($usage) {
+                    return $usage->getMin() === 0 && $usage->getMax() === 100;
+                }
+        ],
+    '1110' => [
+            'description'   =>  "Usage Password: the default minimum differs from an explicit zero minimum",
+            'act'           =>  function () {
+                    return [
+                        UsageFactory::create('password'),
+                        UsageFactory::create('password{0}')
+                    ];
+                },
+            'assert'        =>  function($usages) {
+                    return $usages[0]->getMin() === 8
+                        && $usages[1]->getMin() === 0
+                        && is_null($usages[0]->getMax())
+                        && is_null($usages[1]->getMax());
+                }
+        ],
+    '1111' => [
+            'description'   =>  "Usage Text: an explicit zero range generates an empty value",
+            'act'           =>  function () {
+                    return UsageFactory::create('text/plain:10{0,0}');
+                },
+            'assert'        =>  function($usage) {
+                    return $usage->getMin() === 0
+                        && $usage->getMax() === 0
+                        && $usage->generateRandomValue() === '';
+                }
+        ],
+    '1112' => [
+            'description'   =>  "Usage Amount: an explicit zero range generates zero",
+            'act'           =>  function () {
+                    return UsageFactory::create('amount/money:2{0,0}');
+                },
+            'assert'        =>  function($usage) {
+                    return $usage->getMin() === 0
+                        && $usage->getMax() === 0
+                        && $usage->generateRandomValue() === 0.0;
+                }
+        ],
 
     '1201' => [
             'description'   =>  "Usage Factory: identities assertions - amount/money",

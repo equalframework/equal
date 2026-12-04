@@ -14,10 +14,10 @@ class UsagePassword extends Usage {
         parent::__construct($usage_str);
         // force allowing enough bytes for `password_hash()` result (depends on `PASSWORD_DEFAULT`)
         $this->length = 255;
-        if($this->min == 0) {
+        if(is_null($this->min)) {
             $this->min = 8;
         }
-        if($this->max > 70) {
+        if(!is_null($this->max) && $this->max > 70) {
             $this->max = 70;
         }
     }

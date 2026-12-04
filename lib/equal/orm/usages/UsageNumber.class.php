@@ -68,13 +68,13 @@ class UsageNumber extends Usage {
                     'too_low' => [
                         'message'   => 'Value is too low.',
                         'function'  =>  function($value) {
-                            return (!$this->getMin() && !$this->getMax()) || $value >= $this->getMin();
+                            return is_null($this->getMin()) || $value >= $this->getMin();
                         }
                     ],
                     'too_high' => [
                         'message'   => 'Value is too high.',
                         'function'  =>  function($value) {
-                            return (!$this->getMin() && !$this->getMax()) || $value <= $this->getMax();
+                            return is_null($this->getMax()) || $value <= $this->getMax();
                         }
                     ]
                 ];
@@ -89,13 +89,13 @@ class UsageNumber extends Usage {
                     'too_low' => [
                         'message'   => 'Value is too low.',
                         'function'  =>  function($value) {
-                            return (!$this->getMin() && !$this->getMax()) || $value >= $this->getMin();
+                            return is_null($this->getMin()) || $value >= $this->getMin();
                         }
                     ],
                     'too_high' => [
                         'message'   => 'Value is too high.',
                         'function'  =>  function($value) {
-                            return (!$this->getMin() && !$this->getMax()) || $value <= $this->getMax();
+                            return is_null($this->getMax()) || $value <= $this->getMax();
                         }
                     ]
                 ];
@@ -120,13 +120,13 @@ class UsageNumber extends Usage {
                     'too_low' => [
                         'message'   => 'Value is too low.',
                         'function'  =>  function($value) {
-                            return (!$this->getMin() && !$this->getMax()) || $value >= $this->getMin();
+                            return is_null($this->getMin()) || $value >= $this->getMin();
                         }
                     ],
                     'too_high' => [
                         'message'   => 'Value is too high.',
                         'function'  =>  function($value) {
-                            return (!$this->getMin() && !$this->getMax()) || $value <= $this->getMax();
+                            return is_null($this->getMax()) || $value <= $this->getMax();
                         }
                     ]
                 ];
@@ -143,17 +143,24 @@ class UsageNumber extends Usage {
             case 'boolean':
                 return DataGenerator::boolean();
             case 'integer':
-                if($this->getMin() === 0 && $this->getMax() === 0) {
+                if(is_null($this->getMin()) && is_null($this->getMax())) {
                     return DataGenerator::integerByLength($this->getLength());
                 }
 
-                return DataGenerator::integer($this->getMin(), $this->getMax());
+                $limit = (10 ** $this->getLength()) - 1;
+                $min = $this->getMin() ?? -$limit;
+                $max = $this->getMax() ?? $limit;
+                return DataGenerator::integer($min, $max);
             case 'real':
-                if($this->getMin() === 0 && $this->getMax() === 0) {
+                if(is_null($this->getMin()) && is_null($this->getMax())) {
                     return DataGenerator::realNumberByLength($this->getLength(), $this->getScale());
                 }
 
-                return DataGenerator::realNumber($this->getMin(), $this->getMax(), $this->getScale());
+                $integer_limit = (10 ** $this->getPrecision()) - 1;
+                $fractional_limit = 1 - (1 / (10 ** $this->getScale()));
+                $min = $this->getMin() ?? -$integer_limit;
+                $max = $this->getMax() ?? $integer_limit + $fractional_limit;
+                return DataGenerator::realNumber($min, $max, $this->getScale());
             case 'hexadecimal':
                 return DataGenerator::hexadecimal($this->getLength());
         }
