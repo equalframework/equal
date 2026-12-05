@@ -218,8 +218,7 @@ class ObjectManager extends Service {
     }
 
     /**
-     * #todo - deprecate : use the DBConnector instead
-     * @deprecated
+     * @deprecated  use a DBConnector instance instead
      */
     public function getDB() {
         return $this->db;
