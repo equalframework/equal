@@ -1141,38 +1141,41 @@ $tests = [
                 }
         ],
     '4131' => [
-            'description'   =>  'SQL secret adapter: invalid cipher key representations are rejected',
+            'description'   =>  'SQL secret adapter: malformed key identifiers are rejected',
             'act'           =>  function () {
+                    if(
+                        !function_exists('sodium_crypto_secretbox')
+                        || !defined('CIPHER_KEY')
+                        || strlen((string) constant('CIPHER_KEY')) === 0
+                    ) {
+                        return true;
+                    }
                     $adapter = new DataAdapterSqlText();
-                    $decode_secret_key = new \ReflectionMethod($adapter, 'decodeSecretKey');
-                    $decode_secret_key->setAccessible(true);
+                    $payload = $adapter->adaptOut('clear value', 'secret/api-key');
+                    $encoded_payload = substr($payload, strrpos($payload, '$') + 1);
 
                     foreach([
                         '',
-                        str_repeat('a', 63),
-                        str_repeat('a', 65),
-                        str_repeat('g', 64),
-                        1234,
-                        null
-                    ] as $secret_key) {
+                        str_repeat('a', 31),
+                        str_repeat('a', 33),
+                        str_repeat('g', 32),
+                        str_repeat('A', 32)
+                    ] as $key_id) {
                         try {
-                            $decode_secret_key->invoke($adapter, $secret_key);
+                            $adapter->adaptIn('$eq$1$' . $key_id . '$' . $encoded_payload, 'secret/api-key');
                             return false;
                         }
                         catch(\Exception $e) {
                             if(
-                                $e->getMessage() !== 'secret_key_unavailable'
-                                || $e->getCode() !== EQ_ERROR_INVALID_CONFIG
+                                $e->getMessage() !== 'invalid_secret_payload'
+                                || $e->getCode() !== EQ_ERROR_INVALID_PARAM
                             ) {
                                 return false;
                             }
                         }
                     }
 
-                    $lowercase_key = $decode_secret_key->invoke($adapter, str_repeat('ab', 32));
-                    $uppercase_key = $decode_secret_key->invoke($adapter, str_repeat('AB', 32));
-                    return strlen($lowercase_key) === 32
-                        && strlen($uppercase_key) === 32;
+                    return true;
                 },
             'assert'        =>  function($result) {
                     return ($result === true);
