@@ -199,6 +199,9 @@ class Setting extends Model {
         return ['user_id'];
     }
 
+    /**
+     * @deprecated Use \equal\setting\SettingManager::getSecuritySelectors() via the `setting` service instead.
+     */
     public static function getSecuritySelectors($user_id): array {
         return [
             ['user_id' => $user_id],
@@ -515,6 +518,8 @@ class Setting extends Model {
      * If the targeted Setting does not exist, the call fails.
      * If an error occur and the value cannot be set, false is returned. Upon success the newly assigned value is returned.
      *
+     * @deprecated Use \equal\setting\SettingManager::setSequence() via the `setting` service instead.
+     *
      * @return  int|false
      */
     public static function set_sequence(string $package, string $section, string $code, int $value, array $selector=[]) {
@@ -550,6 +555,9 @@ class Setting extends Model {
      * Make sure the setting exists, create it if necessary.
      * If a new value is created, its value is set to $default.
      * This method is idempotent.
+     *
+     * @deprecated Use \equal\setting\SettingManager::ensureValue() via the `setting` service instead.
+     *
      * @return  void
      */
     public static function ensure_value(string $package, string $section, string $code, $default=null, array $selector=[], string $lang=null) {
@@ -575,7 +583,7 @@ class Setting extends Model {
     }
 
     /**
-     * @deprecated Use ensure_value() instead.
+     * @deprecated Use \equal\setting\SettingManager::ensureValue() via the `setting` service instead.
      */
     public static function assert_value(string $package, string $section, string $code, $default=null, array $selector=[], string $lang=null) {
         static::ensure_value($package, $section, $code, $default, $selector, $lang);
@@ -585,6 +593,9 @@ class Setting extends Model {
      * Make sure the setting exists, and create it if necessary.
      * If a new sequence is created, its value is set to $default.
      * This method is idempotent.
+     *
+     * @deprecated Use \equal\setting\SettingManager::ensureSequence() via the `setting` service instead.
+     *
      * @return  void
      */
     public static function ensure_sequence(string $package, string $section, string $code, $default=1, array $selector=[], string $lang=null) {
@@ -605,7 +616,7 @@ class Setting extends Model {
     }
 
     /**
-     * @deprecated Use ensure_sequence() instead.
+     * @deprecated Use \equal\setting\SettingManager::ensureSequence() via the `setting` service instead.
      */
     public static function assert_sequence(string $package, string $section, string $code, $default=1, array $selector=[], string $lang=null) {
         static::ensure_sequence($package, $section, $code, $default, $selector, $lang);
@@ -613,6 +624,8 @@ class Setting extends Model {
 
     /**
      * Retrieve the value of a given setting.
+     *
+     * @deprecated Use \equal\setting\SettingManager::getValue() via the `setting` service instead.
      *
      * @return  mixed       Returns the value of the target setting or value provided as default if the setting parameter is not found. The type of the returned var depends on the setting's `type` field.
      */
@@ -690,6 +703,8 @@ class Setting extends Model {
     /**
      * Retrieve the value of a given setting.
      *
+     * @deprecated Use \equal\setting\SettingManager::getSequence() via the `setting` service instead.
+     *
      * @return  mixed       Returns the value of the target setting or null if the setting parameter is not found. The type of the returned var depends on the setting's `type` field.
      */
     public static function get_sequence(string $package, string $section, string $code, $default=null, array $selector=[]) {
@@ -731,6 +746,8 @@ class Setting extends Model {
      * @param array         $selector   (optional) Map used as filter to target a specific value (ex. `[user_id => 2]`).
      * @param string|null   $lang       (optional) Lang in which to retrieve the value (for multilang settings).
      *
+     * @deprecated Use \equal\setting\SettingManager::setValue() via the `setting` service instead.
+     *
      * @return  mixed
      */
     public static function set_value(string $package, string $section, string $code, $value, array $selector=[], string $lang=null) {
@@ -768,6 +785,8 @@ class Setting extends Model {
 
     /**
      * $selector is expected to hold any additional field that can be used to differentiate a SettingValue record (fields can be added in inherited classes)
+     *
+     * @deprecated Use \equal\setting\SettingManager::fetchAndAdd() via the `setting` service instead.
      */
     public static function fetch_and_add(string $package, string $section, string $code, $increment=1, array $selector=[]) {
 
@@ -796,7 +815,9 @@ class Setting extends Model {
         return intval($res[$setting_sequence_id]);
     }
 
-
+    /**
+     * @deprecated Use \equal\setting\SettingManager::formatNumber() via the `setting` service instead.
+     */
     public static function format_number($number, $decimal_precision = null) {
         $thousands_separator = static::get_value('core', 'locale', 'numbers.thousands_separator', '.');
         $decimal_separator = static::get_value('core', 'locale', 'numbers.decimal_separator', ',');
@@ -815,6 +836,9 @@ class Setting extends Model {
         return number_format($number, $decimal_precision, $decimal_separator, $thousands_separator);
     }
 
+    /**
+     * @deprecated Use \equal\setting\SettingManager::formatNumberCurrency() via the `setting` service instead.
+     */
     public static function format_number_currency($amount) {
         $decimal_precision = static::get_value('core', 'locale', 'currency.decimal_precision', 2);
         $symbol_position = static::get_value('core', 'locale', 'currency.symbol_position', 'before');
@@ -843,6 +867,8 @@ class Setting extends Model {
      * Examples:
      *  parse_format("start{test}%2d{year}/%02d{org}/%04d{sequence}end", ['test' => 'ok', 'year'=> 2022, 'org' => 998, 'sequence' => 14]);
      *  parse_format("{test1}{test2}%s{test3}", ['test1' => 'ok', 'test2'=> 'blah', 'test3' => 'yes']);
+     *
+     * @deprecated Use \equal\setting\SettingManager::parseFormat() via the `setting` service instead.
      */
     public static function parse_format($format, $map) {
         preg_match_all('/((%[0-9]{0,2}[ds])?({.*}))/mU', $format, $matches, PREG_OFFSET_CAPTURE, 0);
