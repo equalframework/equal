@@ -56,7 +56,7 @@ class Container extends Service {
     }
 
     // this is the only place where services are instantiated
-    private function inject($dependency) {
+    private function instantiate($dependency) {
         $instance = null;
         $unresolved_dependencies = [];
         try {
@@ -81,7 +81,7 @@ class Container extends Service {
                     }
                     else {
                         // #todo - add support for cyclic dependency detection
-                        $res = $this->inject($type_name);
+                        $res = $this->instantiate($type_name);
                         if(count($res[1])) {
                             $unresolved_dependencies = array_merge($unresolved_dependencies, $res[1]);
                             continue;
@@ -153,7 +153,7 @@ class Container extends Service {
                 $instance = $this->instances[$name];
             }
             else {
-                $res = $this->inject($name);
+                $res = $this->instantiate($name);
                 if(!count($res[1])) {
                     $instance = $res[0];
                     $this->set($name, $instance);
