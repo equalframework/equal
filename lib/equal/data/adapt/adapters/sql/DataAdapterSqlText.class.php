@@ -20,6 +20,9 @@ class DataAdapterSqlText implements DataAdapter {
      * - 1          version of the envelope format.
      * - key-id     lowercase MD5 hex digest of the decoded CIPHER_KEY (32 characters), used to detect a key mismatch.
      * - payload    base64 encoding of nonce + cipher text.
+     *
+     * #security
+     * Secrets encryption/decryption is exclusively enforced by sodium_crypto_secretbox functions using XSalsa20-Poly1305
      */
     private const SECRET_PREFIX = '$eq$1$';
     private const SECRET_KEY_ID_LENGTH = 32;
@@ -94,7 +97,7 @@ class DataAdapterSqlText implements DataAdapter {
         $key = $this->getSecretKey();
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
         $payload = $nonce . sodium_crypto_secretbox($value, $nonce, $key);
-        return self::SECRET_PREFIX . $this->getSecretKeyId($key) . '$' . base64_encode($payload);
+        return self::SECRET_PREFIX . $this->computeSecretKeyId($key) . '$' . base64_encode($payload);
     }
 
     private function decryptSecret(string $value): string {
@@ -122,7 +125,7 @@ class DataAdapterSqlText implements DataAdapter {
             throw new \Exception('invalid_secret_payload', EQ_ERROR_INVALID_PARAM);
         }
 
-        if(!hash_equals($key_id, $this->getSecretKeyId($key))) {
+        if(!hash_equals($key_id, $this->computeSecretKeyId($key))) {
             trigger_error('ORM::secret - Secret key identifier does not match CIPHER_KEY.', EQ_REPORT_ERROR);
             throw new \Exception('secret_key_mismatch', EQ_ERROR_INVALID_CONFIG);
         }
@@ -155,7 +158,7 @@ class DataAdapterSqlText implements DataAdapter {
     /**
      * Returns a non-security fingerprint used only to identify the encryption key.
      */
-    private function getSecretKeyId(string $key): string {
+    private function computeSecretKeyId(string $key): string {
         /*
          * #security #security-risk-cwe-327 #security-risk-cwe-328
          * MD5 is used only as a stable key identifier, not as a security measure.
@@ -170,10 +173,8 @@ class DataAdapterSqlText implements DataAdapter {
             throw new \Exception('secret_key_unavailable', EQ_ERROR_INVALID_CONFIG);
         }
 
-        return $this->decodeSecretKey(\constant('CIPHER_KEY'));
-    }
+        $secret_key = \constant('CIPHER_KEY');
 
-    private function decodeSecretKey($secret_key): string {
         if(
             !is_string($secret_key)
             || strlen($secret_key) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES * 2
