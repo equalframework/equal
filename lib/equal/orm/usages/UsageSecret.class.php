@@ -14,6 +14,7 @@ class UsageSecret extends Usage {
 
     private const SUBTYPES = [
         '',
+        // #memo - system password should use UsagePassword (so real value is never known by the system)
         'password',
         'token',
         'api-key',
