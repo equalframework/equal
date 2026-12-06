@@ -65,6 +65,7 @@ if(file_exists("log/packages.json")) {
                 $app['url'] = "/{$app['extends']}/#/$package/{$app['id']}";
                 // force app to be visible
                 $app['show_in_apps'] = true;
+                $app['package'] = $package;
                 $map_manifests[$app['id']] = $app;
             }
         }

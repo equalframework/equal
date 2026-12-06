@@ -5,8 +5,6 @@
     Original author(s): Cedric FRANCOYS
     License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
-
-use equal\db\DBConnector;
 use equal\fs\FSManipulator as FS;
 
 // get listing of existing packages
@@ -88,14 +86,8 @@ if(!mkdir("public/$app")) {
     throw new Exception('fs_moving_file_failure', EQ_ERROR_UNKNOWN);
 }
 
-// verify the checksum
+// compute checksum
 $version_md5 = md5_file("$app_path/web.app");
-if(isset($app_manifest['checksum'])) {
-    if($version_md5 != $app_manifest['checksum']) {
-        // #todo - not required for now, nice to have: would increase version identification
-        // throw new Exception("Invalid checksum for app {$app}: ".json_last_error_msg().'.', EQ_ERROR_UNKNOWN);
-    }
-}
 
 // extract the app archive
 $zip = new ZipArchive;
@@ -107,8 +99,14 @@ if (!$zip->open("$app_path/web.app")) {
 $zip->extractTo("public/$app/");
 $zip->close();
 
-// add a version file (holding md5 of the web.app archive)
+// add package information to the app manifest, if missing
+if(!isset($app_manifest['package'])) {
+    $app_manifest['package'] = $params['package'];
+}
+
+// add a manifest and a version file (holding md5 of the web.app archive)
 if(file_exists("public/$app")) {
+    file_put_contents("public/$app/manifest.json", json_encode($app_manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     file_put_contents("public/$app/version", $version_md5);
 }
 
