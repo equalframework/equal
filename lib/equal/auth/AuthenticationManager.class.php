@@ -9,7 +9,6 @@ namespace equal\auth;
 
 use core\security\AccessToken;
 use core\security\factor\TotpKey;
-use core\setting\Setting;
 use core\User;
 use equal\organic\Service;
 use equal\orm\ObjectManager;
@@ -84,6 +83,12 @@ class AuthenticationManager extends Service {
 
     public static function constants() {
         return ['AUTH_SECRET_KEY', 'AUTH_ACCESS_TOKEN_VALIDITY', 'AUTH_TOKEN_HTTPS', 'EQ_ROOT_USER_ID'];
+    }
+
+    public static function getServiceDependencies(): array {
+        return [
+            'setting'
+        ];
     }
 
     /**
@@ -873,9 +878,10 @@ class AuthenticationManager extends Service {
             return null;
         }
 
-        $security_selectors = Setting::getSecuritySelectors($user['id']);
+        $setting = $this->inject('setting');
+        $security_selectors = $setting->getSecuritySelectors($user['id']);
 
-        $totp_enabled = Setting::get_value(
+        $totp_enabled = $setting->getValue(
             'core',
             'security',
             'auth.totp.enabled',
@@ -884,7 +890,7 @@ class AuthenticationManager extends Service {
         );
 
         if($totp_enabled) {
-            $totp_required = Setting::get_value(
+            $totp_required = $setting->getValue(
                 'core',
                 'security',
                 'auth.password.totp_required',
@@ -902,7 +908,7 @@ class AuthenticationManager extends Service {
                     ->first();
 
                 if($totp_key) {
-                    $allowed_failed_attempts = Setting::get_value(
+                    $allowed_failed_attempts = $setting->getValue(
                         'core',
                         'security',
                         'auth.totp.allowed_failed_attempts',
@@ -918,7 +924,7 @@ class AuthenticationManager extends Service {
             }
         }
 
-        $email_otp_enabled = Setting::get_value(
+        $email_otp_enabled = $setting->getValue(
             'core',
             'security',
             'auth.email_otp.enabled',
@@ -927,7 +933,7 @@ class AuthenticationManager extends Service {
         );
 
         if($email_otp_enabled) {
-            $email_otp_required = Setting::get_value(
+            $email_otp_required = $setting->getValue(
                 'core',
                 'security',
                 'auth.password.email_otp_required',
@@ -1011,7 +1017,9 @@ class AuthenticationManager extends Service {
             return 0;
         }
 
-        $allowed = Setting::get_value(
+        $setting = $this->inject('setting');
+
+        $allowed = $setting->getValue(
             'core', 'security', 'impersonation.allowed',
             false,
             ['user_id' => $user_id]
@@ -1021,7 +1029,7 @@ class AuthenticationManager extends Service {
             return $user_id;
         }
 
-        $enabled = Setting::get_value(
+        $enabled = $setting->getValue(
             'core', 'security', 'impersonation.enabled',
             false,
             ['user_id' => $user_id]
@@ -1031,7 +1039,7 @@ class AuthenticationManager extends Service {
             return $user_id;
         }
 
-        $target_user_id = (int) Setting::get_value(
+        $target_user_id = (int) $setting->getValue(
             'core', 'security', 'impersonation.user_id',
             0,
             ['user_id' => $user_id]
@@ -1045,7 +1053,7 @@ class AuthenticationManager extends Service {
             return $user_id;
         }
 
-        $expiry = (int) Setting::get_value(
+        $expiry = (int) $setting->getValue(
             'core', 'security', 'impersonation.expiry',
             null,
             ['user_id' => $user_id]
