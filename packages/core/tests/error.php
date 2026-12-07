@@ -102,5 +102,88 @@ $tests = [
                 && $entry['line'] === $source_line
                 && !empty($entry['stack']);
         }
+    ],
+
+    '1004' => [
+        'description' => 'Reporter fatal() logs a fatal message and terminates execution.',
+        'act'         => function() {
+            $log_dir = sys_get_temp_dir().'/equal-reporter-'.bin2hex(random_bytes(8));
+            $log_path = $log_dir.'/equal.log';
+            if(!mkdir($log_dir, 0700)) {
+                throw new RuntimeException('Unable to create the Reporter test log directory.');
+            }
+
+            try {
+                // Run fatal() in a child process so its exit leaves the test runner active.
+                $script = <<<'PHP'
+                    define('equal\error\EQ_LOG_STORAGE_DIR', $argv[1]);
+                    define('DEBUG_MODE', 1); // EQ_MODE_PHP
+                    define('DEBUG_LEVEL', E_ERROR);
+                    require 'eq.lib.php';
+
+                    \equal\error\Reporter::getInstance()->fatal('fatal message');
+                    echo 'execution continued';
+                    PHP;
+
+                $process = proc_open(
+                    [PHP_BINARY, '-d', 'log_errors=0', '-r', $script, '--', $log_dir],
+                    [1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+                    $pipes,
+                    EQ_BASEDIR
+                );
+                if(!is_resource($process)) {
+                    throw new RuntimeException('Unable to start the Reporter test process.');
+                }
+
+                $output = stream_get_contents($pipes[1]);
+                fclose($pipes[1]);
+                $exit_code = proc_close($process);
+                $lines = is_file($log_path) ? file($log_path, FILE_IGNORE_NEW_LINES) : [];
+                $entries = array_map(fn($line) => json_decode($line, true, 512, JSON_THROW_ON_ERROR), $lines);
+
+                return [$exit_code, $output, $entries];
+            }
+            finally {
+                if(is_file($log_path)) {
+                    unlink($log_path);
+                }
+                rmdir($log_dir);
+            }
+        },
+        'assert'      => function($result) {
+            [$exit_code, $output, $entries] = $result;
+            return $exit_code === 0
+                && $output === 'fatal_error'
+                && count($entries) === 1
+                && $entries[0]['level'] === 'FATAL'
+                && $entries[0]['mode'] === 'PHP'
+                && $entries[0]['message'] === 'fatal message';
+        }
+    ],
+
+    '1005' => [
+        'description' => 'Reporter error() logs an error message and returns control to its caller.',
+        'act'         => function() use($capture_reporter_entries) {
+            return $capture_reporter_entries(function($prefix) {
+                Reporter::getInstance()->error($prefix.'error message');
+            }, EQ_MODE_PHP, EQ_REPORT_ERROR);
+        },
+        'assert'      => fn($entries) => count($entries) === 1
+            && $entries[0]['level'] === 'ERROR'
+            && $entries[0]['mode'] === 'PHP'
+            && $entries[0]['message'] === 'error message'
+    ],
+
+    '1006' => [
+        'description' => 'Reporter warning() logs a warning message and returns control to its caller.',
+        'act'         => function() use($capture_reporter_entries) {
+            return $capture_reporter_entries(function($prefix) {
+                Reporter::getInstance()->warning($prefix.'warning message');
+            }, EQ_MODE_PHP, EQ_REPORT_WARNING);
+        },
+        'assert'      => fn($entries) => count($entries) === 1
+            && $entries[0]['level'] === 'WARNING'
+            && $entries[0]['mode'] === 'PHP'
+            && $entries[0]['message'] === 'warning message'
     ]
 ];
