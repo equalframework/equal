@@ -11,10 +11,6 @@ use equal\organic\Service;
 
 class SettingManager extends Service {
 
-    public static function constants() {
-        return ['DEFAULT_LANG'];
-    }
-
     public static function getServiceDependencies(): array {
         return [
             'orm'
@@ -49,25 +45,23 @@ class SettingManager extends Service {
         ];
     }
 
-    private function buildCacheIndex(string $package, string $section, string $code, array $selector=[], ?string $lang=null): string {
+    private function buildCacheIndex(string $package, string $section, string $code, array $selector=[]): string {
         $parts = [$package, $section, $code];
 
         foreach($this->getSelectorKeys() as $key) {
             $parts[] = $selector[$key] ?? '';
         }
 
-        $parts[] = $lang ?? constant('DEFAULT_LANG');
-
         return implode('.', $parts);
     }
 
-    private function getCache(string $package, string $section, string $code, array $selector=[], ?string $lang=null) {
-        $index = $this->buildCacheIndex($package, $section, $code, $selector, $lang);
+    private function getCache(string $package, string $section, string $code, array $selector=[]) {
+        $index = $this->buildCacheIndex($package, $section, $code, $selector);
         return $GLOBALS['_equal_core_setting_cache'][$index] ?? null;
     }
 
-    private function setCache(string $package, string $section, string $code, $value, array $selector=[], ?string $lang=null): void {
-        $index = $this->buildCacheIndex($package, $section, $code, $selector, $lang);
+    private function setCache(string $package, string $section, string $code, $value, array $selector=[]): void {
+        $index = $this->buildCacheIndex($package, $section, $code, $selector);
 
         if(!isset($GLOBALS['_equal_core_setting_cache'])) {
             $GLOBALS['_equal_core_setting_cache'] = [];
@@ -261,7 +255,7 @@ class SettingManager extends Service {
         return $value;
     }
 
-    public function ensureValue(string $package, string $section, string $code, $default=null, array $selector=[], string $lang=null): void {
+    public function ensureValue(string $package, string $section, string $code, $default=null, array $selector=[]): void {
         if(!$this->settingExists($package, $section, $code)) {
             $type = str_replace('double', 'float', gettype($default));
             $setting_id = $this->createSetting(
@@ -281,11 +275,11 @@ class SettingManager extends Service {
     }
 
     /** @deprecated Use ensureValue() instead. */
-    public function assertValue(string $package, string $section, string $code, $default=null, array $selector=[], string $lang=null): void {
-        $this->ensureValue($package, $section, $code, $default, $selector, $lang);
+    public function assertValue(string $package, string $section, string $code, $default=null, array $selector=[]): void {
+        $this->ensureValue($package, $section, $code, $default, $selector);
     }
 
-    public function ensureSequence(string $package, string $section, string $code, $default=1, array $selector=[], string $lang=null): void {
+    public function ensureSequence(string $package, string $section, string $code, $default=1, array $selector=[]): void {
         $orm = $this->inject('orm');
         if(!$this->settingExists($package, $section, $code)) {
             $setting_id = $this->createSetting($package, $section, $code);
@@ -301,11 +295,11 @@ class SettingManager extends Service {
     }
 
     /** @deprecated Use ensureSequence() instead. */
-    public function assertSequence(string $package, string $section, string $code, $default=1, array $selector=[], string $lang=null): void {
-        $this->ensureSequence($package, $section, $code, $default, $selector, $lang);
+    public function assertSequence(string $package, string $section, string $code, $default=1, array $selector=[]): void {
+        $this->ensureSequence($package, $section, $code, $default, $selector);
     }
 
-    public function getValue(string $package, string $section, string $code, $default=null, array $selectors=[], string $lang=null) {
+    public function getValue(string $package, string $section, string $code, $default=null, array $selectors=[]) {
         $orm = $this->inject('orm');
         $setting_id = $this->getSettingId($package, $section, $code);
         if(!$setting_id) {
@@ -316,11 +310,10 @@ class SettingManager extends Service {
             $selectors = [$selectors];
         }
 
-        $lang = $lang ?? constant('DEFAULT_LANG');
         $setting_value = null;
 
         foreach($selectors as $selector) {
-            $cached_value = $this->getCache($package, $section, $code, $selector, $lang);
+            $cached_value = $this->getCache($package, $section, $code, $selector);
 
             if($cached_value === null) {
                 $setting_value_id = $this->getSettingValueId($setting_id, $selector);
@@ -328,10 +321,9 @@ class SettingManager extends Service {
                     continue;
                 }
 
-                $settings = $orm->read($this->getModel('setting'), (array) $setting_id, ['type', 'is_multilang']);
+                $settings = $orm->read($this->getModel('setting'), (array) $setting_id, ['type']);
                 $setting = array_pop($settings);
-                $values_lang = $setting['is_multilang'] ? $lang : constant('DEFAULT_LANG');
-                $setting_values = $orm->read($this->getModel('setting_value'), (array) $setting_value_id, ['value'], $values_lang);
+                $setting_values = $orm->read($this->getModel('setting_value'), (array) $setting_value_id, ['value']);
 
                 if($setting_values > 0 && count($setting_values)) {
                     $value = $setting_values[$setting_value_id]['value'];
@@ -347,12 +339,12 @@ class SettingManager extends Service {
                         ];
 
                         settype($result, $map_types[$setting['type']] ?? 'string');
-                        $this->setCache($package, $section, $code, $result, $selector, $lang);
+                        $this->setCache($package, $section, $code, $result, $selector);
                     }
                 }
             }
 
-            $setting_value = $this->getCache($package, $section, $code, $selector, $lang);
+            $setting_value = $this->getCache($package, $section, $code, $selector);
             if($setting_value !== null) {
                 break;
             }
@@ -378,7 +370,7 @@ class SettingManager extends Service {
         return ($sequences > 0 && count($sequences)) ? $sequences[$setting_sequence_id]['value'] : $default;
     }
 
-    public function setValue(string $package, string $section, string $code, $value, array $selector=[], string $lang=null) {
+    public function setValue(string $package, string $section, string $code, $value, array $selector=[]) {
         $orm = $this->inject('orm');
         if(!$this->settingExists($package, $section, $code)) {
             return false;
@@ -397,9 +389,8 @@ class SettingManager extends Service {
             }
         }
 
-        $lang = $lang ?? constant('DEFAULT_LANG');
-        $orm->update($this->getModel('setting_value'), (array) $setting_value_id, ['value' => $value], $lang);
-        $this->setCache($package, $section, $code, $value, $selector, $lang);
+        $orm->update($this->getModel('setting_value'), (array) $setting_value_id, ['value' => $value]);
+        $this->setCache($package, $section, $code, $value, $selector);
 
         return $value;
     }

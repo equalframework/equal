@@ -12,11 +12,6 @@ use equal\http\HttpRequest;
 [$params, $providers] = eQual::announce([
     'description'   => "Attempt to auth a user from an external social network.",
     'params'        => [
-        'network_name' => [
-            'type'          => 'string',
-            'description'   => 'name of the social network to address oauth request.',
-            'required'      => true
-        ],
         'network_token' => [
             'type'          => 'string',
             'description'   => 'valid acess token for oauth.',
@@ -45,45 +40,22 @@ use equal\http\HttpRequest;
 
 [$result, $error_message_ids] = [true, []];
 
-[$network_name, $network_token] = [
-    $params['network_name'],
-    $params['network_token']
-];
 
-
-switch($network_name) {
-case 'facebook':
-    $oauthRequest = new HttpRequest('/v2.9/me', ['Host' => 'graph.facebook.com:443']);
-    $response = $oauthRequest
-                ->setBody([
-                    'fields'       => 'email,first_name,last_name',
-                    'access_token' => $network_token
-                ])
-                ->send();
-    if(!is_null($response->get('error'))) {
-        throw new Exception("user_invalid_auth", EQ_ERROR_NOT_ALLOWED);
-    }
-    $data = $response->getBody();
-    $id = $data['id'];
-    $account_type = 'facebook';
-    [$login, $firstname, $lastname] = [$data['email'], $data['first_name'], $data['last_name']];
-    break;
-case 'google':
-    $oauthRequest = new HttpRequest('/userinfo/v2/me', ['Host' => 'www.googleapis.com:443']);
-    $response = $oauthRequest
-                ->setBody([
-                    'access_token' => $network_token
-                ])->send();
-    if(!is_null($response->get('error'))) {
-        throw new Exception("user_invalid_auth", EQ_ERROR_NOT_ALLOWED);
-    }
-    $data = $response->getBody();
-    $account_type = 'google';
-    [$login, $firstname, $lastname] = [$data['email'], $data['given_name'], $data['family_name']];
-    break;
-default:
-    throw new Exception("user_invalid_network", EQ_ERROR_INVALID_PARAM);
+$oauthRequest = new HttpRequest('/v2.9/me', ['Host' => 'graph.facebook.com:443']);
+$response = $oauthRequest
+            ->setBody([
+                'fields'       => 'email,first_name,last_name',
+                'access_token' => $params['network_token']
+            ])
+            ->send();
+if(!is_null($response->get('error'))) {
+    throw new Exception("user_invalid_auth", EQ_ERROR_NOT_ALLOWED);
 }
+$data = $response->getBody();
+$id = $data['id'];
+$account_type = 'facebook';
+[$login, $firstname, $lastname] = [$data['email'], $data['first_name'], $data['last_name']];
+
 
 $login = strtolower(trim($login));
 
