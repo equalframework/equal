@@ -58,8 +58,9 @@ final class CoverageTest extends TestCase {
 
     public function test(): void {
         $tests_path = "packages/core/tests";
-        if (is_dir($tests_path)) {
-            foreach (glob($tests_path . "/*.php") as $filename) {
+        if(is_dir($tests_path)) {
+            foreach(glob($tests_path . "/*.php") as $filename) {
+                /** @var array $tests */
                 include($filename);
                 $tester = new Tester($tests);
                 $tester->test()->toArray();
