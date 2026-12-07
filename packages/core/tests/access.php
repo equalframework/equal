@@ -8,6 +8,10 @@
 use core\User;
 use core\Group;
 use core\Assignment;
+use core\Permission;
+use equal\access\AccessController;
+use equal\orm\Domain;
+use equal\services\Container;
 
 class InheritedRolesAccessTestModel {
 
@@ -287,6 +291,69 @@ $tests = [
                     Group::search(['name', '=', 'test3'])->delete(true);
                     User::search(['login', '=', 'user_test_6@example.com'])->delete(true);
                 }
+        ],
+
+    '0306' => [
+            'description'       => "Combine user and group rights on each object and return the rights shared by all objects.",
+            'return'            => ['integer'],
+            'test'              => function() {
+                    $user_id = 42;
+                    $group_id = 17;
+                    $first_id = 101;
+                    $second_id = 102;
+                    $orm = new class([
+                        User::class => [$user_id => ['groups_ids' => [$group_id]]],
+                        Permission::class => [
+                            1 => [
+                                'class_name' => Group::class,
+                                'object_id'  => $first_id,
+                                'user_id'    => $user_id,
+                                'rights'     => EQ_R_READ | EQ_R_DELETE
+                            ],
+                            2 => [
+                                'class_name' => Group::class,
+                                'object_id'  => $first_id,
+                                'group_id'   => $group_id,
+                                'rights'     => EQ_R_UPDATE
+                            ],
+                            3 => [
+                                'class_name' => Group::class,
+                                'object_id'  => $second_id,
+                                'user_id'    => $user_id,
+                                'rights'     => EQ_R_READ | EQ_R_UPDATE | EQ_R_MANAGE
+                            ]
+                        ]
+                    ]) {
+                        public function __construct(private array $records) {}
+
+                        public function search($class, $domain) {
+                            return array_keys(array_filter($this->records[$class], [new Domain($domain), 'evaluate']));
+                        }
+
+                        public function read($class, $ids, $fields) {
+                            $records = array_intersect_key($this->records[$class], array_flip((array) $ids));
+                            $fields = array_flip($fields);
+                            return array_map(fn($record) => array_intersect_key($record, $fields), $records);
+                        }
+
+                        public function getObjectTableName($class) {
+                            return $class::getModelTable();
+                        }
+                    };
+
+                    $container = (new Container())->set('orm', $orm);
+                    $access = new class($container) extends AccessController {
+                        public function __construct(Container $container) {
+                            parent::__construct($container);
+                            $this->setContainer($container);
+                        }
+                    };
+
+                    $method = new ReflectionMethod(AccessController::class, 'getUserRightsOnObjects');
+                    $method->setAccessible(true);
+                    return $method->invoke($access, $user_id, Group::class, [$first_id, $second_id]);
+                },
+            'expected'          => EQ_R_READ | EQ_R_UPDATE
         ],
 
 
