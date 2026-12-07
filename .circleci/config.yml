@@ -72,20 +72,24 @@ jobs:
       # run package consistency check
       - run: php run.php --do=test_package-consistency --level=error --package=core
       - run:
-          name: Install code coverage tools
+          name: Run eQual tests with coverage
+          environment:
+            EQUAL_MIN_COVERAGE: "60"
           command: |
             install-php-extensions xdebug
             mkdir -p /tmp/equal-coverage-tools
             COMPOSER_ALLOW_SUPERUSER=1 composer --working-dir=/tmp/equal-coverage-tools require \
               --no-interaction --prefer-dist phpunit/php-code-coverage:9.2.29
-      - run:
-          name: Run eQual tests with coverage
-          environment:
-            EQUAL_MIN_COVERAGE: "60"
-          command: |
+
+            xdebug_args=()
+            if ! php --ri xdebug >/dev/null 2>&1; then
+              xdebug_args=(-d zend_extension=xdebug.so)
+            fi
+            php "${xdebug_args[@]}" --ri xdebug >/dev/null
             EQUAL_COVERAGE_AUTOLOAD=/tmp/equal-coverage-tools/vendor/autoload.php \
-              XDEBUG_MODE=coverage php -d auto_prepend_file="$PWD/.circleci/coverage.php" \
+              XDEBUG_MODE=coverage php "${xdebug_args[@]}" -d auto_prepend_file=.circleci/coverage.php \
               run.php --do=test_package --package=core
+
             test -s cache/coverage/index.html
             test -s cache/coverage/percentage.txt
             awk -v minimum="$EQUAL_MIN_COVERAGE" '
