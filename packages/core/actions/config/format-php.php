@@ -983,6 +983,7 @@ $formatProviders = static function(string $source, array &$errors): string {
         'orm'       => '\\equal\\orm\\ObjectManager',
         'report'    => '\\equal\\error\\Reporter',
         'route'     => '\\equal\\route\\Router',
+        'self'      => '\\equal\\orm\\Collection',
         'validate'  => '\\equal\\data\\DataValidator'
     ];
 
