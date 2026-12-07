@@ -1304,7 +1304,10 @@ namespace config {
                         throw $e;
                     }
                 }
-                return ob_get_clean();
+                finally {
+                    $output = ob_get_clean();
+                }
+                return $output;
             };
 
             /** @var \equal\http\HttpRequest */
@@ -1404,7 +1407,19 @@ namespace config {
                 else {
                     // handle output buffering
                     ob_start();
-                    include($filename);
+                    try {
+                        include($filename);
+                    }
+                    catch(\Throwable $e) {
+                        if($e instanceof \Exception && $e->getCode() == 0) {
+                            // Forward the response already sent by the controller.
+                            ob_end_flush();
+                        }
+                        else {
+                            ob_end_clean();
+                        }
+                        throw $e;
+                    }
                     $result = ob_get_clean();
                     // cache output result, if requested (@see announce() method)
                     if($context->get('cache')) {
