@@ -68,6 +68,38 @@ $validate_time_range = function($time, $pattern) use($providers) {
     return $method->invoke($providers['access'], $time, $pattern);
 };
 
+$get_user_rights_on_objects = function($user_id, $object_class, array $object_ids, array $records = [], ?int $search_error = null) {
+    $orm = new class($records, $search_error) {
+        public function __construct(private array $records, private ?int $search_error) {}
+
+        public function search($class, $domain) {
+            return $this->search_error ?? array_keys(array_filter($this->records[$class] ?? [], [new Domain($domain), 'evaluate']));
+        }
+
+        public function read($class, $ids, $fields) {
+            $records = array_intersect_key($this->records[$class] ?? [], array_flip((array) $ids));
+            $fields = array_flip($fields);
+            return array_map(fn($record) => array_intersect_key($record, $fields), $records);
+        }
+
+        public function getObjectTableName($class) {
+            return $class::getModelTable();
+        }
+    };
+
+    $container = (new Container())->set('orm', $orm);
+    $access = new class($container) extends AccessController {
+        public function __construct(Container $container) {
+            parent::__construct($container);
+            $this->setContainer($container);
+        }
+    };
+
+    $method = new ReflectionMethod(AccessController::class, 'getUserRightsOnObjects');
+    $method->setAccessible(true);
+    return $method->invoke($access, $user_id, $object_class, $object_ids);
+};
+
 $tests = [
     '0101' => [
             'description'       =>  "Retrieve Access Controller service from eQual::announce",
@@ -296,12 +328,12 @@ $tests = [
     '0306' => [
             'description'       => "Combine user and group rights on each object and return the rights shared by all objects.",
             'return'            => ['integer'],
-            'test'              => function() {
+            'test'              => function() use($get_user_rights_on_objects) {
                     $user_id = 42;
                     $group_id = 17;
                     $first_id = 101;
                     $second_id = 102;
-                    $orm = new class([
+                    $records = [
                         User::class => [$user_id => ['groups_ids' => [$group_id]]],
                         Permission::class => [
                             1 => [
@@ -323,37 +355,46 @@ $tests = [
                                 'rights'     => EQ_R_READ | EQ_R_UPDATE | EQ_R_MANAGE
                             ]
                         ]
-                    ]) {
-                        public function __construct(private array $records) {}
+                    ];
 
-                        public function search($class, $domain) {
-                            return array_keys(array_filter($this->records[$class], [new Domain($domain), 'evaluate']));
-                        }
-
-                        public function read($class, $ids, $fields) {
-                            $records = array_intersect_key($this->records[$class], array_flip((array) $ids));
-                            $fields = array_flip($fields);
-                            return array_map(fn($record) => array_intersect_key($record, $fields), $records);
-                        }
-
-                        public function getObjectTableName($class) {
-                            return $class::getModelTable();
-                        }
-                    };
-
-                    $container = (new Container())->set('orm', $orm);
-                    $access = new class($container) extends AccessController {
-                        public function __construct(Container $container) {
-                            parent::__construct($container);
-                            $this->setContainer($container);
-                        }
-                    };
-
-                    $method = new ReflectionMethod(AccessController::class, 'getUserRightsOnObjects');
-                    $method->setAccessible(true);
-                    return $method->invoke($access, $user_id, Group::class, [$first_id, $second_id]);
+                    return $get_user_rights_on_objects($user_id, Group::class, [$first_id, $second_id], $records);
                 },
             'expected'          => EQ_R_READ | EQ_R_UPDATE
+        ],
+
+    '0307' => [
+            'description'       => "Return zero object rights for an unknown class.",
+            'return'            => ['integer'],
+            'test'              => fn() => $get_user_rights_on_objects(42, 'MissingObjectRightsTestModel', [101]),
+            'expected'          => 0
+        ],
+
+    '0308' => [
+            'description'       => "Return zero object rights when no permission matches the requested object.",
+            'return'            => ['integer'],
+            'test'              => function() use($get_user_rights_on_objects) {
+                    $user_id = 42;
+                    $records = [
+                        Permission::class => [
+                            1 => [
+                                'class_name' => Group::class,
+                                'object_id'  => 102,
+                                'user_id'    => $user_id,
+                                'rights'     => EQ_R_READ
+                            ]
+                        ]
+                    ];
+
+                    return $get_user_rights_on_objects($user_id, Group::class, [101], $records);
+                },
+            'expected'          => 0
+        ],
+
+    '0309' => [
+            'description'       => "Return zero object rights when the permission search returns an ORM error.",
+            'return'            => ['integer'],
+            'test'              => fn() => $get_user_rights_on_objects(42, Group::class, [101], search_error: EQ_ERROR_INVALID_CONFIG),
+            'expected'          => 0
         ],
 
 
