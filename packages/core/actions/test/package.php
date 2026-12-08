@@ -17,6 +17,11 @@ use equal\test\Tester;
             'description'   => "Name of the package on which to perform test units",
             'default'       => '*'
         ],
+        'scope' => [
+            'type'          => 'string',
+            'description'   => "Test directory under tests/. Use '*' for all recursive tests or 'directory/*' for a subtree. Defaults to top-level tests.",
+            'default'       => null
+        ],
         'test' => [
             'type'          => 'integer',
             'description'   => "ID of the specific test to perform (by default all tests are performed).",
@@ -24,7 +29,7 @@ use equal\test\Tester;
         ],
         'set' => [
             'type'          => 'string',
-            'description'   => "ID of the specific test to perform (by default all tests are performed).",
+            'description'   => "Test file name without the .php extension. For recursive scopes, use the path relative to tests/.",
             'default'       => null
         ],
         'logs' => [
@@ -46,26 +51,60 @@ use equal\test\Tester;
  */
 ['context' => $context] = $providers;
 
-$result = [];
+$getTestFiles = static function(string $tests_root, string $scope): array {
+    $recursive = $scope === '*' || str_ends_with($scope, '/*');
+    $tests_path = $tests_root;
+    if($scope !== '*' && !empty($scope)) {
+        $tests_path .= '/'.($recursive ? substr($scope, 0, -2) : $scope);
+    }
+
+    $test_files = [];
+    if(!$recursive) {
+        if(is_dir($tests_path)) {
+            foreach(glob($tests_path."/*.php") ?: [] as $filename) {
+                $test_files[basename($filename, '.php')] = $filename;
+            }
+        }
+        return $test_files;
+    }
+
+    $root_path = realpath($tests_root);
+    $target_path = realpath($tests_path);
+    if($root_path === false || $target_path === false || !is_dir($target_path)
+        || ($target_path !== $root_path && !str_starts_with($target_path, $root_path.DIRECTORY_SEPARATOR))) {
+        return [];
+    }
+
+    $files = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($target_path, FilesystemIterator::SKIP_DOTS)
+    );
+    foreach($files as $file) {
+        if($file->isFile() && $file->getExtension() === 'php') {
+            $relative_path = substr($file->getPathname(), strlen($root_path) + 1);
+            $set = substr(str_replace(DIRECTORY_SEPARATOR, '/', $relative_path), 0, -4);
+            $test_files[$set] = $file->getPathname();
+        }
+    }
+    ksort($test_files, SORT_STRING);
+    return $test_files;
+};
+
+$test_files = $getTestFiles("packages/{$params['package']}/tests", $params['scope'] ?? '');
 
 $failed = false;
-$tests_path = "packages/{$params['package']}/tests";
-
-if(is_dir($tests_path)) {
-    foreach (glob($tests_path."/*.php") as $filename) {
-        $set = basename($filename, '.php');
-        if(isset($params['set']) && $params['set'] != $set) {
-            continue;
-        }
-        $tests = [];
-        include($filename);
-        $tester = new Tester($tests);
-        $body = $tester->test($params['test'])->toArray();
-        if(isset($body['failed'])) {
-            $failed = true;
-        }
-        $result[$set] = $body;
+$result = [];
+foreach($test_files as $set => $filename) {
+    if(isset($params['set']) && $params['set'] != $set) {
+        continue;
     }
+    $tests = [];
+    include($filename);
+    $tester = new Tester($tests);
+    $body = $tester->test($params['test'])->toArray();
+    if(isset($body['failed'])) {
+        $failed = true;
+    }
+    $result[$set] = $body;
 }
 
 if($params['logs']) {

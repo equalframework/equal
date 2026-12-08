@@ -88,7 +88,7 @@ jobs:
             php "${xdebug_args[@]}" --ri xdebug >/dev/null
             EQUAL_COVERAGE_AUTOLOAD=/tmp/equal-coverage-tools/vendor/autoload.php \
               XDEBUG_MODE=coverage php "${xdebug_args[@]}" -d auto_prepend_file=.circleci/coverage.php \
-              run.php --do=test_package --package=core
+              run.php --do=test_package --package=core --scope=*
 
             test -s cache/coverage/index.html
             test -s cache/coverage/percentage.txt
@@ -144,8 +144,8 @@ jobs:
       - run: php run.php --do=init_package --package=core --import=true
       # run package consistency check
       - run: php run.php --do=test_package-consistency --level=error --package=core
-      # run test units
-      - run: php run.php --do=test_package --package=core
+      # run unit tests
+      - run: php run.php --do=test_package --package=core --scope=*
       # export logs on failure
       - run:
           command: |
@@ -183,8 +183,8 @@ jobs:
       - run: php run.php --do=init_package --package=core --import=true
       # run package consistency check
       - run: php run.php --do=test_package-consistency --level=error --package=core
-      # run test units
-      - run: php run.php --do=test_package --package=core
+      # run unit tests
+      - run: php run.php --do=test_package --package=core --scope=*
       # export logs on failure
       - run:
           command: |
