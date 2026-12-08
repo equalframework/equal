@@ -180,7 +180,7 @@ $qty = $getQty($params['qty']);
 
 // #todo: Handle multi columns unique (only single column unique is handled)
 // #todo: Handle unique for many2one relations
-$model_unique_conf = $model->getUnique();
+$model_unique_conf = $model->getResultingUniqueKeys();
 
 $schema = $model->getSchema();
 

@@ -54,7 +54,7 @@ class Change extends Model {
         ];
     }
 
-    public function getUniques(): array {
+    public static function getUniqueKeys(): array {
         return [
             [ 'log_id', 'object_class', 'object_id' ]
         ];

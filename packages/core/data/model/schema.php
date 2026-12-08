@@ -106,7 +106,7 @@ if(!count($data)) {
     ];
 
     if(method_exists($model, 'getUnique')) {
-        $data['unique'] = $model->getUniques();
+        $data['unique'] = $model->getResultingUniqueKeys();
     }
 
     if(method_exists($model, 'getDefaults')) {

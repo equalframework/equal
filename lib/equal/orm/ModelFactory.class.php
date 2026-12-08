@@ -205,7 +205,7 @@ class ModelFactory {
      */
     private static function createUniqueEntityFromModel(array $other_entities, Model $model, array $forced_values = [], array $relations = []): array {
         $schema = $model->getSchema();
-        $model_unique_conf = $model->getUnique();
+        $model_unique_conf = $model->getResultingUniqueKeys();
 
         $count = 10;
         while($count > 0) {

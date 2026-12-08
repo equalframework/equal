@@ -866,7 +866,7 @@ class Collection implements \Iterator, \Countable {
         $res = $this->orm->read($this->class, $ids, $fields, ($lang)?$lang:$this->lang);
 
         // #todo - this should be done in ObjectManager
-        $uniques = $this->model->getUnique();
+        $uniques = $this->model->getResultingUniqueKeys();
 
         // 3) duplicate each object of the collection
         foreach($res as $id => $obj) {

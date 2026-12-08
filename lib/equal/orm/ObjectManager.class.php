@@ -1769,7 +1769,7 @@ class ObjectManager extends Service {
          */
 
         if($check_unique && !count($res) && method_exists($model, 'getUnique')) {
-            $uniques = $model->getUnique();
+            $uniques = $model->getResultingUniqueKeys();
 
             // load all fields involved in 'unique' constraints
             $unique_fields = [];
@@ -1962,7 +1962,7 @@ class ObjectManager extends Service {
             $creation_array['model'] = $class::getModelScope() ?? $class::getModelClass();
 
             // append mandatory unique fields (set as INDEX in DBMS)
-            $uniques = $object->getUnique();
+            $uniques = $object->getResultingUniqueKeys();
             foreach($uniques as $unique) {
                 foreach($unique as $field) {
                     if(!isset($fields[$field])) {

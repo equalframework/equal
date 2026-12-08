@@ -220,7 +220,7 @@ class Setting extends Model {
         return $result;
     }
 
-    public function getUniques(): array {
+    public static function getUniqueKeys(): array {
         return [
             ['package', 'section_id', 'code']
         ];
