@@ -6,8 +6,26 @@
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
 
-/** @var \equal\setting\SettingManager $setting */
+use equal\setting\SettingManager;
+
+/** @var SettingManager $setting */
 ['setting' => $setting] = eQual::inject(['setting']);
+
+$make_setting_spy = function () {
+    return new class extends SettingManager {
+        public array $calls = [];
+
+        public function __construct() {}
+
+        public function ensureValue(string $package, string $section, string $code, $default = null, array $selector = []): void {
+            $this->calls[] = [__FUNCTION__, $package, $section, $code, $default, $selector];
+        }
+
+        public function ensureSequence(string $package, string $section, string $code, $default = 1, array $selector = []): void {
+            $this->calls[] = [__FUNCTION__, $package, $section, $code, $default, $selector];
+        }
+    };
+};
 
 $tests = [
 
@@ -137,6 +155,57 @@ $tests = [
             $expected = '42' . $decimal_separator . '00' . ' ' . $currency_symbol;
             return $res === $expected;
         }
+    ],
+
+    '2016' => [
+        'description' => 'parseFormat handles named placeholders, numeric widths, missing values, and escaped percent signs.',
+        'act' => function () use ($setting) {
+            return [
+                'reference' => $setting->parseFormat('INV-{region}%2d{year}/%02d{office}/%04d{sequence}-draft', [
+                    'region'   => 'EU-',
+                    'year'     => 2026,
+                    'office'   => 7,
+                    'sequence' => 14
+                ]),
+                'missing'   => $setting->parseFormat('({missing})', []),
+                'literal'   => $setting->parseFormat('Complete 100%%', [])
+            ];
+        },
+        'assert' => fn($result) => $result === [
+            'reference' => 'INV-EU-26/07/0014-draft',
+            'missing'   => '()',
+            'literal'   => 'Complete 100%'
+        ]
+    ],
+
+    '2017' => [
+        'description' => 'assertValue forwards defaults and selectors to ensureValue.',
+        'act' => function () use ($make_setting_spy) {
+            $setting = $make_setting_spy();
+            $setting->assertValue('testpkg', 'demo', 'enabled', false, ['user_id' => 42]);
+            $setting->assertValue('testpkg', 'demo', 'enabled');
+
+            return $setting->calls;
+        },
+        'assert' => fn($calls) => $calls === [
+            ['ensureValue', 'testpkg', 'demo', 'enabled', false, ['user_id' => 42]],
+            ['ensureValue', 'testpkg', 'demo', 'enabled', null, []]
+        ]
+    ],
+
+    '2018' => [
+        'description' => 'assertSequence forwards defaults and selectors to ensureSequence.',
+        'act' => function () use ($make_setting_spy) {
+            $setting = $make_setting_spy();
+            $setting->assertSequence('testpkg', 'seq', 'next_id', 100, ['user_id' => 42]);
+            $setting->assertSequence('testpkg', 'seq', 'next_id');
+
+            return $setting->calls;
+        },
+        'assert' => fn($calls) => $calls === [
+            ['ensureSequence', 'testpkg', 'seq', 'next_id', 100, ['user_id' => 42]],
+            ['ensureSequence', 'testpkg', 'seq', 'next_id', 1, []]
+        ]
     ]
 
 ];
