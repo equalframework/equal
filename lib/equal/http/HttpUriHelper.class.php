@@ -11,9 +11,12 @@ use equal\http\HttpUri;
 
 
 /**
- *
  * Utility class for URI manipulations
  * can be invoked either in a static context
+ *
+ * @method static string getHost(string $uri)
+ * @method static string getPath(string $uri)
+ * @method static string|int getPort(string $uri)
  */
 class HttpUriHelper {
 

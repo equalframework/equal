@@ -18,27 +18,52 @@ use equal\data\adapt\{
     DataAdapterTxt
 };
 use equal\data\adapt\adapters\DataAdapterDefault;
-use equal\data\adapt\adapters\sql\mysql\{
-    DataAdapterSqlBinaryMySql,
-    DataAdapterSqlRealMySql,
-    DataAdapterSqlTextMySql
-};
+use equal\data\adapt\adapters\sql\{mysql, sqlite, sqlsrv};
 use equal\data\adapt\adapters\sql\postgresql\{
     DataAdapterSqlBinaryPostgreSql,
     DataAdapterSqlBooleanPostgreSql,
     DataAdapterSqlTextPostgreSql
 };
-use equal\data\adapt\adapters\sql\sqlsrv\DataAdapterSqlTextSqlSrv;
 use equal\orm\UsageFactory;
 use equal\services\Container;
 
 $tests = [];
 
-// Expected PHP types and default storage types for each concrete SQL dialect adapter.
-$sql_column_types = [
-    'MySql' => ['TEXT', 'BLOB', 'TINYINT(4)', 'DATE', 'DATETIME', 'INT(11)', 'DECIMAL(10,2)', 'VARCHAR(255)', 'TIME'],
-    'Sqlite' => ['VARCHAR', 'BLOB', 'BOOLEAN', 'DATE', 'DATETIME', 'INTEGER', 'FLOAT', 'TEXT', 'TIME'],
-    'SqlSrv' => ['VARCHAR', 'varbinary(max)', 'bit', 'date', 'datetime2', 'int', 'float(24)', 'nvarchar(255)', 'time']
+// Concrete SQL adapters and their expected default column types.
+$sql_adapter_cases = [
+    'MySql' => [
+        'Array'    => [mysql\DataAdapterSqlArrayMySql::class, 'TEXT'],
+        'Binary'   => [mysql\DataAdapterSqlBinaryMySql::class, 'BLOB'],
+        'Boolean'  => [mysql\DataAdapterSqlBooleanMySql::class, 'TINYINT(4)'],
+        'Date'     => [mysql\DataAdapterSqlDateMySql::class, 'DATE'],
+        'DateTime' => [mysql\DataAdapterSqlDateTimeMySql::class, 'DATETIME'],
+        'Integer'  => [mysql\DataAdapterSqlIntegerMySql::class, 'INT(11)'],
+        'Real'     => [mysql\DataAdapterSqlRealMySql::class, 'DECIMAL(10,2)'],
+        'Text'     => [mysql\DataAdapterSqlTextMySql::class, 'VARCHAR(255)'],
+        'Time'     => [mysql\DataAdapterSqlTimeMySql::class, 'TIME']
+    ],
+    'Sqlite' => [
+        'Array'    => [sqlite\DataAdapterSqlArraySqlite::class, 'VARCHAR'],
+        'Binary'   => [sqlite\DataAdapterSqlBinarySqlite::class, 'BLOB'],
+        'Boolean'  => [sqlite\DataAdapterSqlBooleanSqlite::class, 'BOOLEAN'],
+        'Date'     => [sqlite\DataAdapterSqlDateSqlite::class, 'DATE'],
+        'DateTime' => [sqlite\DataAdapterSqlDateTimeSqlite::class, 'DATETIME'],
+        'Integer'  => [sqlite\DataAdapterSqlIntegerSqlite::class, 'INTEGER'],
+        'Real'     => [sqlite\DataAdapterSqlRealSqlite::class, 'FLOAT'],
+        'Text'     => [sqlite\DataAdapterSqlTextSqlite::class, 'TEXT'],
+        'Time'     => [sqlite\DataAdapterSqlTimeSqlite::class, 'TIME']
+    ],
+    'SqlSrv' => [
+        'Array'    => [sqlsrv\DataAdapterSqlArraySqlSrv::class, 'VARCHAR'],
+        'Binary'   => [sqlsrv\DataAdapterSqlBinarySqlSrv::class, 'varbinary(max)'],
+        'Boolean'  => [sqlsrv\DataAdapterSqlBooleanSqlSrv::class, 'bit'],
+        'Date'     => [sqlsrv\DataAdapterSqlDateSqlSrv::class, 'date'],
+        'DateTime' => [sqlsrv\DataAdapterSqlDateTimeSqlSrv::class, 'datetime2'],
+        'Integer'  => [sqlsrv\DataAdapterSqlIntegerSqlSrv::class, 'int'],
+        'Real'     => [sqlsrv\DataAdapterSqlRealSqlSrv::class, 'float(24)'],
+        'Text'     => [sqlsrv\DataAdapterSqlTextSqlSrv::class, 'nvarchar(255)'],
+        'Time'     => [sqlsrv\DataAdapterSqlTimeSqlSrv::class, 'time']
+    ]
 ];
 $sql_php_types = [
     'Array' => 'array', 'Binary' => 'string', 'Boolean' => 'boolean',
@@ -47,9 +72,8 @@ $sql_php_types = [
 ];
 
 $test_id = 1001;
-foreach($sql_column_types as $dialect => $column_types) {
-    foreach(array_combine(array_keys($sql_php_types), $column_types) as $type => $column_type) {
-        $class = 'equal\\data\\adapt\\adapters\\sql\\'.strtolower($dialect).'\\DataAdapterSql'.$type.$dialect;
+foreach($sql_adapter_cases as $dialect => $cases) {
+    foreach($cases as $type => [$class, $column_type]) {
         $tests[$test_id++] = [
             'description' => "Report the {$dialect} {$type} adapter identity, PHP input type, and default column type.",
             'act'         => function() use($class) {
@@ -64,7 +88,7 @@ foreach($sql_column_types as $dialect => $column_types) {
 $tests[1101] = [
     'description' => 'Choose MySQL text storage at each column-size boundary.',
     'act'         => function() {
-        $adapter = new DataAdapterSqlTextMySql();
+        $adapter = new mysql\DataAdapterSqlTextMySql();
         return array_map(
             fn($length) => $adapter->castOutType(UsageFactory::create("text/plain:{$length}")),
             [1, 255, 256, 65535, 65536, 16777215, 16777216]
@@ -75,20 +99,20 @@ $tests[1101] = [
 $tests[1102] = [
     'description' => 'Choose MySQL binary storage at each BLOB size boundary.',
     'act'         => function() {
-        $adapter = new DataAdapterSqlBinaryMySql();
+        $adapter = new mysql\DataAdapterSqlBinaryMySql();
         return array_map(fn($length) => $adapter->castOutType("binary:{$length}"), [65535, 65536, 16777215, 16777216]);
     },
     'assert'      => fn($types) => $types === ['BLOB', 'MEDIUMBLOB', 'MEDIUMBLOB', 'LONGBLOB']
 ];
 $tests[1103] = [
     'description' => 'Include the fractional scale in MySQL decimal precision.',
-    'act'         => fn() => (new DataAdapterSqlRealMySql())->castOutType('number/real:5.3'),
+    'act'         => fn() => (new mysql\DataAdapterSqlRealMySql())->castOutType('number/real:5.3'),
     'assert'      => fn($type) => $type === 'DECIMAL(8,3)'
 ];
 $tests[1104] = [
     'description' => 'Select bounded or unbounded text columns for SQL Server and PostgreSQL.',
     'act'         => function() {
-        $sql_server = new DataAdapterSqlTextSqlSrv();
+        $sql_server = new sqlsrv\DataAdapterSqlTextSqlSrv();
         $postgres = new DataAdapterSqlTextPostgreSql();
         return [
             $sql_server->castOutType('text/plain:255'),
