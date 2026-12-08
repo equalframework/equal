@@ -71,8 +71,42 @@ jobs:
       - run: php run.php --do=init_package --package=core --import=true
       # run package consistency check
       - run: php run.php --do=test_package-consistency --level=error --package=core
-      # run test units
-      - run: php run.php --do=test_package --package=core
+      - run:
+          name: Run eQual tests with coverage
+          environment:
+            EQUAL_MIN_COVERAGE: "80"
+          command: |
+            install-php-extensions xdebug
+            mkdir -p /tmp/equal-coverage-tools
+            COMPOSER_ALLOW_SUPERUSER=1 composer --working-dir=/tmp/equal-coverage-tools require \
+              --no-interaction --prefer-dist phpunit/php-code-coverage:9.2.29
+
+            xdebug_args=()
+            if ! php --ri xdebug >/dev/null 2>&1; then
+              xdebug_args=(-d zend_extension=xdebug.so)
+            fi
+            php "${xdebug_args[@]}" --ri xdebug >/dev/null
+            EQUAL_COVERAGE_AUTOLOAD=/tmp/equal-coverage-tools/vendor/autoload.php \
+              XDEBUG_MODE=coverage php "${xdebug_args[@]}" -d auto_prepend_file=.circleci/coverage.php \
+              run.php --do=test_package --package=core --scope=*
+
+            test -s cache/coverage/index.html
+            test -s cache/coverage/percentage.txt
+            awk -v minimum="$EQUAL_MIN_COVERAGE" '
+              BEGIN {
+                if (minimum !~ /^[0-9]+([.][0-9]+)?$/ || minimum > 100) {
+                  print "EQUAL_MIN_COVERAGE must be a percentage from 0 to 100." > "/dev/stderr"
+                  exit 2
+                }
+              }
+              {
+                printf "Line coverage: %.2f%% (minimum %.2f%%)\n", $1, minimum
+                exit ($1 < minimum)
+              }
+            ' cache/coverage/percentage.txt
+      - store_artifacts:
+          path: cache/coverage
+          destination: coverage
       # export logs on failure
       - run:
           command: |
@@ -110,8 +144,8 @@ jobs:
       - run: php run.php --do=init_package --package=core --import=true
       # run package consistency check
       - run: php run.php --do=test_package-consistency --level=error --package=core
-      # run test units
-      - run: php run.php --do=test_package --package=core
+      # run unit tests
+      - run: php run.php --do=test_package --package=core --scope=*
       # export logs on failure
       - run:
           command: |
@@ -149,8 +183,8 @@ jobs:
       - run: php run.php --do=init_package --package=core --import=true
       # run package consistency check
       - run: php run.php --do=test_package-consistency --level=error --package=core
-      # run test units
-      - run: php run.php --do=test_package --package=core
+      # run unit tests
+      - run: php run.php --do=test_package --package=core --scope=*
       # export logs on failure
       - run:
           command: |
