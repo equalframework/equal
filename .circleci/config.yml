@@ -74,7 +74,7 @@ jobs:
       - run:
           name: Run eQual tests with coverage
           environment:
-            EQUAL_MIN_COVERAGE: "70"
+            EQUAL_MIN_COVERAGE: "80"
           command: |
             install-php-extensions xdebug
             mkdir -p /tmp/equal-coverage-tools
