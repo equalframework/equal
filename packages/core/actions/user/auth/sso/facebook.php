@@ -14,7 +14,7 @@ use equal\http\HttpRequest;
     'params'        => [
         'network_token' => [
             'type'          => 'string',
-            'description'   => 'valid acess token for oauth.',
+            'description'   => 'valid access token for oauth.',
             'required'      => true
         ]
     ],
