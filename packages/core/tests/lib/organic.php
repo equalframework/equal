@@ -38,6 +38,7 @@ class OrganicTestService extends Service {
     }
 
     public static function getModelDependencies(): array {
+        // @phpstan-ignore return.type (The test deliberately registers a non-model class.)
         return [
             'model'     => OrganicTestModel::class,
             'non_model' => stdClass::class
