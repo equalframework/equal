@@ -128,6 +128,21 @@ $tests = [
         },
         'assert'      => fn($result) => $result === ['00ff', 'A0', '', null, null, null, null]
     ],
+    '1007' => [
+        'description' => 'Allow only ascending or descending SQL sort directions.',
+        'act'         => function() {
+            $driver = new class('', 0, '', '', '') extends DBManipulator {
+                public function normalizeSort($direction) {
+                    return self::normalizeSortDirection($direction);
+                }
+            };
+            return array_map(
+                [$driver, 'normalizeSort'],
+                ['asc', ' DESC ', 'invalid', "DESC, (SELECT 1)", null]
+            );
+        },
+        'assert'      => fn($result) => $result === ['ASC', 'DESC', 'ASC', 'ASC', 'ASC']
+    ],
     '2001' => [
         'description' => 'Reject nested transactions and complete an active transaction only once.',
         'arrange'     => fn() => $makeTransactionDriver(),
@@ -481,13 +496,17 @@ if(extension_loaded('mysqli') && in_array(constant('DB_DBMS'), ['MYSQL', 'MARIAD
                 $rows[] = $row;
             }
 
+            $db->getRecords($table, ['id'], order: ['id' => 'DESC, (SELECT 1)']);
+            $safe_order_query = $db->getLastQuery();
+
             return [
                 $empty_binary['label'],
                 bin2hex($empty_binary['payload']),
                 $inserted['label'],
                 bin2hex($inserted['payload']),
                 bin2hex($updated['payload']),
-                $rows
+                $rows,
+                $safe_order_query
             ];
         }),
         'assert'      => fn($result) => $result === [
@@ -496,7 +515,8 @@ if(extension_loaded('mysqli') && in_array(constant('DB_DBMS'), ['MYSQL', 'MARIAD
             "h0x00') OR 1=1 -- ",
             '00ff',
             bin2hex("h0x00') OR 1=1 -- "),
-            [['id' => '2', 'label' => "h0x00') OR 1=1 -- "]]
+            [['id' => '2', 'label' => "h0x00') OR 1=1 -- "]],
+            'SELECT DISTINCT `id` FROM `equal_db_fixture` ORDER BY `id` ASC'
         ]
     ];
 }
@@ -585,13 +605,17 @@ if(extension_loaded('sqlite3')) {
                 $rows[] = $row;
             }
 
+            $db->getRecords($table, ['id'], order: ['id' => 'DESC, (SELECT 1)']);
+            $safe_order_query = $db->getLastQuery();
+
             return [
                 $empty_binary['label'],
                 bin2hex($empty_binary['payload']),
                 $inserted['label'],
                 bin2hex($inserted['payload']),
                 bin2hex($updated['payload']),
-                $rows
+                $rows,
+                $safe_order_query
             ];
         }),
         'assert'      => fn($result) => $result === [
@@ -600,7 +624,8 @@ if(extension_loaded('sqlite3')) {
             "h0x00') OR 1=1 -- ",
             '00ff',
             bin2hex("h0x00') OR 1=1 -- "),
-            [['id' => 2, 'label' => "h0x00') OR 1=1 -- "]]
+            [['id' => 2, 'label' => "h0x00') OR 1=1 -- "]],
+            'SELECT DISTINCT `id` FROM `fixture` ORDER BY `id` ASC'
         ]
     ];
 }

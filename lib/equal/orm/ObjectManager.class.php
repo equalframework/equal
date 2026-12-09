@@ -3782,6 +3782,10 @@ class ObjectManager extends Service {
 
             // if invalid order field is given, fallback to 'id'
             foreach($sort as $sort_field => $sort_order) {
+                $sort_order = strtolower(trim((string) $sort_order));
+                if(!in_array($sort_order, ['asc', 'desc'], true)) {
+                    $sort_order = 'asc';
+                }
                 if(!isset($schema[$sort_field]) || ( $schema[$sort_field]['type'] == 'computed' && (!isset($schema[$sort_field]['store']) || !$schema[$sort_field]['store']) )) {
                     trigger_error("ORM::invalid order field '$sort_field' for class '$class'", EQ_REPORT_WARNING);
                     // $order = 'id';

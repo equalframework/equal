@@ -525,7 +525,7 @@ final class DBManipulatorSQLite extends DBManipulator {
                 $order = [$order => 'ASC'];
             }
             foreach($order as $field => $sort) {
-                $order_clause[] = self::escapeFieldName($field).' '.$sort;
+                $order_clause[] = self::escapeFieldName($field).' '.self::normalizeSortDirection($sort);
             }
             $sql .= ' ORDER BY '.implode(',', $order_clause);
         }

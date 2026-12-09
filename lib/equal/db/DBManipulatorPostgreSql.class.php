@@ -551,7 +551,7 @@ final class DBManipulatorPostgreSql extends DBManipulator {
             }
             $order_clause = [];
             foreach($order as $field => $sort) {
-                $order_clause[] = $this->escapeFieldName($field).' '.$sort;
+                $order_clause[] = $this->escapeFieldName($field).' '.self::normalizeSortDirection($sort);
             }
             $sql .= ' ORDER BY '.implode(',', $order_clause);
         }

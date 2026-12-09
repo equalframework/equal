@@ -514,7 +514,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
             $order_clause = [];
             if(!is_array($order)) $order = [$order => 'ASC'];
             foreach($order as $field => $sort) {
-                $order_clause[] = self::escapeFieldName($field).' '.$sort;
+                $order_clause[] = self::escapeFieldName($field).' '.self::normalizeSortDirection($sort);
             }
             $sql .= ' ORDER BY '.implode(',', $order_clause);
         }
