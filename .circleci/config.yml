@@ -146,6 +146,10 @@ jobs:
       - run: php run.php --do=init_db
       # initialize database with demo data
       - run: php run.php --do=init_package --package=core --import=true
+      # add PhpStan for static analysis check
+      - run: COMPOSER_ALLOW_SUPERUSER=1 composer require --dev --no-interaction --prefer-dist 'phpstan/phpstan:^2.3'
+      # run static analysis
+      - run: ~/repo/vendor/bin/phpstan analyse --no-progress --level=4 --memory-limit=-1 --configuration=.circleci/phpstan.neon
       # run package consistency check
       - run: php run.php --do=test_package-consistency --level=error --package=core
       # run unit tests
@@ -185,6 +189,10 @@ jobs:
       - run: php run.php --do=init_db
       # initialize database with demo data
       - run: php run.php --do=init_package --package=core --import=true
+      # add PhpStan for static analysis check
+      - run: COMPOSER_ALLOW_SUPERUSER=1 composer require --dev --no-interaction --prefer-dist 'phpstan/phpstan:^2.3'
+      # run static analysis
+      - run: ~/repo/vendor/bin/phpstan analyse --no-progress --level=4 --memory-limit=-1 --configuration=.circleci/phpstan.neon
       # run package consistency check
       - run: php run.php --do=test_package-consistency --level=error --package=core
       # run unit tests
