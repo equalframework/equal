@@ -1579,15 +1579,18 @@ class Collection implements \Iterator, \Countable {
      * If no workflow is defined, the call is ignored (no action is taken).
      * If there is no match or if there are some conditions on the transition that are not met, it returns an error code.
      *
+     * @param   string      $transition     Name of the requested workflow transition.
+     * @param   boolean     $strict         Whether objects already matching the target status must preserve the existing error behavior.
+     *
      * @return  Collection  returns the current instance (allowing calls chaining)
      */
-    public function transition($transition) {
+    public function transition($transition, $strict=false) {
         trigger_error("ORM::performing transition '{$transition}' on '{$this->class}'", EQ_REPORT_DEBUG);
         // retrieve targeted identifiers
         $ids = $this->ids();
         if(count($ids)) {
             // attempt to perform transition
-            $can_transition = $this->orm->transition($this->class, $ids, $transition);
+            $can_transition = $this->orm->transition($this->class, $ids, $transition, $strict);
             if($can_transition < 0) {
                 trigger_error("ORM::unexpected error for transition '{$transition}' on '{$this->class}' objects:".$this->orm->getLastError(), EQ_REPORT_WARNING);
                 throw new \Exception('transition_failed', $can_transition);
