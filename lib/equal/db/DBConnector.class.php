@@ -59,10 +59,14 @@ class DBConnector extends Service {
     }
 
     protected function __construct() {
+        $port = constant('DB_PORT');
+        if(is_string($port)) {
+            $port = (int) $port;
+        }
         $this->connection = DBConnection::create(
                 constant('DB_DBMS'),
                 constant('DB_HOST'),
-                constant('DB_PORT'),
+                $port,
                 constant('DB_NAME'),
                 constant('DB_USER'),
                 constant('DB_PASSWORD'),

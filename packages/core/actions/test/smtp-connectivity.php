@@ -74,7 +74,7 @@ try {
     }
 
     // try to establish a connection with the SMTP host
-    $sock = fsockopen($host, $port, $errno, $errstr, 2);
+    $sock = fsockopen($host, (int) $port, $errno, $errstr, 2);
     if (!$sock) {
         throw new Exception('unable_to_connect', EQ_ERROR_UNKNOWN);
     }

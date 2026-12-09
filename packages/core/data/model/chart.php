@@ -330,7 +330,7 @@ if($params['group_by'] === 'range') {
 }
 else if($params['group_by'] === 'field') {
     $result = [
-        'labels'    => array_values($labels),
+        'labels'    => $labels,
         'datasets'  => array_values($datasets),
         'legends'   => array_values($legends)
     ];

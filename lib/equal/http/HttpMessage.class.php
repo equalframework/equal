@@ -419,7 +419,7 @@ class HttpMessage {
     }
 
     /**
-     * @param string|integer $status
+     * @param string|integer|null $status
      *
      * @return HttpMessage
      */

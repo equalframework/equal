@@ -32,15 +32,15 @@ class Dispatcher extends Service {
      * Dispatch alert message from given model
      * @deprecated use emit() instead
      *
-     * @param   string    $message_model    Name of the model the message relates to.
-     * @param   string    $object_class     Class name of the entity the message relates to.
-     * @param   string    $object_id        Identifier of the entity the message relates to.
-     * @param   string    $severity         Selection: 'notice', 'warning', 'important', 'urgent'.
-     * @param   string    $controller       Controller to invoker, with package notation.
-     * @param   array     $params           Array holding the payload to relay to the controller.
-     * @param   array     $links            Array holding a list of links (md format) to objects somehow related to the message.
-     * @param   integer   $user_id          Identifier of the user recipient of the message, if any.
-     * @param   integer   $group_id         Identifier of the group recipient of the message, if any.
+     * @param   string      $message_model    Name of the model the message relates to.
+     * @param   string      $object_class     Class name of the entity the message relates to.
+     * @param   string|int  $object_id        Identifier of the entity the message relates to.
+     * @param   string      $severity         Selection: 'notice', 'warning', 'important', 'urgent'.
+     * @param   string      $controller       Controller to invoker, with package notation.
+     * @param   array       $params           Array holding the payload to relay to the controller.
+     * @param   array       $links            Array holding a list of links (md format) to objects somehow related to the message.
+     * @param   integer     $user_id          Identifier of the user recipient of the message, if any.
+     * @param   integer     $group_id         Identifier of the group recipient of the message, if any.
      *
      */
     public function dispatch($message_model, $object_class, $object_id, $severity='notice', $controller=null, $params=[], $links=[], $user_id=null, $group_id=null) {
@@ -234,9 +234,9 @@ class Dispatcher extends Service {
      * Cancel (delete) a message without running related controller.
      * This should be invoked when a message no longer relates to an actual situation.
      *
-     * @param   string    $message_model    Name of the model the message relates to.
-     * @param   string    $object_class     Class name of the entity the message relates to.
-     * @param   string    $object_id        Identifier of the entity the message relates to.
+     * @param   string      $message_model    Name of the model the message relates to.
+     * @param   string      $object_class     Class name of the entity the message relates to.
+     * @param   string|int  $object_id        Identifier of the entity the message relates to.
      */
     public function cancel($message_model, $object_class, $object_id) {
         /** @var \equal\orm\ObjectManager */

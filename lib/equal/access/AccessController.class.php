@@ -605,7 +605,7 @@ class AccessController extends Service {
     /**
      * Add current user to a list of groups.
      *
-     * @param int[] $groups_ids  List of groups identifiers the current user must be added to.
+     * @param int[]|int $groups_ids  List of groups identifiers the current user must be added to.
      */
     public function addGroups($groups_ids, $user_id=null) {
         $groups_ids = (array) $groups_ids;

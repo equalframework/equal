@@ -113,7 +113,7 @@ class UsageUri extends Usage {
                             $iban = substr($value, 4).substr($value, 0, 4);
                             $number = preg_replace_callback(
                                 '/[A-Z]/',
-                                fn($m) => ord($m[0]) - 55,
+                                static fn(array $matches): string => (string) (ord($matches[0]) - 55),
                                 $iban
                             );
 
