@@ -18,7 +18,7 @@ class DataGenerator {
      * @param string|null   $lang               Lang code of the language in which the value must be generated (for multilang fields).
      * @return array|bool|float|int|mixed|string|null
      */
-    public static function generateFromField(string $field, array $field_descriptor, string $lang = null) {
+    public static function generateFromField(string $field, array $field_descriptor, ?string $lang = null) {
         if(isset($field_descriptor['usage'])) {
             try {
                 $usage = UsageFactory::create($field_descriptor['usage']);

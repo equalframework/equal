@@ -937,7 +937,7 @@ class Collection implements \Iterator, \Countable {
      * @return  Collection  Returns the current Collection.
      * @example $newObject = MyClass::create(['name'=>'test','code'=>3])->first();
      */
-    public function create(array $values=null, $lang=null) {
+    public function create(?array $values=null, $lang=null) {
 
         $user_id = $this->am->userId();
 
@@ -999,7 +999,7 @@ class Collection implements \Iterator, \Countable {
      *
      * @return  Collection  Returns the current Collection.
      */
-    public function draft(array $values=null, $lang=null) {
+    public function draft(?array $values=null, $lang=null) {
         $user_id = $this->am->userId();
 
         // 1) sanitize and retrieve necessary values
