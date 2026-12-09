@@ -116,7 +116,7 @@ class DataTransformer extends Model {
                         $value = (float) $value;
                         break;
                     case 'boolean':
-                        $value = (boolean) $value;
+                        $value = (bool) $value;
                         break;
                 }
                 break;

@@ -282,7 +282,7 @@ foreach($view_fields as $item) {
     $sheet->setCellValue($column.$row, $name);
     $sheet->getColumnDimension($column)->setAutoSize(true);
     $sheet->getStyle($column.$row)->getFont()->setBold(true);
-    ++$column;
+    $column = str_increment($column);
 }
 
 // 2) generate table lines (with group_by support)
@@ -374,7 +374,7 @@ foreach($values as $oid => $odata) {
             $sheet->getStyle($column.$row)->getAlignment()->setWrapText(true);
         }
 
-        ++$column;
+        $column = str_increment($column);
     }
 }
 
