@@ -358,7 +358,7 @@ class Setting extends Model {
             trigger_error("APP::ambiguity detected for values of setting {$setting_id} with given selector " . serialize($selector), EQ_REPORT_INFO);
         }
 
-        return count($setting_values_ids) >= 1 ? current($setting_values_ids) : null;
+        return current($setting_values_ids);
     }
 
     /**

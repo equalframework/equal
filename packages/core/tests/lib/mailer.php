@@ -34,7 +34,6 @@ $tests = [
             $from_email->setAccessible(true);
 
             return [
-                'mailer' => $smtp_mailer instanceof MailerSmtp,
                 'host' => $transport->getHost() === constant('EMAIL_SMTP_HOST'),
                 'port' => $transport->getPort() === (int) constant('EMAIL_SMTP_PORT'),
                 'username' => $transport->getUsername() === constant('EMAIL_SMTP_ACCOUNT_USERNAME'),

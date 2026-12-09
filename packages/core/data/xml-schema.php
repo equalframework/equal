@@ -67,10 +67,6 @@ $resolveXsd = function(string $schemaId, string $package): ?string {
     // Split URN segments
     $parts = explode(':', $urn);
 
-    if(count($parts) <= 0) {
-        return null;
-    }
-
     $base_dir = EQ_BASEDIR . '/packages/' . $package . '/schemas';
     if(!is_dir($base_dir)) {
         return null;

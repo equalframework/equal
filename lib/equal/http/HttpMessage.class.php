@@ -781,58 +781,56 @@ class HttpMessage {
         $children = [];
         $has_children = false;
 
-        if(is_object($obj)) {
-            // get info for all namespaces
-            $namespaces = $obj->getDocNamespaces(true);
-            // append empty namespace
-            $namespaces[0] = null;
+        // get info for all namespaces
+        $namespaces = $obj->getDocNamespaces(true);
+        // append empty namespace
+        $namespaces[0] = null;
 
-            foreach( $namespaces as $ns => $nsUrl ) {
-                // handle attributes
-                $objAttributes = $obj->attributes($ns, true);
-                foreach( $objAttributes as $attributeName => $attributeValue ) {
-                    $attribName = trim($attributeName);
-                    $attribVal = trim((string)$attributeValue);
-                    if(!empty($ns)) {
-                        $attribName = $ns . ':' . $attribName;
-                    }
-                    $attributes[$attribName] = $attribVal;
+        foreach( $namespaces as $ns => $nsUrl ) {
+            // handle attributes
+            $objAttributes = $obj->attributes($ns, true);
+            foreach( $objAttributes as $attributeName => $attributeValue ) {
+                $attribName = trim($attributeName);
+                $attribVal = trim((string)$attributeValue);
+                if(!empty($ns)) {
+                    $attribName = $ns . ':' . $attribName;
                 }
+                $attributes[$attribName] = $attribVal;
+            }
 
-                // handle children
-                $objChildren = $obj->children($ns, true);
-                $count_children = count($objChildren);
-                $map_children_names = [];
-                if($count_children) {
-                    $has_children = true;
-                    foreach( $objChildren as $childName => $child) {
-                        if(!isset($map_children_names[$childName])) {
-                            $map_children_names[$childName] = 0;
-                        }
-                        ++$map_children_names[$childName];
+            // handle children
+            $objChildren = $obj->children($ns, true);
+            $count_children = count($objChildren);
+            $map_children_names = [];
+            if($count_children) {
+                $has_children = true;
+                foreach( $objChildren as $childName => $child) {
+                    if(!isset($map_children_names[$childName])) {
+                        $map_children_names[$childName] = 0;
                     }
-                    foreach( $objChildren as $childName => $child ) {
-                        $childLocalName = $childName;
-                        if( !empty($ns) ) {
-                            $childName = $ns . ':' . $childName;
-                        }
-                        $res = self::xmlToArray($child);
-                        if($count_children > 1 && $res['has_children']) {
-                            $children[] = $res;
-                        }
-                        elseif($map_children_names[$childLocalName] > 1) {
-                            $children[] = $res;
-                        }
-                        else {
-                            $children[$childName] = $res;
-                        }
+                    ++$map_children_names[$childName];
+                }
+                foreach( $objChildren as $childName => $child ) {
+                    $childLocalName = $childName;
+                    if( !empty($ns) ) {
+                        $childName = $ns . ':' . $childName;
+                    }
+                    $res = self::xmlToArray($child);
+                    if($count_children > 1 && $res['has_children']) {
+                        $children[] = $res;
+                    }
+                    elseif($map_children_names[$childLocalName] > 1) {
+                        $children[] = $res;
+                    }
+                    else {
+                        $children[$childName] = $res;
                     }
                 }
-                else {
-                    $text = trim((string)$obj);
-                    if( strlen($text) <= 0 ) {
-                        $text = null;
-                    }
+            }
+            else {
+                $text = trim((string)$obj);
+                if( strlen($text) <= 0 ) {
+                    $text = null;
                 }
             }
         }

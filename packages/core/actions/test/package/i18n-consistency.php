@@ -200,23 +200,21 @@ foreach($classes as $class) {
                             $result[] = "WARN  - I18 - Value for property '$property' should start with uppercase for field '$field' referenced in file $i18n_file";
                         }
                         if($property === 'label') {
-                            if(mb_strlen($data['model'][$field][$property]) && substr($data['model'][$field][$property], -1) === '.') {
+                            if(str_ends_with($data['model'][$field][$property], '.')) {
                                 $result[] = "WARN  - I18 - Value for property '$property' should not end by '.' for field '$field' referenced in file $i18n_file";
                             }
                         }
                         elseif($property === 'help') {
-                            if(mb_strlen($data['model'][$field][$property]) && !in_array(substr($data['model'][$field][$property], -1), ['.', '?', '!'])) {
+                            if(!in_array(substr($data['model'][$field][$property], -1), ['.', '?', '!'])) {
                                 $result[] = "WARN  - I18 - Value for property '$property' should end by '.' for field '$field' referenced in file $i18n_file";
                             }
                         }
                         elseif($property === 'description') {
-                            if(mb_strlen($data['model'][$field][$property])) {
-                                if(!in_array(substr($data['model'][$field][$property], -1), ['.', '?', '!'])) {
-                                    $result[] = "WARN  - I18 - Value for property '$property' should end by '.' for field '$field' referenced in file $i18n_file";
-                                }
-                                if(mb_strlen($data['model'][$field][$property]) > 65) {
-                                    $result[] = "WARN  - I18 - Property '$property' should not exceed 65 chars for field '$field' referenced in file $i18n_file";
-                                }
+                            if(!in_array(substr($data['model'][$field][$property], -1), ['.', '?', '!'])) {
+                                $result[] = "WARN  - I18 - Value for property '$property' should end by '.' for field '$field' referenced in file $i18n_file";
+                            }
+                            if(mb_strlen($data['model'][$field][$property]) > 65) {
+                                $result[] = "WARN  - I18 - Property '$property' should not exceed 65 chars for field '$field' referenced in file $i18n_file";
                             }
                         }
                     }

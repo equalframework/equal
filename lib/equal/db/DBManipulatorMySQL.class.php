@@ -119,6 +119,11 @@ final class DBManipulatorMySQL extends DBManipulator {
         $this->sendQuery($query);
     }
 
+    /**
+     * Retrieves the list of all tables from the current database.
+     *
+     * @return string[] Names of all database tables
+     */
     public function getTables() {
         $tables = [];
         $query = "SHOW TABLES;";
@@ -129,6 +134,12 @@ final class DBManipulatorMySQL extends DBManipulator {
         return $tables;
     }
 
+    /**
+     * Retrieves the schema of the specified table.
+     *
+     * @param string $table_name The name of the table whose schema is to be retrieved.
+     * @return array<string, array{type: mixed, collation: mixed, nullable: mixed, default: mixed}> Table schema indexed by column name, or null when unsupported.
+     */
     public function getTableSchema($table_name) {
         $schema = [];
         // expected properties: Field, Type, Collation, Null, Default (not used: Key, Extra, Privileges, Comment)
@@ -146,6 +157,12 @@ final class DBManipulatorMySQL extends DBManipulator {
         return $schema;
     }
 
+    /**
+     * Retrieves the columns of the specified table.
+     *
+     * @param string $table_name The name of the table whose columns are to be retrieved.
+     * @return string[] Column names.
+     */
     public function getTableColumns($table_name) {
         $query = "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='{$this->db_name}' AND TABLE_NAME = '$table_name';";
         $res = $this->sendQuery($query);
@@ -156,6 +173,12 @@ final class DBManipulatorMySQL extends DBManipulator {
         return $columns;
     }
 
+    /**
+     * Retrieves the unique constraints of the specified table.
+     *
+     * @param string $table_name The name of the table whose constraints are to be retrieved.
+     * @return string[] Unique constraint names.
+     */
     public function getTableUniqueConstraints($table_name) {
         $query = "SELECT * FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = '{$this->db_name}' AND TABLE_NAME = '$table_name' AND CONSTRAINT_TYPE = 'UNIQUE';";
         $res = $this->sendQuery($query);
@@ -167,6 +190,13 @@ final class DBManipulatorMySQL extends DBManipulator {
         return $constraints;
     }
 
+    /**
+     * Generates the SQL query to create a specific table.
+     * The query holds a condition to run only if the table does not exist yet.
+     *
+     * @param string $table_name The name of the table for which the creation SQL is generated.
+     * @return string SQL query to create the specified table.
+     */
     public function getQueryCreateTable($table_name) {
         $query = "CREATE TABLE IF NOT EXISTS `{$table_name}` (`id` int(11) NOT NULL AUTO_INCREMENT PRIMARY KEY)";
         if($this->charset) {
@@ -179,6 +209,23 @@ final class DBManipulatorMySQL extends DBManipulator {
         return $query.";";
     }
 
+    /**
+     * Generates one or more SQL queries related to a column creation, according to a given column definition.
+     *
+     * $def structure:
+     * [
+     *      'type'             => int(11),
+     *      'null'             => false,
+     *      'default'          => 0,
+     *      'auto_increment'   => false,
+     *       'primary'         => false,
+     *      'index'            => false
+     * ]
+     * @param string $table_name    The name of the table to modify.
+     * @param string $column_name   The name of the column to add.
+     * @param array $def            Array describing the column properties such as type, nullability, default value, etc.
+     * @return string SQL query to add a column.
+     */
     public function getQueryAddColumn($table_name, $column_name, $def) {
         $sql = "ALTER TABLE `{$table_name}` ADD COLUMN `{$column_name}` {$def['type']}";
         if(isset($def['null']) && !$def['null']) {
@@ -202,10 +249,24 @@ final class DBManipulatorMySQL extends DBManipulator {
         return $sql;
     }
 
+    /**
+     * Generates a SQL query to add an index to a table.
+     *
+     * @param string $table_name    The name of the table.
+     * @param string $column        The name of the column to index.
+     * @return string SQL query to add an index.
+     */
     public function getQueryAddIndex($table_name, $column) {
         return "ALTER TABLE `{$table_name}` ADD INDEX(`".$column."`);";
     }
 
+    /**
+     * Generates a SQL query to add a composite index to a table.
+     *
+     * @param string $table_name    The name of the table.
+     * @param string[] $columns    Names of the columns included in the composite index.
+     * @return string SQL query to add an index.
+     */
     public function getQueryAddCompositeIndex($table_name, $columns) {
         $index_name = $this->getCompositeIndexName($columns);
         $cols = array_map(fn($c) => "`{$c}`", $columns);
@@ -218,10 +279,25 @@ final class DBManipulatorMySQL extends DBManipulator {
         return "ALTER TABLE `{$table_name}` DROP INDEX `{$index_name}`;";
     }
 
+    /**
+     * Generates a SQL query to add a unique constraint to one or more columns in a table.
+     *
+     * @param string $table_name        The name of the table.
+     * @param string[] $columns         The names of the columns to include in the unique constraint.
+     * @return string SQL query to add a unique constraint.
+     */
     public function getQueryAddUniqueConstraint($table_name, $columns) {
         return "ALTER TABLE `{$table_name}` ADD CONSTRAINT ".implode('_', $columns)." UNIQUE (`".implode('`,`', $columns)."`);";
     }
 
+    /**
+     * Generates a SQL query to add records to a table.
+     *
+     * @param string $table         The name of the table where records will be added.
+     * @param array|mixed $fields   Array of field names corresponding to the columns in the table.
+     * @param array|mixed $values   Array of values to be inserted; each sub-array corresponds to a row.
+     * @return string SQL query to add records.
+     */
     public function getQueryAddRecords($table, $fields, $values) {
         $sql = '';
         if (!is_array($fields) || !is_array($values)) {
@@ -248,6 +324,15 @@ final class DBManipulatorMySQL extends DBManipulator {
         return $sql;
     }
 
+    /**
+     * Generates the initial SQL query used to update columns according to an associative array.
+     *
+     * Conditions selecting the records to update are appended by `setRecords()`.
+     *
+     * @param string $table     Name of the table whose records will be updated.
+     * @param array $fields     Map of column names to their new values.
+     * @return string Initial SQL query used to update records.
+     */
     public function getQuerySetRecords($table, $fields) {
         $sql = '';
         // test values and types
@@ -339,7 +424,7 @@ final class DBManipulatorMySQL extends DBManipulator {
     /**
      * Escapes a string for safe SQL insertion
      *
-     * @param string $value
+     * @param string|mixed $value
      * @return string
      */
     private function escapeString($value) {
@@ -359,7 +444,7 @@ final class DBManipulatorMySQL extends DBManipulator {
         else {
             $value = (string) $value;
             // value is a field name
-            if(strlen($value) && substr($value, 0, 1) == '`') {
+            if(str_starts_with($value, '`')) {
                 $result = self::escapeFieldName($value);
             }
             // value represents NULL SQL value
@@ -368,7 +453,7 @@ final class DBManipulatorMySQL extends DBManipulator {
             }
             // value is any other kind of string
             else {
-                if(substr($value, 0, 3) == "h0x") {
+                if(str_starts_with($value, "h0x")) {
                     // hexadecimal string that must be stored as a binary value
                     $result = "UNHEX('".substr($value, 3)."')";
                 }

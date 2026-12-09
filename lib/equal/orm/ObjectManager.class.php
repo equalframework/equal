@@ -29,12 +29,13 @@ class ObjectManager extends Service {
      */
     private $object_methods;
 
-    /**
-     * Array for keeping track of identifiers matching actual objects
-     * Structure is defined this way: `$identifiers[$object_class][$object_id] = true;`
-     * @var array
-     */
-    private $identifiers;
+    // #todo - remove if unnecessary
+    // /**
+    //  * Array for keeping track of identifiers matching actual objects
+    //  * Structure is defined this way: `$identifiers[$object_class][$object_id] = true;`
+    //  * @var array
+    //  */
+    // private $identifiers;
 
     /**
      * Array holding static instances of models (i.e. one object of each class having fields set to default values)
@@ -42,11 +43,12 @@ class ObjectManager extends Service {
      */
     private $models;
 
-    /**
-     * Array holding static fields instances
-     * @var array
-     */
-    private $fields;
+    // #todo - remove if unnecessary
+    // /**
+    //  * Array holding static fields instances
+    //  * @var array
+    //  */
+    // private $fields;
 
     /**
      * Array holding names of defined packages (folders under /package directory)
@@ -1832,9 +1834,12 @@ class ObjectManager extends Service {
                     }
                     // there is a violation : stop and fetch info about it
                     if(is_array($conflict_ids) && count($conflict_ids)) {
-                        trigger_error("ORM::field `{$field}` of class `{$class}` violates unique constraint with objects (".implode(',', $conflict_ids).")", EQ_REPORT_WARNING);
+                        $unique_fields = json_encode($unique);
+                        trigger_error("ORM::fields `{$unique_fields}` of class `{$class}` violates unique constraint with objects (".implode(',', $conflict_ids).")", EQ_REPORT_WARNING);
                         $error_code = EQ_ERROR_CONFLICT_OBJECT;
-                        $res[$field] = ['duplicate_index' => 'unique constraint violation'];
+                        foreach($unique as $field) {
+                            $res[$field] = ['duplicate_index' => 'unique constraint violation'];
+                        }
                         // #memo - fail-fast leads to incomplete errors list in response
                         // break 2;
                     }

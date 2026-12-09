@@ -47,36 +47,34 @@ class DateReference {
                 $date = new \DateTime();
 
                 $origin = $matches[1];
-                $offset = isset($matches[3]) && $matches[3] !== '' ? (int)$matches[3] : 1;
-                $interval = isset($matches[4]) ? $matches[4] : null;
+                $offset = $matches[3] !== '' ? (int) $matches[3] : 1;
+                $interval = $matches[4];
                 $method = isset($matches[6]) ? $matches[6] : null;
                 $args = isset($matches[7]) ? $matches[7] : '';
 
                 if($origin === 'prev') {
                     $offset = -$offset;
                 }
-                if($interval) {
-                    $sign = ($offset >= 0 ? '+' : '');
-                    switch($interval) {
-                        case 'day':
-                            $date->modify($sign.$offset.' day');
-                            break;
-                        case 'week':
-                            $date->modify($sign.$offset.' week');
-                            break;
-                        case 'month':
-                            $date->modify($sign.$offset.' month');
-                            break;
-                        case 'quarter':
-                            $date->modify($sign.($offset * 3).' month');
-                            break;
-                        case 'semester':
-                            $date->modify($sign.($offset * 6).' month');
-                            break;
-                        case 'year':
-                            $date->modify($sign.$offset.' year');
-                            break;
-                    }
+                $sign = ($offset >= 0 ? '+' : '');
+                switch($interval) {
+                    case 'day':
+                        $date->modify($sign.$offset.' day');
+                        break;
+                    case 'week':
+                        $date->modify($sign.$offset.' week');
+                        break;
+                    case 'month':
+                        $date->modify($sign.$offset.' month');
+                        break;
+                    case 'quarter':
+                        $date->modify($sign.($offset * 3).' month');
+                        break;
+                    case 'semester':
+                        $date->modify($sign.($offset * 6).' month');
+                        break;
+                    case 'year':
+                        $date->modify($sign.$offset.' year');
+                        break;
                 }
 
                 if($method) {

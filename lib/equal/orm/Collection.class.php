@@ -146,9 +146,7 @@ class Collection implements \Iterator, \Countable {
     }
 
     public function valid(): bool {
-        $key = key($this->objects);
-        $res = ($key !== null && $key !== false);
-        return $res;
+        return key($this->objects) !== null;
     }
 
     public function getClass() {
@@ -870,7 +868,7 @@ class Collection implements \Iterator, \Countable {
 
         // 3) duplicate each object of the collection
         foreach($res as $id => $obj) {
-            $values = is_array($obj) ? $obj : $obj->toArray();
+            $values = $obj->toArray();
 
             // make unique fields complying with related constraints
             foreach($uniques as $unique) {
@@ -1354,10 +1352,6 @@ class Collection implements \Iterator, \Countable {
             return $this;
         }
 
-        if($values === null) {
-            $values = [];
-        }
-
         if(count($values) <= 0)  {
             return $this;
         }
@@ -1434,10 +1428,6 @@ class Collection implements \Iterator, \Countable {
     public function update(array $values, $lang=null) {
         if(count($this->objects) <= 0)  {
             return $this;
-        }
-
-        if($values === null) {
-            $values = [];
         }
 
         if(count($values) <= 0)  {

@@ -7,9 +7,16 @@
 */
 namespace equal\data\adapt;
 
+use equal\data\adapt\adapters\DataAdapterDefault;
 use equal\orm\UsageFactory;
 
 class DataAdapterProviderSqlSqlSrv implements AdapterProvider {
+
+    /**
+     * Every configured type must declare a default adapter.
+     *
+     * @var array<string, array{default: class-string<DataAdapter>, ...<string, class-string<DataAdapter>>}>
+     */
     const CONFIG = [
         // keys match the name of the supported UsageTypes
         'number' => [
@@ -81,26 +88,14 @@ class DataAdapterProviderSqlSqlSrv implements AdapterProvider {
      *
      */
     public function get(string $content_type) {
-        /** @var \equal\orm\usages\Usage    */
         $usage = UsageFactory::create($content_type);
         $type = $usage->getType();
-        $subtype = $usage->getSubtype();
-        // default adapter (identity - no conversion)
-        $adapter = 'equal\data\adapt\adapters\DataAdapterDefault';
-        if(isset(self::CONFIG[$type])) {
-            if(isset(self::CONFIG[$type][$subtype])) {
-                $adapter = self::CONFIG[$type][$subtype];
-            }
-            elseif(isset(self::CONFIG[$type]['default'])) {
-                $adapter = self::CONFIG[$type]['default'];
-            }
-            else {
-                // #todo - issue a log entry (missing default)
-            }
+        if(!isset(self::CONFIG[$type])) {
+            return new DataAdapterDefault();
         }
-        else {
-            // #todo - issue a log entry
-        }
+
+        $adapters = self::CONFIG[$type];
+        $adapter = $adapters[$usage->getSubtype()] ?? $adapters['default'];
         return new $adapter;
     }
 }

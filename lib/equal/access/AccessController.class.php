@@ -410,9 +410,7 @@ class AccessController extends Service {
         for($i = 0, $n = count($parts); $i < $n; ++$i) {
             $level = array_slice($parts, 0, $i);
             $level_wildcard = implode('\\', $level);
-            if($i < $n) {
-                $level_wildcard .= (strlen($level_wildcard))?'\*':'*';
-            }
+            $level_wildcard .= $level_wildcard === '' ? '*' : '\*';
             $wildcards[] = $level_wildcard;
         }
 
@@ -849,7 +847,7 @@ class AccessController extends Service {
             $parts = explode('::', $called_method);
             $count = count($parts);
 
-            if( $count < 1 || $count > 2 ) {
+            if($count > 2) {
                 $result['invalid_policy_method'] = "Method provided for Policy {$policy} has a non-supported format.";
             }
             else {
@@ -1196,11 +1194,8 @@ class AccessController extends Service {
             return ($day_of_week > $day_start || ($day_of_week == $day_start && $time_of_day >= $time_start_seconds)) &&
                 ($day_of_week < $day_end || ($day_of_week == $day_end && $time_of_day <= $time_end_seconds));
         }
-        else {
-            return ($day_of_week > $day_start || ($day_of_week == $day_start && $time_of_day >= $time_start_seconds)) ||
-                ($day_of_week < $day_end || ($day_of_week == $day_end && $time_of_day <= $time_end_seconds));
-        }
-        return false;
-    }
 
+        return ($day_of_week > $day_start || ($day_of_week == $day_start && $time_of_day >= $time_start_seconds)) ||
+            ($day_of_week < $day_end || ($day_of_week == $day_end && $time_of_day <= $time_end_seconds));
+    }
 }

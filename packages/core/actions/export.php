@@ -74,7 +74,7 @@ $getEntityFieldsToExport = function(string $entity) use($orm): array {
     $fields = [];
     foreach($schema as $field => $field_descriptor) {
         $isOne2ManyField = in_array('one2many', [$field_descriptor['type'], $field_descriptor['result_type'] ?? '']);
-        $isNotStoredComputedField = $field_descriptor['type'] === 'computed' && $field_descriptor['store'] ?? false;
+        $isNotStoredComputedField = $field_descriptor['type'] === 'computed' && !($field_descriptor['store'] ?? false);
 
         if(!$isOne2ManyField && !$isNotStoredComputedField) {
             $fields[] = $field;

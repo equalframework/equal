@@ -61,9 +61,6 @@ class Mail extends \core\email\Email {
         try {
             // get SMTP mailer
             $mailer = Mailer::create(constant('EMAIL_TRANSPORT') ?? 'smtp');
-            if(!$mailer) {
-                throw new \Exception('failed_creating_mailer', EQ_ERROR_UNKNOWN);
-            }
             // send email message
             if($mailer->send($email) == 0) {
                 throw new \Exception('failed_sending_email', EQ_ERROR_UNKNOWN);
@@ -87,9 +84,6 @@ class Mail extends \core\email\Email {
     public static function sendRaw(EmailMessage $email, $options=[]): int {
         try {
             $mailer = Mailer::create(constant('EMAIL_TRANSPORT') ?? 'smtp', $options);
-            if(!$mailer) {
-                throw new \Exception('failed_creating_mailer', EQ_ERROR_UNKNOWN);
-            }
 
             $sent = $mailer->send($email, $options);
             if($sent <= 0) {
@@ -140,9 +134,6 @@ class Mail extends \core\email\Email {
 
         // get SMTP mailer
         $mailer = Mailer::create(constant('EMAIL_TRANSPORT') ?? 'smtp');
-        if(!$mailer) {
-            throw new \Exception('failed_creating_mailer', EQ_ERROR_UNKNOWN);
-        }
 
         // #todo - store as setting
         $max = 10;
@@ -248,7 +239,7 @@ class Mail extends \core\email\Email {
             'object_id'     => $object_id
         ];
 
-        if(isset($email->reply_to) && !empty($email->reply_to)) {
+        if(!empty($email->reply_to)) {
             $values['reply_to'] = $email->reply_to;
         }
         // extract attachment names, if any

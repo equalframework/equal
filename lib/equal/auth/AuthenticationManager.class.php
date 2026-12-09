@@ -314,7 +314,7 @@ class AuthenticationManager extends Service {
         $auth_methods = $this->extractAuthMethods($payload, 'invalid_token');
         if(
             $payload['auth'] !== $auth_methods
-            || ($payload['amr'] ?? null) !== $this->extractAmrReferences($auth_methods)
+            || $payload['amr'] !== $this->extractAmrReferences($auth_methods)
         ) {
             throw new \Exception('invalid_token', EQ_ERROR_INVALID_PARAM);
         }
@@ -632,7 +632,7 @@ class AuthenticationManager extends Service {
         list($headb64, $bodyb64, $sig64) = $parts;
 
         $token = $this->decodeToken($jwt);
-        if(!is_array($token) || !isset($token['signature']) || !isset($token['signature']) || !isset($token['header']['alg'])) {
+        if(!is_array($token) || !isset($token['signature']) || !isset($token['header']['alg'])) {
             return false;
         }
 

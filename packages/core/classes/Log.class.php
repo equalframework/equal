@@ -91,7 +91,7 @@ class Log extends Model {
 
             $map_old_values = [];
             $map_new_values = json_decode($change['diff'], true);
-            if ($map_new_values === null) {
+            if(!is_array($map_new_values)) {
                 // ignore invalid JSON
                 continue;
             }
@@ -110,12 +110,12 @@ class Log extends Model {
             foreach($changes_ids as $change_id) {
                 $change = Change::id($change_id)->read(['diff'])->first();
                 $json = json_decode($change['diff'], true);
-                if ($json === null) {
+                if(!is_array($json)) {
                     // ignore invalid JSON
                     continue;
                 }
                 foreach($fields as $index => $field) {
-                    if(isset($json[$field])) {
+                    if(array_key_exists($field, $json)) {
                         $map_old_values[$field] = $json[$field];
                         unset($fields[$index]);
                     }

@@ -603,14 +603,14 @@ class DBManipulator {
      *      'null'             => false,
      *      'default'          => 0,
      *      'auto_increment'   => false,
-     *       'primary'         => false,
+     *      'primary'          => false,
      *      'index'            => false
      * ]
      * @param string $table_name    The name of the table to modify.
      * @param string $column_name   The name of the column to add.
      * @param array $def            Array describing the column properties such as type, nullability, default value, etc.
      * @return string|null SQL query to add a column, or null when unsupported.
-    */
+     */
     public function getQueryAddColumn($table_name, $column_name, $def) {
         return null;
     }

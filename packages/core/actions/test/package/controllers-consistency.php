@@ -173,7 +173,7 @@ $controllers = [
 
 foreach(['actions' => 'do', 'data' => 'get'] as $controller_type => $operation) {
     $label = $controller_type === 'actions' ? 'Action' : 'Data provider';
-    foreach(($controllers[$controller_type] ?? []) as $controller) {
+    foreach($controllers[$controller_type] as $controller) {
         $announcement = $load_announcement($operation, $controller);
         if(is_null($announcement)) {
             $result[] = "ERROR - CTL - {$label} {$controller}: missing announcement metadata.";

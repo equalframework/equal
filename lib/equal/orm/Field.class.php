@@ -37,7 +37,7 @@ class Field {
      */
     private $descriptor = [];
 
-    /** @var Usage */
+    /** @var Usage|null */
     private $usage = null;
 
     /**
@@ -48,7 +48,7 @@ class Field {
 
     /**
      * ORM type of the Field instance.
-     * @var string
+     * @var string|null
      */
     private $type = null;
 
