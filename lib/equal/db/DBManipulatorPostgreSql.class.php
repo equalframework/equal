@@ -428,8 +428,9 @@ final class DBManipulatorPostgreSql extends DBManipulator {
         if($value === 'null' || $value === 'NULL') {
             return 'NULL';
         }
-        if(substr($value, 0, 3) === 'h0x') {
-            return "decode('".substr($value, 3)."', 'hex')";
+        $hex = $this->extractBinaryHexadecimalValue($value);
+        if(!is_null($hex)) {
+            return "decode('".$hex."', 'hex')";
         }
         return pg_escape_literal($this->dbms_handler, $value);
     }

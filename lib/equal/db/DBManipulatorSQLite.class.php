@@ -384,9 +384,10 @@ final class DBManipulatorSQLite extends DBManipulator {
             }
             // value is any other kind of string
             else {
-                if(substr($value, 0, 3) == "h0x") {
+                $hex = $this->extractBinaryHexadecimalValue($value);
+                if(!is_null($hex)) {
                     // hexadecimal string that must be stored as a binary value
-                    $result = "X'".substr($value, 3)."'";
+                    $result = "X'".$hex."'";
                 }
                 else {
                     // regular string that must be escaped

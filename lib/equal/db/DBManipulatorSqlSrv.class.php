@@ -389,9 +389,10 @@ final class DBManipulatorSqlSrv extends DBManipulator {
             }
             // value is any other kind of string
             else {
-                if(substr($value, 0, 3) == "h0x") {
+                $hex = $this->extractBinaryHexadecimalValue($value);
+                if(!is_null($hex)) {
                     // hexadecimal string that must be stored as a binary value
-                    $result = "".substr($value, 1)."";
+                    $result = '0x'.$hex;
                 }
                 else {
                     // regular string that must be escaped
