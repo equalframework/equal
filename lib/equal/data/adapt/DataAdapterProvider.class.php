@@ -11,6 +11,11 @@ use equal\organic\Service;
 
 class DataAdapterProvider extends Service implements AdapterProvider {
 
+    /**
+     * Maps each supported format alias to its adapter class.
+     *
+     * @var array{JSON: class-string<DataAdapter>, SQL: class-string<DataAdapter>, TXT: class-string<DataAdapter>}
+     */
     const CONFIG = [
         'JSON'      => 'equal\data\adapt\DataAdapterJson',
         'SQL'       => 'equal\data\adapt\DataAdapterSql',
