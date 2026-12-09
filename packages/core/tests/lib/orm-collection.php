@@ -249,19 +249,24 @@ namespace {
             ]
         ],
         '1008' => [
-            'description' => 'Collection dispatches an allowed action with identifiers, values and language and rejects a denied action.',
+            'description' => 'Collection dispatches an allowed action and rejects denied or unknown actions.',
             'act' => static function() use($collection_fixture, $collection_error) {
                 [$collection] = $collection_fixture();
                 $collection->ids([11, 33])->lang('fr')->do('rename', ['prefix' => 'Record']);
                 $denied = $collection_error(static fn() => $collection->do('rename'));
+                $unknown = $collection_error(static fn() => $collection->do('unknown', ['prefix' => 'Record']));
                 return [
                     $collection->first()['name'], $collection->last()['name'],
                     $denied,
+                    $unknown,
                     $collection->ids([])->do('rename')->assertPolicies('deny')->ids()
                 ];
             },
             'assert' => static fn($result) => $result === [
-                'Record-11-33-fr', 'Record-11-33-fr', [serialize(['prefix_required' => true]), EQ_ERROR_INVALID_PARAM], []
+                'Record-11-33-fr', 'Record-11-33-fr',
+                [serialize(['prefix_required' => true]), EQ_ERROR_INVALID_PARAM],
+                [serialize(['invalid_action' => 'unknown_action']), EQ_ERROR_INVALID_PARAM],
+                []
             ]
         ]
     ];

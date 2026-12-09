@@ -1605,12 +1605,12 @@ class Collection implements \Iterator, \Countable {
 
     /**
      * Attempts to perform a specific action to a series of objects.
-     * If no workflow is defined, the call is ignored (no action is taken).
-     * If there is no match or if there are some conditions on the transition that are not met, it returns an error code.
+     * The action must be declared by the model and define a handler function.
      *
      * @param   string      $action       Name of the requested action.
      * @param   array       $values       Associative array mapping arbitrary keys with their values, that can be used to relay arguments.
      * @return  Collection  returns the current instance (allowing calls chaining)
+     * @throws  \Exception  If the action is unknown, invalid, or forbidden by its policies.
      */
     public function do($action, $values=[]) {
         trigger_error("ORM::performing action '{$action}' on '{$this->class}'", EQ_REPORT_DEBUG);
@@ -1633,6 +1633,7 @@ class Collection implements \Iterator, \Countable {
             }
             else {
                 trigger_error("ORM::unknown or missing function for action `$action` requested on `{$this->class}`", EQ_REPORT_WARNING);
+                throw new \Exception(serialize(['invalid_action' => 'unknown_action']), EQ_ERROR_INVALID_PARAM);
             }
         }
         return $this;
