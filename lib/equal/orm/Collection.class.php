@@ -1633,7 +1633,7 @@ class Collection implements \Iterator, \Countable {
             }
             else {
                 trigger_error("ORM::unknown or missing function for action `$action` requested on `{$this->class}`", EQ_REPORT_WARNING);
-                throw new \Exception(serialize(['invalid_action' => 'unknown_action']), EQ_ERROR_INVALID_PARAM);
+                throw new \Exception(serialize(['invalid_action' => "Unknown action $action"]), EQ_ERROR_INVALID_PARAM);
             }
         }
         return $this;
