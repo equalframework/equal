@@ -750,7 +750,7 @@ class Setting extends Model {
      *
      * @return  mixed
      */
-    public static function set_value(string $package, string $section, string $code, $value, array $selector=[], string $lang=null) {
+    public static function set_value(string $package, string $section, string $code, $value, array $selector=[], ?string $lang=null) {
         if(!self::setting_exists($package, $section, $code)) {
             return false;
         }
