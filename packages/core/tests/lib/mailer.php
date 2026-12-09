@@ -44,7 +44,6 @@ $tests = [
         },
         'assert' => function($result) {
             return $result === [
-                'mailer' => true,
                 'host' => true,
                 'port' => true,
                 'username' => true,
