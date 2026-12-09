@@ -868,7 +868,7 @@ class Collection implements \Iterator, \Countable {
 
         // 3) duplicate each object of the collection
         foreach($res as $id => $obj) {
-            $values = $obj->toArray();
+            $values = is_array($obj) ? $obj : $obj->toArray();
 
             // make unique fields complying with related constraints
             foreach($uniques as $unique) {
