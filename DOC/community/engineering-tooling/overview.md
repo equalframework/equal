@@ -1,74 +1,77 @@
 # Engineering tooling
 
-This section describes the repository-level tools and practices used to develop, validate, and document the eQual framework. It is intended for framework contributors and maintainers. Application deployment and production operations are documented separately under [Operations](../../operations/deployment-environment/server-setup.md).
+This section documents the tools, services, configurations, and practices used to develop, test, analyze, secure, document, maintain, and release the eQual framework.
 
-## Choose a starting point
+Intended for framework contributors and maintainers, it provides a common reference for reproducible engineering environments, consistent quality assessment, traceable configurations, and continuity of maintenance.
 
-| Topic | Use it when you need to |
+These tools support the engineering lifecycle of the framework itself.
+They are not part of the eQual runtime and are not required to develop or operate applications based on eQual.
+
+Application deployment and production operations are documented separately under [Operations](../../operations/deployment-environment/server-setup.md).
+
+## Topics
+
+| Topic | Description |
 | --- | --- |
-| [Development environment](development-environment.md) | Build a local PHP, Apache, optional database, mail-capture, and Xdebug environment with Docker Compose |
-| [CI/CD](ci-cd.md) | Understand the CircleCI PHP matrix, validation order, artifacts, and the boundary between CI and deployment |
-| [Code quality](code-quality.md) | Select and order behavioral tests, PHPStan, package consistency, syntax checks, formatting, and human review |
-| [Code coverage](code-coverage.md) | Reproduce or interpret framework line coverage and its enforced threshold |
-| [Dependency tracking](dependency-tracking.md) | Explore the provisional Deptrac layers without treating them as enforced architecture policy |
-| [Documentation tooling](documentation-tooling.md) | Write, preview, navigate, validate, and prepare MkDocs documentation |
+| [Development environment](development-environment.md) | Local development environments, Docker services, PHP, databases, and debugging |
+| [CI/CD](ci-cd.md) | Continuous integration, PHP compatibility matrix, validation pipeline, and artifacts |
+| [Code quality](code-quality.md) | Behavioral testing, static analysis, package consistency, syntax checks, formatting, and code review |
+| [Code coverage](code-coverage.md) | Framework coverage measurement, interpretation, and thresholds |
+| [Dependency tracking](dependency-tracking.md) | Dependency analysis and exploratory architectural validation |
+| [Documentation tooling](documentation-tooling.md) | Writing, previewing, validating, and maintaining MkDocs documentation |
 
-These pages describe the framework repository as it exists now. Configuration files and executable scripts remain the source of truth when documentation and implementation disagree.
+## Contribution workflow
 
-## Typical contribution flow
+Engineering workflows should remain proportional to the nature and scope
+of each change.
 
-1. Identify whether the change affects framework internals, a package, documentation, or repository tooling.
-2. Read the relevant repository instructions and inspect nearby patterns before editing.
-3. Prepare only the services required by the task. Docker and a live database are conveniences for many workflows, not universal requirements.
-4. Make the smallest coherent change and add or update focused tests and documentation where behavior changes.
-5. Run narrow checks first, followed by the required package, framework, or documentation validation.
-6. Review the final diff for unrelated edits, generated output, credentials, and compatibility changes.
-7. Let the repository CI matrix confirm supported PHP versions and shared quality gates.
+1. Identify the affected components and review the relevant repository instructions and existing implementation patterns.
+2. Prepare the development environment and supporting services required for the task.
+3. Implement a focused and coherent change, including regression tests and documentation where applicable.
+4. Run targeted checks before broader package or framework validation.
+5. Review the final diff for unrelated changes, generated artifacts, credentials, and compatibility issues.
+6. Submit the changes for review and continuous integration.
 
-The exact validation depends on the change. A Markdown correction does not require database initialization, while an entity or persistence change usually does. Follow the task-specific repository instructions rather than running every available tool indiscriminately.
+Both native and containerized development environments are supported.
+Docker provides a reproducible environment, but neither Docker nor a live database is required for every development task.
 
-## What the repository currently enforces
+Refer to the [Development environment](development-environment.md) and [Code quality](code-quality.md) pages to determine the appropriate setup and validation procedures.
 
-| Area | Local responsibility | Current CI behavior |
+## Quality gates
+
+The following table summarizes local validation responsibilities and the checks currently performed by continuous integration.
+
+| Area | Local validation | Current CI behavior |
 | --- | --- | --- |
-| PHP compatibility | Use a supported runtime and syntax-check changed PHP files | Tests PHP 8.3, 8.4, and 8.5 |
-| Static analysis | Run PHPStan when the change affects analyzed PHP source | Runs PHPStan level 3 |
-| Package consistency | Run focused consistency checks and the impacted package check | Validates the **core** package |
-| Behavioral tests | Run the narrowest relevant tests, then the impacted suite | Runs the complete **core** test scope |
-| Framework coverage | Add meaningful regression tests for changed framework behavior | Enforces 80% line coverage for **lib/equal/** on PHP 8.3 |
-| Dependency boundaries | Use Deptrac only as an exploratory report | Not currently run or enforced |
-| Documentation | Preview pages, verify links, and keep both navigation files synchronized | Not currently built by CircleCI |
-| Deployment | Follow an explicitly authorized release procedure | No deployment is defined in the repository pipeline |
+| PHP compatibility | Use a supported runtime and check changed PHP files | Tests PHP 8.3, 8.4, and 8.5 |
+| Static analysis | Run PHPStan on impacted source code | Runs PHPStan level 3 |
+| Package consistency | Validate impacted packages | Validates the **core** package |
+| Behavioral tests | Run relevant tests and impacted suites | Runs the complete **core** test scope |
+| Framework coverage | Provide meaningful regression tests | Enforces 80% line coverage for **lib/equal/** on PHP 8.3 |
+| Dependency boundaries | Use Deptrac for exploratory analysis | Not currently enforced |
+| Documentation | Preview pages, verify links, and synchronize navigation | Not currently built |
+| Deployment | Follow the authorized release procedure | Not part of the current pipeline |
 
-Passing CI is necessary but does not replace focused local validation. CI currently targets the framework and **core** package; it cannot infer every application package, external service, browser behavior, or documentation rendering issue affected by a change.
-
-## Environment choices
-
-The tracked Docker development bundle provides a reproducible PHP and Apache environment with optional supporting services. Use it when matching the documented runtime or isolating dependencies is useful. A native PHP environment is also valid when it provides the required version and extensions.
-
-A database connection is lazy in eQual. Database-independent controllers and services can run without a live database. ORM persistence, package imports, user-backed authentication, tracked access tokens, and the default core application require one. The [development environment](development-environment.md#is-a-database-required) page explains this boundary and the default MySQL service.
+Continuous integration complements rather than replaces local validation.
+Its scope is limited to the configured checks and does not cover every application package, external service, browser behavior, or documentation rendering issue.
 
 ## Sources of truth
 
+Repository configuration files and executable scripts are the authoritative references for engineering tooling.
+
 | Concern | Primary source |
 | --- | --- |
-| Local containers and setup | **.docker/dev/** and [Development environment](development-environment.md) |
-| CI jobs and compatibility matrix | [`.circleci/config.yml`](https://github.com/equalframework/equal/blob/master/.circleci/config.yml) |
+| Development environment | `.docker/dev/` |
+| Continuous integration | [`.circleci/config.yml`](https://github.com/equalframework/equal/blob/master/.circleci/config.yml) |
 | Coverage collection | [`.circleci/coverage.php`](https://github.com/equalframework/equal/blob/master/.circleci/coverage.php) |
-| Static-analysis configuration | [`.circleci/phpstan.neon`](https://github.com/equalframework/equal/blob/master/.circleci/phpstan.neon) |
-| Documentation configuration | [mkdocs.yml](../../mkdocs.yml) and [nav.yml](../../nav.yml) |
-| Task-specific contributor workflow | **AGENTS/** at the repository root |
+| Static analysis | [`.circleci/phpstan.neon`](https://github.com/equalframework/equal/blob/master/.circleci/phpstan.neon) |
+| Documentation | [mkdocs.yml](../../mkdocs.yml) and [nav.yml](../../nav.yml) |
+| Contributor instructions | `AGENTS.md` and `AGENTS/` at the repository root |
 
-When a source-of-truth file changes, update the corresponding page in this section in the same change. Examples include supported PHP versions, database images, coverage thresholds, validation controllers, Docker ports, documentation navigation, and publishing behavior.
+## Documentation maintenance
 
-## Scope boundaries
+Each tool should be documented, where applicable, with its purpose, prerequisites, installation, configuration, usage, and maintenance procedures.
 
-Engineering tooling answers how this repository is developed and checked. It does not replace:
+Changes to engineering tools, configurations, dependencies, or validation policies should include corresponding documentation updates.
 
-- application developer guides for entities, controllers, views, and package behavior;
-- operations guides for installing and running production systems;
-- contribution rules for commits, pull requests, licensing, and coding standards;
-- package-specific documentation and validation;
-- an authorized release or deployment procedure.
-
-Start with the page closest to the task, then follow its links to deeper references. This keeps local setup and validation proportional to the change while preserving the repository's shared quality gates.
+When discrepancies arise between documentation and implementation, repository configuration files and executable scripts take precedence.
