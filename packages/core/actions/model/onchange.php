@@ -199,6 +199,10 @@ if(method_exists($params['entity'], 'onchange')) {
     if($validation_values) {
         $errors = $orm->validate($params['entity'], $self->ids(), $validation_values, true);
         foreach(reset($errors) ?: [] as $field => $field_errors) {
+            if(!array_key_exists($field, $result)) {
+                $result[$field] = ['errors' => (object) $field_errors];
+                continue;
+            }
             if(!$isUiDescriptor($result[$field])) {
                 $result[$field] = ['value' => $result[$field]];
             }

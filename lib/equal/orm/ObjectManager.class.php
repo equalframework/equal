@@ -1832,9 +1832,12 @@ class ObjectManager extends Service {
                     }
                     // there is a violation : stop and fetch info about it
                     if(is_array($conflict_ids) && count($conflict_ids)) {
-                        trigger_error("ORM::field `{$field}` of class `{$class}` violates unique constraint with objects (".implode(',', $conflict_ids).")", EQ_REPORT_WARNING);
+                        $unique_fields = json_encode($unique);
+                        trigger_error("ORM::fields `{$unique_fields}` of class `{$class}` violates unique constraint with objects (".implode(',', $conflict_ids).")", EQ_REPORT_WARNING);
                         $error_code = EQ_ERROR_CONFLICT_OBJECT;
-                        $res[$field] = ['duplicate_index' => 'unique constraint violation'];
+                        foreach($unique as $field) {
+                            $res[$field] = ['duplicate_index' => 'unique constraint violation'];
+                        }
                         // #memo - fail-fast leads to incomplete errors list in response
                         // break 2;
                     }
