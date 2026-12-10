@@ -31,7 +31,7 @@ class SettingManager extends Service {
      * @return class-string<\equal\orm\Model>
      */
     protected function getModel(string $name): string {
-        return $this->getModelDependency($name);
+        return $this->resolveModelDependency($name);
     }
 
     protected function getSelectorKeys(): array {
