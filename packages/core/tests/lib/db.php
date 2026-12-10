@@ -118,7 +118,7 @@ $tests = [
         'act'         => function() {
             $driver = new class('', 0, '', '', '') extends DBManipulator {
                 public function extractBinaryHexadecimal($value) {
-                    return $this->extractBinaryHexadecimalValue($value);
+                    return self::extractBinaryHexadecimalValue($value);
                 }
             };
             return array_map(

@@ -389,7 +389,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
             }
             // value is any other kind of string
             else {
-                $hex = $this->extractBinaryHexadecimalValue($value);
+                $hex = self::extractBinaryHexadecimalValue($value);
                 if(!is_null($hex)) {
                     // hexadecimal string that must be stored as a binary value
                     $result = '0x'.$hex;

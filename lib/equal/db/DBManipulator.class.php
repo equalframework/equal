@@ -376,7 +376,7 @@ class DBManipulator {
      * @param mixed $value Value to inspect.
      * @return string|null The hexadecimal payload, or null when the value is not a valid encoded binary value.
      */
-    protected final function extractBinaryHexadecimalValue($value) {
+    protected static final function extractBinaryHexadecimalValue($value) {
         if(!is_string($value) || substr($value, 0, 3) !== 'h0x') {
             return null;
         }
