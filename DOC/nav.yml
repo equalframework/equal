@@ -112,7 +112,13 @@
         - 'How to Help': 'community/contribution-guide/how-to-help.md'
         - 'Licensing guidelines': 'community/contribution-guide/licensing-guidelines.md'
         - 'PR workflow': 'community/contribution-guide/pr-workflow.md'
-        - 'Tests & coverage': 'community/contribution-guide/tests-coverage.md'
+    - 'Engineering Tooling':
+        - 'Overview': 'community/engeenering-tooling/overview.md'
+        - 'Development environment': 'community/engeenering-tooling/development-environment.md'
+        - 'CI/CD': 'community/engeenering-tooling/ci-cd.md'
+        - 'Code quality': 'community/engeenering-tooling/code-quality.md'
+        - 'Code coverage': 'community/engeenering-tooling/code-coverage.md'
+        - 'Documentation tooling': 'community/engeenering-tooling/documentation-tooling.md'
     - 'Internal Architecture':
         - 'Framework internals': 'community/internal-architecture/framework-internals.md'
         - 'Authentication internals': 'community/internal-architecture/authentication.md'
