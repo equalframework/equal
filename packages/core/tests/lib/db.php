@@ -293,8 +293,13 @@ $tests = [
 
 if(extension_loaded('mysqli') && in_array(constant('DB_DBMS'), ['MYSQL', 'MARIADB'], true)) {
     $withMySqlTable = function(callable $run) {
+        $port = constant('DB_PORT');
+        if(is_string($port)) {
+            $port = (int) $port;
+        }
+
         $db = DBConnection::create(
-            constant('DB_DBMS'), constant('DB_HOST'), constant('DB_PORT'), constant('DB_NAME'),
+            constant('DB_DBMS'), constant('DB_HOST'), $port, constant('DB_NAME'),
             constant('DB_USER'), constant('DB_PASSWORD'), constant('DB_CHARSET'), constant('DB_COLLATION')
         );
         try {

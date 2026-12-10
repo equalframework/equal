@@ -8,11 +8,6 @@
 namespace equal\orm;
 
 class Package {
-    /**
-     * @var string
-     *
-     */
-    private $name;
 
     /**
      * @param string $package_name Name of the package.

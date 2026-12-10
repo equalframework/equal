@@ -116,7 +116,7 @@ class DataValidator extends Service {
             $chars_len = $max;
             $bytes_len = $max;
             $res = $out;
-            if( is_array($res) && count($res) > 2) {
+            if(count($res) > 2) {
                 $chars_len = intval($res[2]);
                 $bytes_len = $chars_len;
                 if(count($res) > 4) {
@@ -132,7 +132,7 @@ class DataValidator extends Service {
         if(preg_match('/string\/alpha(:([0-9]{1,3}))?/', $usage, $out)) {
             $len = 1;
             $res = $out;
-            if( is_array($res) && count($res) > 2) {
+            if(count($res) > 2) {
                 $len = $res[2];
             }
             return [
@@ -144,7 +144,7 @@ class DataValidator extends Service {
         if(preg_match('/amount\/money(:([0-9]{1,2}))?/', $usage, $out)) {
             $decimals = 2;
             $res = $out;
-            if( is_array($res) && count($res) > 2) {
+            if(count($res) > 2) {
                 $decimals = $res[2];
             }
             return [
@@ -156,7 +156,7 @@ class DataValidator extends Service {
         if(preg_match('/numeric\/integer(:([0-9]{1,2}))?/', $usage, $out)) {
             $len = 18;
             $res = $out;
-            if( is_array($res) && count($res) > 2) {
+            if(count($res) > 2) {
                 $len = $res[2];
             }
             return [
@@ -170,7 +170,7 @@ class DataValidator extends Service {
             $precision = 18;
             $scale = 0;
             $res = $out;
-            if(is_array($res) && count($res) > 2) {
+            if(count($res) > 2) {
                 $precision = $res[2];
                 if(count($res) > 4) {
                     $scale = $res[4];
@@ -189,7 +189,7 @@ class DataValidator extends Service {
         if(preg_match('/numeric\/hexadecimal(:([0-9]{1,2}))?/', $usage, $out)) {
             $length = 32;
             $res = $out;
-            if( is_array($res) && count($res) > 2) {
+            if(count($res) > 2) {
                 $length = $res[2];
             }
             return [
@@ -326,7 +326,7 @@ class DataValidator extends Service {
                     }
                     // dates are handled as Unix timestamps
                     elseif($constraint['rule'] == 'date' || $constraint['rule'] == 'datetime') {
-                        if(!gettype($value) == 'integer') {
+                        if(!is_int($value)) {
                             return false;
                         }
                     }

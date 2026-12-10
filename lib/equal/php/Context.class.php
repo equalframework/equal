@@ -557,7 +557,7 @@ class Context extends Service {
             }
         }
         // in some cases, PHP consumes the input to populate $_REQUEST and $_FILES (i.e. with multipart/form-data content-type)
-        if(empty($body) || (is_string($body) && strlen($body) < 3) ) { // we could have received a formatted empty body (e.g.: {})
+        if(empty($body) || strlen($body) < 3) { // we could have received a formatted empty body (e.g.: {})
             $uri = $this->getHttpUri();
             // for GET methods, PHP improperly fills $_GET and $_REQUEST with query string parameters
             // we allow this only when there's nothing from php://input

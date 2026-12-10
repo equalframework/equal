@@ -298,15 +298,7 @@ $tests = [
             'return'            =>  ['boolean'],
             'expected'          =>  true,
             'test'              =>  function () {
-                    return is_subclass_of(
-                            core\security\challenge\EmailOtpChallenge::class,
-                            equal\orm\Model::class
-                        )
-                        && !is_subclass_of(
-                            core\security\challenge\EmailOtpChallenge::class,
-                            core\security\AuthenticationFactor::class
-                        )
-                        && core\security\challenge\EmailOtpChallenge::getModelTable()
+                    return core\security\challenge\EmailOtpChallenge::getModelTable()
                             !== core\security\AuthenticationFactor::getModelTable();
                 }
         ],

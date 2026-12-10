@@ -29,12 +29,13 @@ class ObjectManager extends Service {
      */
     private $object_methods;
 
-    /**
-     * Array for keeping track of identifiers matching actual objects
-     * Structure is defined this way: `$identifiers[$object_class][$object_id] = true;`
-     * @var array
-     */
-    private $identifiers;
+    // #todo - remove if unnecessary
+    // /**
+    //  * Array for keeping track of identifiers matching actual objects
+    //  * Structure is defined this way: `$identifiers[$object_class][$object_id] = true;`
+    //  * @var array
+    //  */
+    // private $identifiers;
 
     /**
      * Array holding static instances of models (i.e. one object of each class having fields set to default values)
@@ -42,11 +43,12 @@ class ObjectManager extends Service {
      */
     private $models;
 
-    /**
-     * Array holding static fields instances
-     * @var array
-     */
-    private $fields;
+    // #todo - remove if unnecessary
+    // /**
+    //  * Array holding static fields instances
+    //  * @var array
+    //  */
+    // private $fields;
 
     /**
      * Array holding names of defined packages (folders under /package directory)
@@ -1416,11 +1418,11 @@ class ObjectManager extends Service {
      * These parameters are automatically injected if present in called method signature: `ids`, `values`, `lang`, `self`
      *  + service providers : `orm`, `report`, `auth`, `access`, `context`, `validate`, `adapt`, `route`, `log`, `cron`, `dispatch`, `db`
      *
-     * @param   string    $class
-     * @param   string    $method
-     * @param   int[]     $ids
-     * @param   array     $values
-     * @param   array     $signature        (deprecated) List of parameters to relay to target method (required if differing from default).
+     * @param   string              $class
+     * @param   string              $method
+     * @param   int[]|int|string    $ids
+     * @param   array               $values
+     * @param   array               $signature        (deprecated) List of parameters to relay to target method (required if differing from default).
      *
      * @return  mixed                       Returns the result of the called method (defaults to empty array), or error code (negative int) if something went wrong.
      */
@@ -3835,7 +3837,7 @@ class ObjectManager extends Service {
                 $order_clause[$table_alias.'.id'] = 'ASC';
             }
             // get the matching records by generating the resulting SQL query
-            $res = $db->getRecords($tables, $select_fields, null, $conditions, $table_alias.'.id', $order_clause, $start, $limit);
+            $res = $db->getRecords($tables, $select_fields, null, $conditions, $table_alias.'.id', $order_clause, (int) $start, (int) $limit);
             while ($row = $db->fetchArray($res)) {
                 // maintain ids order provided by the SQL sort
                 $result[] = $row['id'];

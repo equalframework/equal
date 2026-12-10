@@ -139,6 +139,11 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         $this->sendQuery($query, 'create');
     }
 
+    /**
+     * Retrieves the list of all tables from the current database.
+     *
+     * @return string[] Names of all database tables.
+     */
     public function getTables() {
         $tables = [];
         $query = "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE';";
@@ -149,6 +154,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return $tables;
     }
 
+    /**
+     * Retrieves the schema of the specified table.
+     *
+     * @param string $table_name    The name of the table whose schema is to be retrieved.
+     * @return array<string, array{type: mixed, collation: mixed, nullable: mixed, default: mixed}> Table schema indexed by column name.
+     */
     public function getTableSchema($table_name) {
         $schema = [];
         // expected properties: COLUMN_NAME, DATA_TYPE, COLLATION_NAME, IS_NULLABLE, COLUMN_DEFAULT
@@ -166,6 +177,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return $schema;
     }
 
+    /**
+     * Retrieves the columns of the specified table.
+     *
+     * @param string $table_name    The name of the table whose columns are to be retrieved.
+     * @return string[] Column names.
+     */
     public function getTableColumns($table_name) {
         $query = "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_CATALOG = '{$this->db_name}' AND  TABLE_NAME = '$table_name';";
         $res = $this->sendQuery($query);
@@ -176,6 +193,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return $columns;
     }
 
+    /**
+     * Retrieves the unique constraints of the specified table.
+     *
+     * @param string $table_name    The name of the table whose constraints are to be retrieved.
+     * @return string[] Unique constraint names.
+     */
     public function getTableUniqueConstraints($table_name) {
         $query = "SELECT * FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_CATALOG = '{$this->db_name}' AND TABLE_NAME = '$table_name' AND CONSTRAINT_TYPE = 'UNIQUE';";
         $res = $this->sendQuery($query);
@@ -190,6 +213,13 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return $constraints;
     }
 
+    /**
+     * Generates the SQL query to create a specific table.
+     * The query holds a condition to run only if the table does not exist yet.
+     *
+     * @param string $table_name    The name of the table for which the creation SQL is generated.
+     * @return string SQL query to create the specified table.
+     */
     public function getQueryCreateTable($table_name) {
         // #memo - we must add at least one column for the query to be valid, so as a convention we add the id column
         return "IF (NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_CATALOG = '{$this->db_name}' AND TABLE_NAME = '{$table_name}'))\n
@@ -199,7 +229,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
     }
 
     /**
-     * Generates one or more SQL queries related to a column creation, according to given column definition.
+     * Generates one or more SQL queries related to a column creation, according to a given column definition.
      *
      * $def structure:
      * [
@@ -210,6 +240,10 @@ final class DBManipulatorSqlSrv extends DBManipulator {
      *      'primary'          => false,
      *      'index'            => false
      * ]
+     * @param string $table_name    The name of the table to modify.
+     * @param string $column_name   The name of the column to add.
+     * @param array $def            Array describing the column properties such as type, nullability, default value, etc.
+     * @return string SQL query to add a column.
      */
     public function getQueryAddColumn($table_name, $column_name, $def) {
         $sql = "ALTER TABLE [{$table_name}] ADD [{$column_name}] {$def['type']}";
@@ -238,14 +272,36 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return $sql;
     }
 
+    /**
+     * Generates a SQL query to add an index to a table.
+     *
+     * @param string $table_name    The name of the table.
+     * @param string $column        The name of the column to index.
+     * @return string SQL query to add an index.
+     */
     public function getQueryAddIndex($table_name, $column) {
         return "CREATE INDEX idx_{$column} ON [$table_name] ($column);";
     }
 
+    /**
+     * Generates a SQL query to add a unique constraint to one or more columns in a table.
+     *
+     * @param string $table_name        The name of the table.
+     * @param string[] $columns         The names of the columns to include in the unique constraint.
+     * @return string SQL query to add a unique constraint.
+     */
     public function getQueryAddUniqueConstraint($table_name, $columns) {
         return "ALTER TABLE [$table_name] ADD CONSTRAINT ".implode('_', array_merge(['AK'], $columns))." UNIQUE (".implode(',', $columns).");";
     }
 
+    /**
+     * Generates a SQL query to add records to a table.
+     *
+     * @param string $table_name    The name of the table where records will be added.
+     * @param array $fields         Array of field names corresponding to the columns in the table.
+     * @param array $values         Array of values to be inserted; each sub-array corresponds to a row.
+     * @return string SQL query to add records.
+     */
     public function getQueryAddRecords($table_name, $fields, $values) {
         $sql = '';
         if (!is_array($fields) || !is_array($values)) {
@@ -269,6 +325,15 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return $sql;
     }
 
+    /**
+     * Generates the initial SQL query used to update columns according to an associative array.
+     *
+     * Conditions selecting the records to update are appended by `setRecords()`.
+     *
+     * @param string $table     Name of the table whose records will be updated.
+     * @param array $fields     Map of column names to their new values.
+     * @return string Initial SQL query used to update records.
+     */
     public function getQuerySetRecords($table, $fields) {
         $sql = '';
         // test values and types
@@ -338,10 +403,22 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return $result;
     }
 
+    /**
+     * Fetch the next row from a driver-specific query result.
+     *
+     * @param mixed $result Driver-specific query result.
+     * @return bool|null True when the cursor advances to a row, false on error, or null when no rows remain.
+     */
     public static function fetchRow($result) {
         return sqlsrv_fetch($result);
     }
 
+    /**
+     * Fetch the next row as an associative array.
+     *
+     * @param mixed $result Driver-specific query result.
+     * @return array|false The row, or a value indicating that no row is available.
+     */
     public static function fetchArray($result) {
         return sqlsrv_fetch_array($result, SQLSRV_FETCH_ASSOC);
     }

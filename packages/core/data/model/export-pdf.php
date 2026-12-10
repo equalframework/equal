@@ -413,7 +413,7 @@ else {
     // with group_by support
     // create initial stack of groups / objects
     $stack = [$values];
-    if(count($group_by) && !$is_controller_entity) {
+    if(count($group_by)) {
         $groups = groupObjects($schema, $values, $group_by, $settings);
         $stack = [$groups];
     }

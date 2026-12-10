@@ -327,6 +327,7 @@ class Signature extends Model {
         return $pub;
     }
 
+    /*
     private static function computeSignerInfoFromPem(string $pem) {
         $parsed = openssl_x509_parse($pem, false);
 
@@ -358,6 +359,7 @@ class Signature extends Model {
 
         return $result;
     }
+    */
 
     private static function computePublicKeyFromCert(string $cert) {
         $pem = self::computePemFromCert($cert);

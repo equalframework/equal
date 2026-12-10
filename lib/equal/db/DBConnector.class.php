@@ -51,7 +51,7 @@ use equal\organic\Service;
  */
 class DBConnector extends Service {
 
-    /** @var DBManipulator */
+    /** @var DBManipulator|null */
     private $connection;
 
     public static function constants() {
@@ -59,10 +59,14 @@ class DBConnector extends Service {
     }
 
     protected function __construct() {
+        $port = constant('DB_PORT');
+        if(is_string($port)) {
+            $port = (int) $port;
+        }
         $this->connection = DBConnection::create(
                 constant('DB_DBMS'),
                 constant('DB_HOST'),
-                constant('DB_PORT'),
+                $port,
                 constant('DB_NAME'),
                 constant('DB_USER'),
                 constant('DB_PASSWORD'),
@@ -93,7 +97,7 @@ class DBConnector extends Service {
     }
 
     public function addReplicaMember($host, $port, $db, $user, $pass) {
-        /** @var DBManipulator */
+        /** @var DBManipulator|null $member */
         $member = DBConnection::create(constant('DB_DBMS'), $host, $port, $db, $user, $pass);
         if($member && $this->connection) {
             $this->connection->addMember($member);

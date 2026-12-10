@@ -41,12 +41,12 @@ try {
             $result[] = 'WARN  - SEC - [AUTH_SECRET_KEY] Using default secret key in production is a potential security breach.';
         }
         if(constant('AUTH_ACCESS_TOKEN_VALIDITY') > 86400) {
-            $result[] = 'WARN  - SEC - [AUTH_ACCESS_TOKEN_VALIDITY] Using hight lifespan for access token in production is a potential security breach.';
+            $result[] = 'WARN  - SEC - [AUTH_ACCESS_TOKEN_VALIDITY] Using high lifespan for access token in production is a potential security breach.';
         }
-        if(constant('DEFAULT_RIGHTS') & EQ_R_WRITE == EQ_R_WRITE) {
+        if((constant('DEFAULT_RIGHTS') & EQ_R_WRITE) === EQ_R_WRITE) {
             $result[] = 'WARN  - SEC - [DEFAULT_RIGHTS] WRITE permission to all users in production is a potential security breach.';
         }
-        if(constant('AUTH_TOKEN_HTTPS') == false) {
+        if(!constant('AUTH_TOKEN_HTTPS')) {
             $result[] = 'WARN  - SEC - [AUTH_TOKEN_HTTPS] It is recommended to exchange auth token over HTTPS only.';
         }
         if(constant('DEBUG_LEVEL') >= EQ_REPORT_INFO) {

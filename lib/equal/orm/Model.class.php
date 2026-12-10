@@ -92,6 +92,7 @@ class Model implements \ArrayAccess, \Iterator {
         $this->fields = [];
         $this->schema = [];
 
+        /** @var class-string<Model> $called_class */
         $called_class = get_called_class();
 
         // build the schema based on current class and ancestors
@@ -99,15 +100,13 @@ class Model implements \ArrayAccess, \Iterator {
 
 
         // inject dependencies (constants)
-        if(method_exists($called_class, 'constants')) {
-            $constants = $called_class::constants();
-            foreach($constants as $name) {
-                if(\config\defined($name) && !defined($name)) {
-                    \config\export($name);
-                }
-                if(!defined($name)) {
-                    throw new \Exception("Requested constant {$name} is missing from configuration", EQ_ERROR_INVALID_CONFIG);
-                }
+        $constants = $called_class::constants();
+        foreach($constants as $name) {
+            if(\config\defined($name) && !defined($name)) {
+                \config\export($name);
+            }
+            if(!defined($name)) {
+                throw new \Exception("Requested constant {$name} is missing from configuration", EQ_ERROR_INVALID_CONFIG);
             }
         }
 
@@ -277,9 +276,7 @@ class Model implements \ArrayAccess, \Iterator {
     }
 
     public function valid(): bool {
-        $key = key($this->values);
-        $res = ($key !== null && $key !== false);
-        return $res;
+        return key($this->values) !== null;
     }
 
     /**
@@ -824,19 +821,26 @@ class Model implements \ArrayAccess, \Iterator {
      * @param  array    $arguments  Array holding a list of arguments to relay to the invoked method.
      */
     public static function __callStatic($name, $arguments) {
-        if(is_callable('equal\orm\Collections::getInstance')) {
-            $factory = Collections::getInstance();
-            $collection = $factory->create(get_called_class());
-            // check that the method actually exists
-            if(is_callable([$collection, $name])) {
-                return call_user_func_array([$collection, $name], $arguments);
-            }
-            else {
-                trigger_error("ORM::call to non-existing (or non-accessible) method `$name` on Collection class", EQ_REPORT_ERROR);
-                throw new \Exception("unknown_method", EQ_ERROR_INVALID_PARAM);
-            }
+        if(!class_exists(Collections::class)) {
+            return null;
         }
-        return null;
+
+        /** @var Collections $factory */
+        $factory = Collections::getInstance();
+
+        /**
+         * Is an equal Collection or a class extending it using config `SERVICE_ORM_COLLECTION_CLASS`
+         * @var Collection $collection
+         */
+        $collection = $factory->create(get_called_class());
+
+        // check that the method actually exists
+        if(!is_callable([$collection, $name])) {
+            trigger_error("ORM::call to non-existing (or non-accessible) method `$name` on Collection class", EQ_REPORT_ERROR);
+            throw new \Exception("unknown_method", EQ_ERROR_INVALID_PARAM);
+        }
+
+        return call_user_func_array([$collection, $name], $arguments);
     }
 
     /*
