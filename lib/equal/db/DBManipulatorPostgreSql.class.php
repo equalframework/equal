@@ -398,13 +398,8 @@ final class DBManipulatorPostgreSql extends DBManipulator {
         return "'".str_replace(['\\', "'"], ['\\\\', "\\'"], (string) $value)."'";
     }
 
-    private static function escapeIdentifier($identifier) {
-        return '"'.str_replace('"', '""', (string) $identifier).'"';
-    }
-
-    private static function escapeFieldName($field_name) {
-        $parts = explode('.', str_replace('`', '', $field_name));
-        return implode('.', array_map(fn($part) => self::escapeIdentifier($part), $parts));
+    protected static function escapeIdentifier($identifier) {
+        return '"' . str_replace('"', '""', (string) $identifier) . '"';
     }
 
     private function escapeString($value) {

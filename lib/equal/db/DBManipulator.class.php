@@ -369,6 +369,29 @@ class DBManipulator {
     }
 
     /**
+     * Escape a single SQL identifier using the active DBMS notation.
+     *
+     * @param mixed $identifier Identifier to escape.
+     * @return string
+     * @throws \Exception If the active manipulator does not implement identifier escaping.
+     */
+    protected static function escapeIdentifier($identifier) {
+        trigger_error('SQL::identifier escaping is not implemented for the active database manipulator.', EQ_REPORT_ERROR);
+        throw new \Exception('identifier_escaping_not_implemented', EQ_ERROR_SQL);
+    }
+
+    /**
+     * Escape a possibly qualified SQL field name.
+     *
+     * @param mixed $field_name Field name using dot notation when qualified.
+     * @return string
+     */
+    protected static final function escapeFieldName($field_name) {
+        $parts = explode('.', str_replace('`', '', (string) $field_name));
+        return implode('.', array_map(fn($part) => static::escapeIdentifier($part), $parts));
+    }
+
+    /**
      * Extract the hexadecimal payload of an encoded binary value.
      *
      * The empty payload is valid and represents an empty binary value.
