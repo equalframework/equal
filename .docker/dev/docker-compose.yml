@@ -1,0 +1,51 @@
+name: equal-dev
+
+services:
+  php:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8081:80"
+    volumes:
+      - ../..:/var/www/html
+      - ./000-default.conf:/etc/apache2/sites-available/000-default.conf:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      EQ_DB_HOST: db
+      EQ_DB_PORT: "3306"
+      EQ_DB_USER: "devuser"
+      EQ_DB_PASS: "devpassword"
+      EQ_DB_NAME: "equal"
+      XDEBUG_MODE: "${XDEBUG_MODE:-off}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: /bin/bash -c "a2ensite 000-default.conf && apache2-foreground"
+
+  db:
+    image: mysql:5.7
+    ports:
+      - "33060:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "rootpassword"
+      MYSQL_DATABASE: "equal"
+      MYSQL_USER: "devuser"
+      MYSQL_PASSWORD: "devpassword"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mail:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:1040:1025"
+      - "127.0.0.1:8040:8025"
+
+volumes:
+  mysql_data:
