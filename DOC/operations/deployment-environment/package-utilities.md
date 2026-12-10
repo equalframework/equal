@@ -87,7 +87,7 @@ Update execution relies on two log files in `./log`:
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | **URL**         | `?do=test_package&package=core`                                                                                                 |
 | **CLI**         | `$ ./equal.run --do=test_package --package=core`                                                                                |
-| **DESCRIPTION** | This controller checks the presence of test units for a given package and runs them, if any. See [Code coverage](../../community/engeenering-tooling/code-coverage.md). |
+| **DESCRIPTION** | This controller checks the presence of test units for a given package and runs them, if any. See [Code coverage](../../community/engineering-tooling/code-coverage.md). |
 
 ## Seeding with Command Line
 

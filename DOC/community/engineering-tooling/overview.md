@@ -10,6 +10,7 @@ This section describes the repository-level tools and practices used to develop,
 | [CI/CD](ci-cd.md) | Understand the CircleCI PHP matrix, validation order, artifacts, and the boundary between CI and deployment |
 | [Code quality](code-quality.md) | Select and order behavioral tests, PHPStan, package consistency, syntax checks, formatting, and human review |
 | [Code coverage](code-coverage.md) | Reproduce or interpret framework line coverage and its enforced threshold |
+| [Dependency tracking](dependency-tracking.md) | Explore the provisional Deptrac layers without treating them as enforced architecture policy |
 | [Documentation tooling](documentation-tooling.md) | Write, preview, navigate, validate, and prepare MkDocs documentation |
 
 These pages describe the framework repository as it exists now. Configuration files and executable scripts remain the source of truth when documentation and implementation disagree.
@@ -35,6 +36,7 @@ The exact validation depends on the change. A Markdown correction does not requi
 | Package consistency | Run focused consistency checks and the impacted package check | Validates the **core** package |
 | Behavioral tests | Run the narrowest relevant tests, then the impacted suite | Runs the complete **core** test scope |
 | Framework coverage | Add meaningful regression tests for changed framework behavior | Enforces 80% line coverage for **lib/equal/** on PHP 8.3 |
+| Dependency boundaries | Use Deptrac only as an exploratory report | Not currently run or enforced |
 | Documentation | Preview pages, verify links, and keep both navigation files synchronized | Not currently built by CircleCI |
 | Deployment | Follow an explicitly authorized release procedure | No deployment is defined in the repository pipeline |
 
