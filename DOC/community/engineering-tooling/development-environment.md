@@ -1,6 +1,6 @@
 # Development environment
 
-This page describes a local eQual development environment based on Docker Compose. It runs the framework with PHP 8.5 and Apache, MySQL 5.7, and a replaceable local SMTP capture service while mounting the repository into the PHP container.
+This page describes a local eQual development environment based on Docker Compose. It runs the framework with PHP 8.5 and Apache, MySQL 5.7, and a replaceable local SMTP capture service while mounting the repository into the **equal** container.
 
 The setup is intended for development only. The example credentials, exposed database port, enabled development tools, and bind-mounted source tree are not suitable for production.
 
@@ -10,11 +10,13 @@ The environment contains three services:
 
 | Service | Purpose | Host access |
 | --- | --- | --- |
-| **php** | PHP 8.5, Apache, eQual, and optional Xdebug | http://localhost:8081 |
+| **equal** | eQual, PHP 8.5, Apache, and optional Xdebug | http://localhost:8081 |
 | **db** | MySQL 5.7 with persistent development data | localhost:33060 |
 | **mail** | Replaceable local SMTP capture service and web interface | SMTP localhost:1040; UI http://localhost:8040 |
 
-Containers communicate through the Compose network using service names. From the PHP container, the database host is **db** and its port is **3306**. The host mapping **33060:3306** is only for tools running outside Docker.
+The application service is named **equal**, so Compose commands target `equal`. Docker Compose still generates a project-scoped container name, typically **equal-dev-equal-1**; the configuration does not force a global **container_name** that could collide with another checkout.
+
+Containers communicate through the Compose network using service names. From the **equal** container, the database host is **db** and its port is **3306**. The host mapping **33060:3306** is only for tools running outside Docker.
 
 ### Is a database required?
 
@@ -22,7 +24,7 @@ A running database is not required to bootstrap eQual or execute controllers and
 
 A database is required for ORM reads and writes, package data imports, user-backed authentication, tracked access tokens, and applications such as the default core application that rely on persistent models. MySQL is therefore included in this development bundle as a convenient default, not as a requirement for every eQual use case.
 
-For database-independent development, the Compose file can be customized to omit the **db** service, its **mysql_data** volume, and the PHP service's **depends_on** entry. The database configuration values may remain present: they are only used when a database connection is requested. The local service can also be replaced with an external supported database by updating those values.
+For database-independent development, the Compose file can be customized to omit the **db** service, its **mysql_data** volume, and the **equal** service's **depends_on** entry. The database configuration values may remain present: they are only used when a database connection is requested. The local service can also be replaced with an external supported database by updating those values.
 
 ## Development files
 
@@ -117,7 +119,7 @@ The included **.docker/dev/docker-compose.yml** contains:
 name: equal-dev
 
 services:
-  php:
+  equal:
     build:
       context: .
       dockerfile: Dockerfile
@@ -201,6 +203,14 @@ After the setup script completes, build and start the services from the reposito
 docker compose up --build -d
 ~~~
 
+When upgrading an environment created before the service was renamed from **php** to **equal**, remove the obsolete service container while starting the replacement:
+
+~~~bash
+docker compose up --build -d --remove-orphans
+~~~
+
+This keeps the named database volume. Do not add **-v** unless the database data should also be deleted.
+
 Advanced users can instead use the tracked templates directly, provided they create a matching **config/config.json** themselves:
 
 ~~~bash
@@ -214,10 +224,10 @@ Inspect their status:
 docker compose ps
 ~~~
 
-Follow PHP and Apache output:
+Follow eQual, PHP, and Apache output:
 
 ~~~bash
-docker compose logs -f php
+docker compose logs -f equal
 ~~~
 
 ## Configure eQual
@@ -248,7 +258,7 @@ The generated connection-related values are equivalent to:
 If the tracked Compose templates are used without the setup script, generate the configuration from inside the container with explicit Docker values:
 
 ~~~bash
-docker compose exec php php run.php --do=core_config_generate --scheme=http --domain_name=localhost:8081 --dbms=MYSQL --db_host=db --db_port=3306 --db_name=equal --db_username=devuser --db_password=devpassword
+docker compose exec equal php run.php --do=core_config_generate --scheme=http --domain_name=localhost:8081 --dbms=MYSQL --db_host=db --db_port=3306 --db_name=equal --db_username=devuser --db_password=devpassword
 ~~~
 
 The generator deliberately refuses to overwrite an existing configuration file.
@@ -258,8 +268,8 @@ The generator deliberately refuses to overwrite an existing configuration file.
 Initialize filesystem permissions:
 
 ~~~bash
-docker compose exec php php run.php --do=init_fs
-docker compose exec php php run.php --do=test_fs-consistency
+docker compose exec equal php run.php --do=init_fs
+docker compose exec equal php run.php --do=test_fs-consistency
 ~~~
 
 This is sufficient for controllers and services that do not use persistent entities. Skip the following database commands when no database-backed behavior is needed.
@@ -267,9 +277,9 @@ This is sufficient for controllers and services that do not use persistent entit
 To use persistent models or the default core application, verify database access and initialize the database and core package:
 
 ~~~bash
-docker compose exec php php run.php --do=test_db-connectivity
-docker compose exec php php run.php --do=init_db
-docker compose exec php php run.php --do=init_package --package=core --import=true
+docker compose exec equal php run.php --do=test_db-connectivity
+docker compose exec equal php run.php --do=init_db
+docker compose exec equal php run.php --do=init_package --package=core --import=true
 ~~~
 
 Then open http://localhost:8081.
@@ -338,10 +348,10 @@ Do not commit SMTP usernames, passwords, API keys, or production recipient data.
 
 ## Xdebug
 
-Xdebug is disabled by default in the Compose example. Start or recreate the PHP service with debug mode enabled:
+Xdebug is disabled by default in the Compose example. Start or recreate the **equal** service with debug mode enabled:
 
 ~~~bash
-XDEBUG_MODE=debug docker compose up -d --force-recreate php
+XDEBUG_MODE=debug docker compose up -d --force-recreate equal
 ~~~
 
 Configure the IDE to:
@@ -353,20 +363,20 @@ Configure the IDE to:
 Return to the normal low-overhead mode with:
 
 ~~~bash
-XDEBUG_MODE=off docker compose up -d --force-recreate php
+XDEBUG_MODE=off docker compose up -d --force-recreate equal
 ~~~
 
 For code coverage, use **XDEBUG_MODE=coverage** only for the instrumented test process. See [Code coverage](code-coverage.md).
 
 ## Running quality checks
 
-Execute eQual commands inside the PHP container so they use the same PHP version and extensions as the web application:
+Execute commands inside the **equal** container so they use the same PHP version and extensions as the web application:
 
 ~~~bash
-docker compose exec php php -v
-docker compose exec php php -l packages/core/actions/config/format-php.php
-docker compose exec php php run.php --do=test_package-consistency --level=error --package=core
-docker compose exec php php run.php --do=test_package --package=core --scope='*'
+docker compose exec equal php -v
+docker compose exec equal php -l packages/core/actions/config/format-php.php
+docker compose exec equal php run.php --do=test_package-consistency --level=error --package=core
+docker compose exec equal php run.php --do=test_package --package=core --scope='*'
 ~~~
 
 See [Code quality](code-quality.md) for the roles of syntax validation, PHPStan, package consistency, tests, and formatting.
@@ -379,10 +389,10 @@ The **mysql_data** named volume preserves the database when containers stop:
 docker compose down
 ~~~
 
-To rebuild the PHP image after changing the Dockerfile:
+To rebuild the eQual image after changing the Dockerfile:
 
 ~~~bash
-docker compose build --no-cache php
+docker compose build --no-cache equal
 docker compose up -d
 ~~~
 
@@ -398,12 +408,12 @@ Use **down -v** only when a complete, irreversible local database reset is inten
 
 ### Database connection fails
 
-From the PHP container, use host **db** and port **3306**, not **localhost**, **127.0.0.1**, or host port **33060**. Check container health with:
+From the **equal** container, use host **db** and port **3306**, not **localhost**, **127.0.0.1**, or host port **33060**. Check container health with:
 
 ~~~bash
 docker compose ps
 docker compose logs db
-docker compose exec php php run.php --do=test_db-connectivity
+docker compose exec equal php run.php --do=test_db-connectivity
 ~~~
 
 ### Apache returns a forbidden or routing error
@@ -417,11 +427,11 @@ Confirm that:
 
 ### Xdebug does not connect
 
-Confirm that the PHP service was recreated with **XDEBUG_MODE=debug**, the IDE listens on port 9003, and **host.docker.internal** resolves inside the container:
+Confirm that the **equal** service was recreated with **XDEBUG_MODE=debug**, the IDE listens on port 9003, and **host.docker.internal** resolves inside the container:
 
 ~~~bash
-docker compose exec php php --ri xdebug
-docker compose exec php getent hosts host.docker.internal
+docker compose exec equal php --ri xdebug
+docker compose exec equal getent hosts host.docker.internal
 ~~~
 
 ### Bind-mounted files have permission problems

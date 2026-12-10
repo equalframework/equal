@@ -1,7 +1,7 @@
 name: equal-dev
 
 services:
-  php:
+  equal:
     build:
       context: .
       dockerfile: Dockerfile
