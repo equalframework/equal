@@ -37,8 +37,8 @@ try {
         if(file_exists(EQ_BASEDIR.'/public/console.php')) {
             $result[] = 'WARN  - SEC - [ENV_MODE] Allowing logs access in production is a potential security breach.';
         }
-        if(constant('AUTH_SECRET_KEY') == 'my_secret_key') {
-            $result[] = 'WARN  - SEC - [AUTH_SECRET_KEY] Using default secret key in production is a potential security breach.';
+        if(is_null(constant('AUTH_SECRET_KEY')) || constant('AUTH_SECRET_KEY') === '') {
+            $result[] = 'WARN  - SEC - [AUTH_SECRET_KEY] Undefined secret key prevents users authentication.';
         }
         if(constant('AUTH_ACCESS_TOKEN_VALIDITY') > 86400) {
             $result[] = 'WARN  - SEC - [AUTH_ACCESS_TOKEN_VALIDITY] Using hight lifespan for access token in production is a potential security breach.';

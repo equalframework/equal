@@ -279,7 +279,7 @@ class AuthenticationManager extends Service {
             if(
                 !is_array($decoded)
                 || ($decoded['header']['alg'] ?? null) !== 'HS256'
-                || !$this->verifyToken($token, constant('AUTH_SECRET_KEY'))
+                || !$this->verifyToken($token)
             ) {
                 throw new \Exception('invalid_token');
             }
@@ -447,7 +447,7 @@ class AuthenticationManager extends Service {
      * @deprecated use encodeToken instead
      */
     public function encode(array $payload) {
-        return JWT::encode($payload, constant('AUTH_SECRET_KEY'));
+        return JWT::encode($payload, $this->retrieveAuthSecretKey());
     }
 
     /**
@@ -458,7 +458,7 @@ class AuthenticationManager extends Service {
      * @return string token using JWT format (https://tools.ietf.org/html/rfc7519)
      */
     public function encodeToken(array $payload) {
-        return JWT::encode($payload, constant('AUTH_SECRET_KEY'));
+        return JWT::encode($payload, $this->retrieveAuthSecretKey());
     }
 
     /**
@@ -623,7 +623,9 @@ class AuthenticationManager extends Service {
      * This method is intended to check a token validity.
      * Given token can be used for any purpose (not only auth).
      */
-    public function verifyToken($jwt, $key) {
+    public function verifyToken($jwt) {
+        $key = $this->retrieveAuthSecretKey();
+
         $parts = explode('.', $jwt, 3);
         if(count($parts) < 3) {
             return false;
@@ -637,6 +639,19 @@ class AuthenticationManager extends Service {
         }
 
         return JWT::verify("$headb64.$bodyb64", $token['signature'], $key, $token['header']['alg']);
+    }
+
+    /**
+     * Ensure that JWT operations never use a missing or empty authentication secret.
+     */
+    private function retrieveAuthSecretKey(): string {
+        $key = constant('AUTH_SECRET_KEY');
+
+        if(!is_string($key) || $key === '') {
+            trigger_error('AAA::AUTH_SECRET_KEY must be configured as a non-empty string.', EQ_REPORT_ERROR);
+            throw new \Exception('invalid_auth_secret_key', EQ_ERROR_INVALID_CONFIG);
+        }
+        return $key;
     }
 
     /**
@@ -674,7 +689,7 @@ class AuthenticationManager extends Service {
 
         if($jwt) {
             try {
-                if(!$this->verifyToken($jwt, constant('AUTH_SECRET_KEY'))){
+                if(!$this->verifyToken($jwt)){
                     throw new \Exception('jwt_invalid_signature');
                 }
 
