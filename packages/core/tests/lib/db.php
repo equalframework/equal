@@ -113,6 +113,36 @@ $tests = [
         },
         'assert'      => fn($result) => $result === [true, true, true, true, true, true, true, false, false, false]
     ],
+    '1006' => [
+        'description' => 'Accept only complete hexadecimal payloads after the binary value prefix.',
+        'act'         => function() {
+            $driver = new class('', 0, '', '', '') extends DBManipulator {
+                public function extractBinaryHexadecimal($value) {
+                    return self::extractBinaryHexadecimalValue($value);
+                }
+            };
+            return array_map(
+                [$driver, 'extractBinaryHexadecimal'],
+                ['h0x00ff', 'h0xA0', 'h0x', 'h0x0', 'h0xzz', "h0x00' OR 1=1 -- ", 'plain text']
+            );
+        },
+        'assert'      => fn($result) => $result === ['00ff', 'A0', '', null, null, null, null]
+    ],
+    '1007' => [
+        'description' => 'Allow only ascending or descending SQL sort directions.',
+        'act'         => function() {
+            $driver = new class('', 0, '', '', '') extends DBManipulator {
+                public function normalizeSort($direction) {
+                    return self::normalizeSortDirection($direction);
+                }
+            };
+            return array_map(
+                [$driver, 'normalizeSort'],
+                ['asc', ' DESC ', 'invalid', "DESC, (SELECT 1)", null]
+            );
+        },
+        'assert'      => fn($result) => $result === ['ASC', 'DESC', 'ASC', 'ASC', 'ASC']
+    ],
     '2001' => [
         'description' => 'Reject nested transactions and complete an active transaction only once.',
         'arrange'     => fn() => $makeTransactionDriver(),
@@ -288,6 +318,38 @@ $tests = [
             && str_contains($queries[0], 'CREATE TABLE [fixture] ([id] int IDENTITY(1, 1) NOT NULL)')
             && $queries[1] === 'ALTER TABLE [fixture] ADD [required_label] nvarchar(80) NOT NULL;'
             && $queries[2] === 'ALTER TABLE [fixture] ADD [optional_label] nvarchar(80) DEFAULT NULL;'
+    ],
+    '3008' => [
+        'description' => 'Generate valid and empty binary literals for every supported SQL dialect.',
+        'act'         => function() {
+            $queries = [];
+            foreach(['MYSQL', 'POSTGRESQL', 'SQLITE', 'SQLSRV'] as $engine) {
+                $queries[$engine] = DBConnection::create($engine)
+                    ->getQueryAddRecords('fixture', ['payload'], [['h0x'], ['h0x00ff']]);
+            }
+            return $queries;
+        },
+        'assert'      => fn($queries) => $queries === [
+            'MYSQL'      => "INSERT IGNORE INTO `fixture` (`payload`) VALUES (UNHEX('')),(UNHEX('00ff'));",
+            'POSTGRESQL' => "INSERT INTO \"fixture\" (\"payload\") VALUES (decode('', 'hex')),(decode('00ff', 'hex')) ON CONFLICT DO NOTHING RETURNING \"id\";",
+            'SQLITE'     => "INSERT OR IGNORE INTO `fixture` (`payload`) VALUES (X''),(X'00ff');",
+            'SQLSRV'     => 'INSERT INTO [fixture] (payload) OUTPUT INSERTED.id VALUES (0x),(0x00ff);'
+        ]
+    ],
+    '3009' => [
+        'description' => 'Treat a malformed SQL Server binary marker as quoted data in inserts and updates.',
+        'act'         => function() {
+            $db = DBConnection::create('SQLSRV');
+            $value = "h0x00') OR 1=1 -- ";
+            return [
+                $db->getQueryAddRecords('fixture', ['payload'], [[$value]]),
+                $db->getQuerySetRecords('fixture', ['payload' => $value])
+            ];
+        },
+        'assert'      => fn($queries) => $queries === [
+            "INSERT INTO [fixture] (payload) OUTPUT INSERTED.id VALUES ('h0x00'') OR 1=1 -- ');",
+            "UPDATE [fixture] SET [payload]='h0x00'') OR 1=1 -- ';"
+        ]
     ]
 ];
 
@@ -413,6 +475,50 @@ if(extension_loaded('mysqli') && in_array(constant('DB_DBMS'), ['MYSQL', 'MARIAD
             'DELETE FROM `equal_db_fixture` WHERE (`id` in (1))'
         ]
     ];
+    $tests['4008'] = [
+        'description' => 'Keep malformed binary markers as data across MySQL inserts, updates, equality, and IN conditions.',
+        'act'         => fn() => $withMySqlTable(function($db, $table) {
+            $value = "h0x00') OR 1=1 -- ";
+            $db->addRecords($table, ['label', 'payload'], [["O'Brien", 'h0x'], [$value, 'h0x00ff']]);
+            $empty_binary = $db->fetchArray($db->getRecords($table, ['label', 'payload'], 1));
+            $inserted = $db->fetchArray($db->getRecords($table, ['label', 'payload'], 2));
+
+            $db->setRecords($table, 2, ['payload' => $value]);
+            $updated = $db->fetchArray($db->getRecords($table, ['payload'], 2));
+
+            $matches = $db->getRecords(
+                $table,
+                ['id', 'label'],
+                conditions: [[['label', 'in', [$value, "missing'value"]]]]
+            );
+            $rows = [];
+            while($row = $db->fetchArray($matches)) {
+                $rows[] = $row;
+            }
+
+            $db->getRecords($table, ['id'], order: ['id' => 'DESC, (SELECT 1)']);
+            $safe_order_query = $db->getLastQuery();
+
+            return [
+                $empty_binary['label'],
+                bin2hex($empty_binary['payload']),
+                $inserted['label'],
+                bin2hex($inserted['payload']),
+                bin2hex($updated['payload']),
+                $rows,
+                $safe_order_query
+            ];
+        }),
+        'assert'      => fn($result) => $result === [
+            "O'Brien",
+            '',
+            "h0x00') OR 1=1 -- ",
+            '00ff',
+            bin2hex("h0x00') OR 1=1 -- "),
+            [['id' => '2', 'label' => "h0x00') OR 1=1 -- "]],
+            'SELECT DISTINCT `id` FROM `equal_db_fixture` ORDER BY `id` ASC'
+        ]
+    ];
 }
 
 if(extension_loaded('sqlite3')) {
@@ -477,9 +583,54 @@ if(extension_loaded('sqlite3')) {
         }),
         'assert'      => fn($result) => $result === [['Keep'], false, false]
     ];
+    $tests['5003'] = [
+        'description' => 'Keep malformed binary markers as data across SQLite inserts, updates, equality, and IN conditions.',
+        'act'         => fn() => $withSQLiteFile(function($db, $table) {
+            $value = "h0x00') OR 1=1 -- ";
+            $db->sendQuery($db->getQueryAddColumn($table, 'payload', ['type' => 'BLOB']));
+            $db->addRecords($table, ['label', 'payload'], [["O'Brien", 'h0x'], [$value, 'h0x00ff']]);
+            $empty_binary = $db->fetchArray($db->getRecords($table, ['label', 'payload'], 1));
+            $inserted = $db->fetchArray($db->getRecords($table, ['label', 'payload'], 2));
+
+            $db->setRecords($table, 2, ['payload' => $value]);
+            $updated = $db->fetchArray($db->getRecords($table, ['payload'], 2));
+
+            $matches = $db->getRecords(
+                $table,
+                ['id', 'label'],
+                conditions: [[['label', 'in', [$value, "missing'value"]]]]
+            );
+            $rows = [];
+            while($row = $db->fetchArray($matches)) {
+                $rows[] = $row;
+            }
+
+            $db->getRecords($table, ['id'], order: ['id' => 'DESC, (SELECT 1)']);
+            $safe_order_query = $db->getLastQuery();
+
+            return [
+                $empty_binary['label'],
+                bin2hex($empty_binary['payload']),
+                $inserted['label'],
+                bin2hex($inserted['payload']),
+                bin2hex($updated['payload']),
+                $rows,
+                $safe_order_query
+            ];
+        }),
+        'assert'      => fn($result) => $result === [
+            "O'Brien",
+            '',
+            "h0x00') OR 1=1 -- ",
+            '00ff',
+            bin2hex("h0x00') OR 1=1 -- "),
+            [['id' => 2, 'label' => "h0x00') OR 1=1 -- "]],
+            'SELECT DISTINCT `id` FROM `fixture` ORDER BY `id` ASC'
+        ]
+    ];
 }
 else {
-    $tests['5003'] = [
+    $tests['5004'] = [
         'description' => 'Report the SQLite dependency when the extension is missing.',
         'act'         => fn() => $dbError(fn() => DBConnection::create('SQLITE')->connect()),
         'assert'      => fn($error) => $error === ['missing_dependency', EQ_ERROR_INVALID_CONFIG]

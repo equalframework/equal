@@ -29,8 +29,8 @@
     "AUTH_SECRET_KEY": {
         "type": "string",
         "description": "Secret key used for hashing JWT data.",
-        "instant": true,
-        "default": "my_random_secret_key"
+        "environment": "EQ_AUTH_SECRET_KEY",
+        "instant": true
     },
     "AUTH_ACCESS_TOKEN_VALIDITY": {
         "type": "integer",

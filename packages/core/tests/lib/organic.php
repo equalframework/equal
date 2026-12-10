@@ -50,7 +50,7 @@ class OrganicTestService extends Service {
     }
 
     public function resolveModel(string $name): string {
-        return $this->getModelDependency($name);
+        return $this->resolveModelDependency($name);
     }
 }
 

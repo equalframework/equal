@@ -1832,9 +1832,12 @@ class ObjectManager extends Service {
                     }
                     // there is a violation : stop and fetch info about it
                     if(is_array($conflict_ids) && count($conflict_ids)) {
-                        trigger_error("ORM::field `{$field}` of class `{$class}` violates unique constraint with objects (".implode(',', $conflict_ids).")", EQ_REPORT_WARNING);
+                        $unique_fields = json_encode($unique);
+                        trigger_error("ORM::fields `{$unique_fields}` of class `{$class}` violates unique constraint with objects (".implode(',', $conflict_ids).")", EQ_REPORT_WARNING);
                         $error_code = EQ_ERROR_CONFLICT_OBJECT;
-                        $res[$field] = ['duplicate_index' => 'unique constraint violation'];
+                        foreach($unique as $field) {
+                            $res[$field] = ['duplicate_index' => 'unique constraint violation'];
+                        }
                         // #memo - fail-fast leads to incomplete errors list in response
                         // break 2;
                     }
@@ -3308,6 +3311,52 @@ class ObjectManager extends Service {
     }
 
     /**
+     * Removes objects already matching the target status of a transition.
+     * Invalid candidates are preserved so that canTransition() can report the existing errors.
+     *
+     * @param   string  $class          Class name of the objects to filter.
+     * @param   int[]   $ids            Object identifiers to filter.
+     * @param   string  $transition     Name of the requested workflow transition.
+     *
+     * @return  int[]                   Identifiers of objects that still require a transition.
+     */
+    private function filterTransitionCandidateIds($class, $ids, $transition) {
+        $model = $this->getStaticInstance($class);
+        $schema = $model->getSchema();
+        if(!isset($schema['status'])) {
+            return $ids;
+        }
+
+        $workflow = $model->getWorkflow();
+        $objects = $this->read($class, $ids, ['status']);
+        $target_statuses = [];
+        foreach($workflow as $state) {
+            if(isset($state['transitions'][$transition]['status'])) {
+                $target_statuses[] = $state['transitions'][$transition]['status'];
+            }
+        }
+        $res = [];
+
+        foreach($ids as $id) {
+            if(!isset($objects[$id]) || !isset($objects[$id]['status'])) {
+                $res[] = $id;
+                continue;
+            }
+
+            $status = $objects[$id]['status'];
+            $transition_descriptor = $workflow[$status]['transitions'][$transition] ?? null;
+            $is_noop = isset($transition_descriptor)
+                ? (($transition_descriptor['status'] ?? null) === $status)
+                : in_array($status, $target_statuses, true);
+            if(!$is_noop) {
+                $res[] = $id;
+            }
+        }
+
+        return $res;
+    }
+
+    /**
      * Checks whether a workflow transition can be applied to all targeted objects.
      *
      * This method is the preflight guard for ObjectManager::transition(): it validates
@@ -3384,14 +3433,21 @@ class ObjectManager extends Service {
      * If no workflow is defined, the call is ignored (no action is taken).
      * If there is no match or if there are some conditions on the transition that are not met, it returns an error code.
      *
-     * @param   string      $class            Class name of the object to clone.
-     * @param   array       $ids              Array of ids of the objects to delete.
+     * @param   string      $class            Class name of the objects to transition.
+     * @param   array       $ids              Array of ids of the objects to transition.
      * @param   string      $transition       Name of the requested workflow transition (signal).
+     * @param   boolean     $strict           Whether objects already matching the target status must preserve the existing error behavior.
      *
      * @return  mixed       Returns an associative array containing invalid fields with their associated error_message_id.
      *                          An empty array means all fields are valid. In case of error, the method returns a negative integer.
      */
-    public function transition($class, $ids, $transition) {
+    public function transition($class, $ids, $transition, $strict=false) {
+        if(!$strict) {
+            $ids = $this->filterTransitionCandidateIds($class, $ids, $transition);
+            if(!count($ids)) {
+                return [];
+            }
+        }
         /** @var array */
         $res = $this->canTransition($class, $ids, $transition);
         // Transition policies must cover every condition required by onbefore/onafter hooks
@@ -3729,6 +3785,10 @@ class ObjectManager extends Service {
 
             // if invalid order field is given, fallback to 'id'
             foreach($sort as $sort_field => $sort_order) {
+                $sort_order = strtolower(trim((string) $sort_order));
+                if(!in_array($sort_order, ['asc', 'desc'], true)) {
+                    $sort_order = 'asc';
+                }
                 if(!isset($schema[$sort_field]) || ( $schema[$sort_field]['type'] == 'computed' && (!isset($schema[$sort_field]['store']) || !$schema[$sort_field]['store']) )) {
                     trigger_error("ORM::invalid order field '$sort_field' for class '$class'", EQ_REPORT_WARNING);
                     // $order = 'id';

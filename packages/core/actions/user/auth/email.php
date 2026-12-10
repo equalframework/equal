@@ -36,7 +36,7 @@ use core\User;
 
 $jwt = $params['nonce'];
 
-$check = $auth->verifyToken($jwt, constant('AUTH_SECRET_KEY'));
+$check = $auth->verifyToken($jwt);
 if($check === false || $check <= 0) {
     throw new Exception('invalid_token', EQ_ERROR_NOT_ALLOWED);
 }
