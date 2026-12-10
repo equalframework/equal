@@ -391,10 +391,10 @@ printf '%s\n' \
     'Start and initialize the environment:' \
     "  cd '$target_dir'" \
     '  docker compose up --build -d' \
-    '  docker compose exec php php run.php --do=init_fs' \
-    '  docker compose exec php php run.php --do=test_fs-consistency' \
-    '  docker compose exec php php run.php --do=test_db-connectivity' \
-    '  docker compose exec php php run.php --do=init_db' \
-    '  docker compose exec php php run.php --do=init_package --package=core --import=true' \
+    '  docker compose exec equal php run.php --do=init_fs' \
+    '  docker compose exec equal php run.php --do=test_fs-consistency' \
+    '  docker compose exec equal php run.php --do=test_db-connectivity' \
+    '  docker compose exec equal php run.php --do=init_db' \
+    '  docker compose exec equal php run.php --do=init_package --package=core --import=true' \
     '' \
     "Then open $application_url and the mail UI at http://$backend_host:$mail_ui_port."
