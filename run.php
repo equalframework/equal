@@ -63,7 +63,7 @@ catch(Throwable $e) {
                 'bootstrap_failed' => ($prev !== null) ? $prev->getMessage() : $e->getMessage()
             ]
         ]
-    ]);
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit(1);
 }
 
