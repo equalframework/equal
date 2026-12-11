@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -85,15 +85,27 @@ final class DBManipulatorSQLite extends DBManipulator {
     /**
      * Close the DBMS connection
      *
-     * @return   integer   Status of the close function call
-     * @access   public
+     * @return true
      */
     public function disconnect() {
         if(isset($this->dbms_handler)) {
             $this->dbms_handler->close();
             $this->dbms_handler = null;
         }
+        $this->transaction_active = false;
         return true;
+    }
+
+    protected function doBeginTransaction() {
+        return $this->dbms_handler->exec('BEGIN TRANSACTION');
+    }
+
+    protected function doCommitTransaction() {
+        return $this->dbms_handler->exec('COMMIT');
+    }
+
+    protected function doRollbackTransaction() {
+        return $this->dbms_handler->exec('ROLLBACK');
     }
 
     public function createDatabase($db_name) {
@@ -276,9 +288,9 @@ final class DBManipulatorSQLite extends DBManipulator {
     /**
      * Sends a SQL query.
      *
-     * @param string The query to send to the DBMS.
-     *
-     * @return resource Returns a resource identifier or -1 if the query was not executed correctly.
+     * @param string $query The query to send to the DBMS.
+     * @return mixed|void Returns a resource identifier or -1 if the query was not executed correctly.
+     * @throws \Exception
      */
     public function sendQuery($query) {
         trigger_error("SQL::$query", QN_REPORT_DEBUG);
@@ -316,28 +328,21 @@ final class DBManipulatorSQLite extends DBManipulator {
     }
 
     /**
-     * @param SQLite3Result   $result
+     * @param \SQLite3Result   $result
      */
     public static function fetchRow($result) {
         return $result->fetchArray(SQLITE3_NUM);
     }
 
     /**
-     * @param SQLite3Result   $result
+     * @param \SQLite3Result   $result
      */
     public static function fetchArray($result) {
         return $result->fetchArray(SQLITE3_ASSOC);
     }
 
-    /**
-     * Escapes a string containing the name of an object's field to match the SQL notation : `table`.`field` or `field`
-     *
-     * @param string $field_name
-     * @return string
-     */
-    private static function escapeFieldName($field_name) {
-        $parts = explode('.', str_replace('`', '', $field_name));
-        return (count($parts) > 1)?"`{$parts[0]}`.`{$parts[1]}`":"`{$parts[0]}`";
+    protected static function escapeIdentifier($identifier) {
+        return '`' . str_replace('`', '``', (string) $identifier) . '`';
     }
 
     /**
@@ -372,9 +377,10 @@ final class DBManipulatorSQLite extends DBManipulator {
             }
             // value is any other kind of string
             else {
-                if(substr($value, 0, 3) == "h0x") {
+                $hex = self::extractBinaryHexadecimalValue($value);
+                if(!is_null($hex)) {
                     // hexadecimal string that must be stored as a binary value
-                    $result = "X'".substr($value, 3)."'";
+                    $result = "X'".$hex."'";
                 }
                 else {
                     // regular string that must be escaped
@@ -512,7 +518,7 @@ final class DBManipulatorSQLite extends DBManipulator {
                 $order = [$order => 'ASC'];
             }
             foreach($order as $field => $sort) {
-                $order_clause[] = self::escapeFieldName($field).' '.$sort;
+                $order_clause[] = self::escapeFieldName($field).' '.self::normalizeSortDirection($sort);
             }
             $sql .= ' ORDER BY '.implode(',', $order_clause);
         }
@@ -548,6 +554,8 @@ final class DBManipulatorSQLite extends DBManipulator {
      *
      */
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
+        $this->assertNoActiveTransaction(__METHOD__);
+
         $sql = 'BEGIN EXCLUSIVE TRANSACTION;';
         $sql .= "UPDATE `{$table}` SET `{$field}` = `{$field}` + $increment WHERE `{$id_field}` in (".implode(',', (array) $ids).");";
         $sql .= "SELECT `{$id_field}`, (`{$field}` - $increment) as `$field` FROM `{$table}` WHERE `{$id_field}` in (".implode(',', $ids).");";

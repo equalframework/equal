@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -39,7 +39,7 @@ class DataTransformer extends Model {
                     'trim'                      => 'Trim',
                     'phone'                     => 'Phone'
                 ],
-                'description'       => 'The type of transform operation to be applied on a column data to import.',
+                'description'       => 'Transformation applied to an imported column value.',
                 'default'           => 'value'
             ],
 
@@ -51,7 +51,7 @@ class DataTransformer extends Model {
 
             'value' => [
                 'type'              => 'string',
-                'description'       => 'A static value to set',
+                'description'       => 'A static value to set.',
                 'visible'           => ['transformer_type', '=', 'value']
             ],
 
@@ -116,7 +116,7 @@ class DataTransformer extends Model {
                         $value = (float) $value;
                         break;
                     case 'boolean':
-                        $value = (boolean) $value;
+                        $value = (bool) $value;
                         break;
                 }
                 break;

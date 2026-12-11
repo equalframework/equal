@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -84,8 +84,8 @@ class HttpMessage {
     /** @var HttpUri */
     private $uri;
 
-    /** @var HttpHeader */
-    private $headers;
+    /** @var HttpHeaders */
+    protected $headers;
 
     /** @var string[] */
     protected static $HTTP_METHODS = ['GET', 'POST', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'PURGE', 'OPTIONS', 'TRACE', 'CONNECT'];
@@ -192,12 +192,11 @@ class HttpMessage {
     ];
 
     /**
-     *
-     * @param $headline string
-     * @param $headers  array   associative array with headers names as keys and headers content as values
-     * @param $body mixed (array, string)   either associative array (of key-value pairs) or raw text for unknown content-type
+     * @param $_headline string handled in HttpResponse and HttpRequest constructors (which might update protocol and method)
+     * @param $headers array associative array with headers names as keys and headers content as values
+     * @param $body mixed array, string)   either associative array (of key-value pairs) or raw text for unknown content-type
      */
-    public function __construct($headline, $headers=[], $body='') {
+    public function __construct($_headline, $headers=[], $body='') {
         // $headline is handled in HttpResponse and HttpRequest constructors (which might update protocol and method)
         $this->setStatus(null);
         // headers have to be set before body
@@ -254,7 +253,25 @@ class HttpMessage {
     }
 
     public function setContentType($content_type) {
-        $this->headers->setContentType($content_type);
+        if($this instanceof HttpResponse) {
+            $value = $content_type;
+            $charset = $this->headers->getCharset();
+
+            if(strlen($charset)) {
+                $value .= '; charset='.$charset;
+            }
+
+            $this->headers->set('Content-Type', $value);
+        }
+        else {
+            $this->headers->setContentType($content_type);
+        }
+
+        return $this;
+    }
+
+    public function setAccept($accept) {
+        $this->headers->setAccept($accept);
         return $this;
     }
 
@@ -330,12 +347,14 @@ class HttpMessage {
             switch($content_type) {
                 case 'multipart/form-data':
                     // retrieve boundary from content type header
-                    preg_match('/boundary=(.*)$/', $this->getHeader('Content-Type'), $matches);
-                    // ignore malformed request
-                    if(!isset($matches[1]) || !isset($matches[2])) break;
-                    $boundary = $matches[1];
+                    $content_type_header = (string) $this->getHeader('Content-Type', '');
+                    if(!preg_match('/(?:^|;)\s*boundary\s*=\s*(?:"([^"]+)"|([^;\s]+))/i', $content_type_header, $matches)) {
+                        // ignore malformed request
+                        break;
+                    }
+                    $boundary = ($matches[1] !== '') ? $matches[1] : $matches[2];
                     // split content by boundary and get rid of last -- element
-                    $blocks = preg_split("/-+$boundary/", $body);
+                    $blocks = explode('--'.$boundary, $body);
                     array_pop($blocks);
                     // build request array
                     $request = [];
@@ -400,7 +419,7 @@ class HttpMessage {
     }
 
     /**
-     * @param $status   mixed (string | integer)
+     * @param string|integer $status
      *
      * @return HttpMessage
      */
@@ -416,11 +435,10 @@ class HttpMessage {
     }
 
     /**
+     * Can be forced to cast to string using $as_string boolean
      *
-     * can be forced to cast to string using $as_string boolean
-     *
-     * @return HttpUri
-     *
+     * @param boolean $as_string
+     * @return \equal\http\HttpUri|string
      */
     public function getUri($as_string=false) {
         if($as_string) {
@@ -430,11 +448,10 @@ class HttpMessage {
     }
 
     /**
+     * Can be forced to cast to array using $as_array boolean
      *
-     * can be forced to cast to array using $as_array boolean
-     *
-     * @return HttpHeaders|array
-     *
+     * @param boolean $as_array
+     * @return \equal\http\HttpHeaders|array
      */
     public function getHeaders($as_array=false) {
         if($as_array) {
@@ -462,6 +479,10 @@ class HttpMessage {
 
     public function getContentType() {
         return $this->headers->getContentType();
+    }
+
+    public function getAccept() {
+        return $this->headers->getAccept();
     }
 
     /**
@@ -498,7 +519,7 @@ class HttpMessage {
         if(is_array($param)) {
             $res = [];
             foreach($param as $p) {
-                if(isset($this->body[$p])) {
+                if(is_array($this->body) && array_key_exists($p, $this->body)) {
                     $res[$p] = $this->body[$p];
                 }
                 else {
@@ -509,7 +530,7 @@ class HttpMessage {
         else {
             $res = $default;
             if(isset($this->body) && is_array($this->body)) {
-                if(isset($this->body[$param])) {
+                if(array_key_exists($param, $this->body)) {
                     $res = $this->body[$param];
                 }
             }
@@ -689,7 +710,7 @@ class HttpMessage {
 
     /**
      * Content type getter/setter method based on arguments list
-     * reminder: content type in stored either in 'content-type' or 'accept' header
+     * reminder: content type is stored in 'content-type' header
      *
      */
     public function contentType() {
@@ -700,6 +721,21 @@ class HttpMessage {
         else {
             $content_type = $args[0];
             return $this->setContentType($content_type);
+        }
+    }
+
+    /**
+     * Accept getter/setter method based on arguments list.
+     *
+     */
+    public function accept() {
+        $args = func_get_args();
+        if(count($args) < 1) {
+            return $this->getAccept();
+        }
+        else {
+            $accept = $args[0];
+            return $this->setAccept($accept);
         }
     }
 
@@ -749,7 +785,7 @@ class HttpMessage {
             // get info for all namespaces
             $namespaces = $obj->getDocNamespaces(true);
             // append empty namespace
-            $namespaces[null] = null;
+            $namespaces[0] = null;
 
             foreach( $namespaces as $ns => $nsUrl ) {
                 // handle attributes
@@ -757,7 +793,7 @@ class HttpMessage {
                 foreach( $objAttributes as $attributeName => $attributeValue ) {
                     $attribName = trim($attributeName);
                     $attribVal = trim((string)$attributeValue);
-                    if (!empty($ns)) {
+                    if(!empty($ns)) {
                         $attribName = $ns . ':' . $attribName;
                     }
                     $attributes[$attribName] = $attribVal;
@@ -766,6 +802,7 @@ class HttpMessage {
                 // handle children
                 $objChildren = $obj->children($ns, true);
                 $count_children = count($objChildren);
+                $map_children_names = [];
                 if($count_children) {
                     $has_children = true;
                     foreach( $objChildren as $childName => $child) {
@@ -775,14 +812,15 @@ class HttpMessage {
                         ++$map_children_names[$childName];
                     }
                     foreach( $objChildren as $childName => $child ) {
+                        $childLocalName = $childName;
                         if( !empty($ns) ) {
-                            $childName = $ns.':'.$childName;
+                            $childName = $ns . ':' . $childName;
                         }
                         $res = self::xmlToArray($child);
                         if($count_children > 1 && $res['has_children']) {
                             $children[] = $res;
                         }
-                        elseif($map_children_names[$childName] > 1) {
+                        elseif($map_children_names[$childLocalName] > 1) {
                             $children[] = $res;
                         }
                         else {

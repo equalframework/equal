@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -10,15 +10,18 @@
     'description'   => "Provide a unique identifier of the current git revision.\n" .
                        "This script assumes the current installation is versioned using git\n" .
                        "and that a `.git` folder is present at the root of the installation.",
+    'params'        => [],
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'utf-8'
     ],
-    'params'    => [],
-    'providers' => ['context']
+    'providers'     => ['context']
 ]);
 
-$context = $providers['context'];
+/**
+ * @var \equal\php\Context $context
+ */
+['context' => $context] = $providers;
 
 try {
     if(!is_dir(EQ_BASEDIR . '/.git')) {

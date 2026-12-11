@@ -36,6 +36,8 @@ $ ./equal.run --do=test_fs-consistency
 | **CLI**         | `$ ./equal.run --do=test_db-access`                                                                                                   |
 | **DESCRIPTION** | Tests access to the database specified in the config file. This controller uses db-connectivity before trying to access the database. |
 
+When run from the CLI, this controller returns no output and exits with status `0` when the database configured in `config/config.json` is accessible. If it fails because the configured database does not exist yet, ensure `config/config.json` exists and contains valid database settings, then run `php run.php --do=init_db`.
+
 #### `fs-consistency`
 
 | **PATH**        | `core\actions\test\fs-consistency.php`                                                                                                                                                          |
@@ -66,8 +68,8 @@ The DEBUG_MODE constant expects a binary mask with the following values :
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | EQ_DEBUG_PHP | The layer is PHP code, the lowest one. **ex** : `trigger_error()`                                                                        |
 | EQ_DEBUG_SQL | The layer is SQL errors.                                                                                                                 |
-| EQ_DEBUG_ORM | The layer is eQual's ObjectManager. The [validation](../../application-developers/core-development-guide/validation-searching/validation.md) method also handles orm errors. |
-| EQ_DEBUG_APP | The application layer is handled by eQual's [controllers](../../application-developers/core-development-guide/controllers-routing/controllers.md) (data & actions folders).                                    |
+| EQ_DEBUG_ORM | The layer is eQual's ObjectManager. The [validation](../../application-developers/core-development/data-rules-processing/validation.md) method also handles orm errors. |
+| EQ_DEBUG_APP | The application layer is handled by eQual's [controllers](../../application-developers/core-development/controllers-routing/controllers.md) (data & actions folders).                                    |
 
 Collecting workspace informationThe content of the external-libraries.md file can be divided into smaller sections and integrated into your architecture as follows. I will suggest where each part fits best, and in some cases, I will propose slight modifications to titles or text to align with the context of the target section.
 
@@ -114,7 +116,10 @@ use \Swift_Mailer as Swift_Mailer;
 
 ### Enabling Passkey Authentication
 
-- Passkey authentication is disabled by default. Enable the setting `core.security.passkey_creation` to activate it.
+- Passkey authentication is disabled by default. Enable `core.security.auth.passkey.enabled` to offer authentication with existing passkeys.
+- Enable `core.security.auth.passkey.creation` separately when users should be allowed to enroll new passkeys.
 - To test passkey authentication in development mode, use the `localhost` hostname instead of `equal.local`. Note that passkey authentication in a browser requires HTTPS protocol, but `localhost` is an exception that allows HTTP.
+
+See the [Passkey configuration reference](../../application-developers/core-development/security-access/passkeys.md#configuration) for Relying Party, attestation, user-verification, and authenticator settings.
 
 ---

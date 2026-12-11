@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:equal:json-schema:core:menu.default",
+  "$id": "urn:equal:json-schema:core:menu",
   "title": "eQual Menu Definition",
   "description": "Schema for eQual menu files (menu.{app}.{position}.json files)",
   "type": "object",

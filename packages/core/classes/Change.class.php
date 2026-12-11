@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -15,7 +15,7 @@ class Change extends Model {
         return "Details of the modifications associated with a log (diff-type payload).";
     }
 
-    public function getTable() {
+    public static function getModelTable(): string {
         return 'core_change';
     }
 
@@ -25,7 +25,8 @@ class Change extends Model {
                 'type'              => 'many2one',
                 'foreign_object'    => 'core\\Log',
                 'description'       => "Reference to the parent log.",
-                'required'          => true
+                'required'          => true,
+                'ondelete'          => 'cascade'
             ],
 
             'object_class' => [
@@ -53,7 +54,7 @@ class Change extends Model {
         ];
     }
 
-    public function getUnique() {
+    public function getUniques(): array {
         return [
             [ 'log_id', 'object_class', 'object_id' ]
         ];

@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <https://github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -12,7 +12,8 @@ class DataAdapterProviderSql implements AdapterProvider {
         'MYSQL'     => 'equal\data\adapt\DataAdapterProviderSqlMySql',
         'MARIADB'   => 'equal\data\adapt\DataAdapterProviderSqlMySql',
         'SQLSRV'    => 'equal\data\adapt\DataAdapterProviderSqlSqlSrv',
-        'SQLITE'    => 'equal\data\adapt\DataAdapterProviderSqlSqlite'
+        'SQLITE'    => 'equal\data\adapt\DataAdapterProviderSqlSqlite',
+        'POSTGRESQL' => 'equal\data\adapt\DataAdapterProviderSqlPostgreSql'
     ];
 
     /**

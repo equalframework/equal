@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -10,6 +10,8 @@ namespace equal\error;
 use equal\organic\Service;
 
 class Reporter extends Service {
+
+    private const PHP_LEGACY_STRICT_ERROR = 2048;
 
     private $debug_mode;
     private $debug_level;
@@ -47,10 +49,33 @@ class Reporter extends Service {
         $this->debug_level = (defined('DEBUG_LEVEL'))?constant('DEBUG_LEVEL'):0;
         // ::errorHandler() will deal with errors and debug messages depending on debug source value
         ini_set('display_errors', 1);
-        // use QN_REPORT_x for reporting, E_ERROR for fatal errors only, E_ALL for all errors
+        // use EQ_REPORT_x for reporting, E_ERROR for fatal errors only, E_ALL for all errors
         error_reporting($this->debug_level);
         set_error_handler(__NAMESPACE__."\Reporter::errorHandler");
         set_exception_handler(__NAMESPACE__."\Reporter::uncaughtExceptionHandler");
+        register_shutdown_function(__NAMESPACE__."\Reporter::shutdownHandler");
+    }
+
+    public static function shutdownHandler() {
+        $error = error_get_last();
+
+        if(!$error || !in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+            return;
+        }
+
+        $instance = self::getInstance();
+
+        $instance->log(
+            EQ_REPORT_FATAL,
+            $error['message'],
+            [
+                'class'    => '',
+                'function' => '[shutdown]',
+                'file'     => $error['file'],
+                'line'     => $error['line'],
+                'stack'    => []
+            ]
+        );
     }
 
     /**
@@ -87,7 +112,7 @@ class Reporter extends Service {
             $trace['line'] = $exception->getLine();
             // #memo - $backtrace may contain non json-encodable objects (which would lead to an error when calling json_encode)
             $trace['stack'] = self::filterOutObjects($backtrace);
-            $instance->log(QN_REPORT_ERROR, $msg, $trace);
+            $instance->log(EQ_REPORT_ERROR, $msg, $trace);
         }
     }
 
@@ -138,7 +163,7 @@ class Reporter extends Service {
                     $code = EQ_REPORT_WARNING;
                     break;
                 }
-            case E_STRICT:
+            case self::PHP_LEGACY_STRICT_ERROR:
             case E_DEPRECATED:
                 $code = EQ_REPORT_INFO;
                 break;
@@ -195,8 +220,8 @@ class Reporter extends Service {
             'thread_id'     => $this->thread_id,
             'time'          => date('c', (int) $microtime),
             'mtime'         => sprintf('%06d', ($microtime - floor($microtime)) * 1e6),
-            'level'         => qn_debug_code_name($code),
-            'mode'          => qn_debug_mode_name($mode),
+            'level'         => eq_debug_code_name($code),
+            'mode'          => eq_debug_mode_name($mode),
             'class'         => (isset($trace['class'])) ? $trace['class'] : '',
             'function'      => (isset($trace['function'])) ? (strlen($trace['function'])?$trace['function'].'()':'[main]') : '',
             'file'          => (isset($trace['file'])) ? $trace['file'] : '',
@@ -276,24 +301,24 @@ class Reporter extends Service {
     }
 
     public function fatal($msg) {
-        $this->log(QN_REPORT_FATAL, $msg, self::getTrace(1));
+        $this->log(EQ_REPORT_FATAL, $msg, self::getTrace(1));
         die('fatal_error');
     }
 
     public function error($msg) {
-        $this->log(QN_REPORT_ERROR, $msg, self::getTrace(1));
+        $this->log(EQ_REPORT_ERROR, $msg, self::getTrace(1));
     }
 
     public function warning($msg) {
-        $this->log(QN_REPORT_WARNING, $msg, self::getTrace(1));
+        $this->log(EQ_REPORT_WARNING, $msg, self::getTrace(1));
     }
 
     public function info($msg) {
-        $this->log(QN_REPORT_INFO, $msg, self::getTrace(1));
+        $this->log(EQ_REPORT_INFO, $msg, self::getTrace(1));
     }
 
     public function debug($msg) {
-        $this->log(QN_REPORT_DEBUG, $msg, self::getTrace(1));
+        $this->log(EQ_REPORT_DEBUG, $msg, self::getTrace(1));
     }
 
 }

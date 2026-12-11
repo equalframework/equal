@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -45,7 +45,7 @@ class EntityMapping extends Model {
                 'type'              => 'one2many',
                 'foreign_object'    => 'core\import\ColumnMapping',
                 'foreign_field'     => 'entity_mapping_id',
-                'description'       => 'Mapping configurations defining how to import data to eQual entity.'
+                'description'       => 'Column mappings applied when importing the target entity.'
             ]
 
         ];

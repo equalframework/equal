@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -153,7 +153,6 @@ class Entity {
         }
     }
 
-
     private function updateMethodCode(ReflectionClass $class, string $methodName, string $newCode) {
         try {
             $file = $class->getFileName();
@@ -200,9 +199,6 @@ class Entity {
             throw $e;
         }
     }
-
-
-
 
     private function arrayExport($array, $indent_spaces = 4, $pad_indents = 0, $ignore_first_indent = false) {
         if (!is_array($array)) {

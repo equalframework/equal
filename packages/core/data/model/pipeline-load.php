@@ -1,30 +1,35 @@
 <?php
-namespace core\pipeline;
-use equal;
-use equal\php\Context;
+/*
+    This file is part of the eQual framework <http://www.github.com/equalframework/equal>
+    Some Rights Reserved, eQual framework, 2010-2026
+    Original author(s): Cédric FRANCOYS
+    Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
+*/
 
-list($params, $providers) = eQual::announce([
-    'description' => "Load a full pipeline with its nodes, metadata, links and parameters.",
-    'params' => [
+[$params, $providers] = eQual::announce([
+    'description'   => "Load a full pipeline with its nodes, metadata, links and parameters.",
+    'params'        => [
         'name' => [
-            'description' => "Pipeline name",
-            'type' => 'string',
-            'required' => true
+            'type'          => 'string',
+            'description'   => "Pipeline name",
+            'required'      => true
         ]
     ],
-    'response' => [
+    'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'utf-8',
         'accept-origin' => '*'
     ],
-    'providers' => ['context']
+    'providers'     => ['context']
 ]);
 
-/** @var Context $context */
-$context = $providers['context'];
+/**
+ * @var \equal\php\Context $context
+ */
+['context' => $context] = $providers;
 
 // Step 1: Get pipeline by name
-$pipelineList = \eQual::run('get', 'model_collect', [
+$pipelineList = eQual::run('get', 'model_collect', [
     'entity' => 'core\\pipeline\\Pipeline',
     'domain' => [['name', '=', $params['name']]],
     'fields' => ['id', 'name', 'nodes_ids'],
@@ -49,7 +54,7 @@ $result = [
 ];
 
 // Step 2: Load all nodes
-$nodes = \eQual::run('get', 'model_collect', [
+$nodes = eQual::run('get', 'model_collect', [
     'entity' => 'core\\pipeline\\Node',
     'domain' => [['id', 'in', $nodes_ids]],
     'fields' => [
@@ -62,7 +67,7 @@ $nodes = \eQual::run('get', 'model_collect', [
 ], true);
 
 // Step 3: Load Meta for nodes
-$metaList = \eQual::run('get', 'model_collect', [
+$metaList = eQual::run('get', 'model_collect', [
     'entity' => 'core\\Meta',
     'domain' => [['reference', 'in', array_map(fn($id) => 'node.' . $id, $nodes_ids)]],
     'fields' => ['reference', 'value'],
@@ -94,7 +99,7 @@ foreach ($nodes as $node) {
 // Step 5: Load links
 $linkIds = array_unique($linkIds);
 if (!empty($linkIds)) {
-    $links = \eQual::run('get', 'model_collect', [
+    $links = eQual::run('get', 'model_collect', [
         'entity' => 'core\\pipeline\\NodeLink',
         'domain' => [['id', 'in', $linkIds]],
         'fields' => ['id', 'reference_node_id', 'source_node_id', 'target_node_id', 'target_param'],
@@ -106,7 +111,7 @@ if (!empty($linkIds)) {
 // Step 6: Load parameters
 $paramIds = array_unique($paramIds);
 if (!empty($paramIds)) {
-    $params = \eQual::run('get', 'model_collect', [
+    $params = eQual::run('get', 'model_collect', [
         'entity' => 'core\\pipeline\\Parameter',
         'domain' => [['id', 'in', $paramIds]],
         'fields' => ['id', 'node_id', 'param', 'value'],
@@ -121,6 +126,7 @@ if (!empty($paramIds)) {
     $result['parameters'] = $params;
 }
 
-$context->httpResponse()
+$context
+    ->httpResponse()
     ->body($result)
     ->send();

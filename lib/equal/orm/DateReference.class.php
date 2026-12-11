@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -209,8 +209,8 @@ class DateReference {
                                         elseif($index === 'last') {
                                             $start = $dates[count($dates) - 1];
                                         }
-                                        else {
-                                            $start = $dates[$index - 1];
+                                        elseif(is_numeric($index) && isset($dates[(int) $index - 1])) {
+                                            $start = $dates[(int) $index - 1];
                                         }
                                     }
                                     break;

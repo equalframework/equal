@@ -1,68 +1,72 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
-use equal\orm\Collections;
 
 [$params, $providers] = eQual::announce([
     'description'   => "Transform an object being edited in a view, according to the onchange method of the entity, if any.",
+    'params'        => [
+        'entity' => [
+            'type'          => 'string',
+            'description'   => 'Full name (including namespace) of the class to return (e.g. \'core\\User\').',
+            'required'      => true
+        ],
+        'id' => [
+            'type'          => 'integer',
+            'description'   => 'Unique identifier of the object being edited.',
+            'default'       => 0
+        ],
+        'view_id' => [
+            'type'          => 'string',
+            'description'   => 'The identifier of the view <type.name>.',
+            'default'       => 'form.default'
+        ],
+        'changes' => [
+            'type'          => 'array',
+            'description'   => 'Associative array holding the fields whose values have been changed, with their related values.',
+            'default'       => []
+        ],
+        'values' => [
+            'type'          => 'array',
+            'description'   => 'Copy of the (partial) object being edited with original value.',
+            'default'       => []
+        ],
+        'lang' => [
+            'type'          => 'string',
+            'description'   => 'Specific language for multilang field.',
+            'default'       => constant('DEFAULT_LANG')
+        ]
+    ],
+    'access'        => [
+        'visibility'    => 'protected'
+    ],
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'UTF-8',
         'accept-origin' => '*'
     ],
-    'params'        => [
-        'entity' =>  [
-            'description'   => 'Full name (including namespace) of the class to return (e.g. \'core\\User\').',
-            'type'          => 'string',
-            'required'      => true
-        ],
-        'view_id' =>  [
-            'description'   => 'The identifier of the view <type.name>.',
-            'type'          => 'string',
-            'default'       => 'form.default'
-        ],
-        'changes' =>  [
-            'description'   => 'Associative array holding the fields whose values have been changed, with their related values.',
-            'type'          => 'array',
-            'default'       => []
-        ],
-        'values' =>  [
-            'description'   => 'Copy of the (partial) object being edited with original value.',
-            'type'          => 'array',
-            'default'       => []
-        ],
-        'lang' => [
-            'description '  => 'Specific language for multilang field.',
-            'type'          => 'string',
-            'default'       => constant('DEFAULT_LANG')
-        ]
-    ],
     'constants'     => ['DEFAULT_LANG'],
-    'access'        => [
-        'visibility'        => 'protected'
-    ],
     'providers'     => ['context', 'orm', 'adapt']
 ]);
 
 /**
- * @var \equal\php\Context               $context
- * @var \equal\orm\ObjectManager         $orm
- * @var \equal\data\DataAdapterProvider  $dap
+ * @var \equal\php\Context                      $context
+ * @var \equal\orm\ObjectManager                $orm
+ * @var \equal\data\adapt\DataAdapterProvider   $dap
  */
-list($context, $orm, $dap) = [$providers['context'], $providers['orm'], $providers['adapt']];
+['context' => $context, 'orm' => $orm, 'adapt' => $dap] = $providers;
 
-/** @var \equal\data\adapt\DataAdapter */
+/** @var \equal\data\adapt\DataAdapter $adapter */
 $adapter = $dap->get('json');
 
 $result = [];
 
 $model = $orm->getModel($params['entity']);
 if(!$model) {
-    throw new Exception("unknown_entity", QN_ERROR_INVALID_PARAM);
+    throw new Exception("unknown_entity", EQ_ERROR_INVALID_PARAM);
 }
 
 if(method_exists($params['entity'], 'onchange')) {
@@ -113,11 +117,17 @@ if(method_exists($params['entity'], 'onchange')) {
         }
     }
 
+    // use the current object id so uniqueness validation does not conflict with the object itself
+    $object_id = (int) ($params['id'] ?: ($values['id'] ?? 0));
+
+    $self = null;
+    if(is_a($params['entity'], \equal\orm\Model::class, true)) {
+        $self = $params['entity']::ids($object_id > 0 ? [$object_id] : [])->read(['state'])->lang($params['lang']);
+    }
+
     // inject parameters based on the target method signature
 
-    /** @var ReflectionMethod */
     $method = new ReflectionMethod($params['entity'], 'onchange');
-    /** @var ReflectionParameter */
     $parameters = $method->getParameters();
 
     $args = [];
@@ -139,44 +149,97 @@ if(method_exists($params['entity'], 'onchange')) {
             $args[] = $params['view_id'];
         }
         elseif($param_name == 'self') {
-            // #todo - should we add object id to the params ?
-            $factory = Collections::getInstance();
-            $c = $factory->create($params['entity']);
-            $c->lang($params['lang']);
-            $args[] = $c;
+            $args[] = $self;
         }
     }
 
     $result = $params['entity']::onchange(...$args);
 
-    // adapt resulting values to json
-    foreach($result as $field => $value) {
-        // leave array untouched (not an ORM type)
-        if(is_array($value)) {
+    $ui_properties = array_flip(['value', 'domain', 'selection', 'visible', 'readonly', 'required', 'errors']);
+    $isUiDescriptor = static fn($value) => is_array($value) && array_intersect_key($value, $ui_properties);
+
+    // validate only values explicitly returned by onchange; UI-only descriptors without a value are ignored
+    $validation_values = [];
+    foreach($result as $field => $field_result) {
+        $is_descriptor = $isUiDescriptor($field_result);
+        if($is_descriptor && !array_key_exists('value', $field_result)) {
             continue;
         }
-        // convert objects to arrays (for supporting values retrieved as sub-objects)
-        if(is_object($value)) {
-            if(is_subclass_of($value, 'equal\orm\Model')) {
-                $result[$field] = $value->toArray();
-            }
-            else {
-                $result[$field] = serialize($value);
-            }
+
+        $f = $model->getField($field);
+        if(!$f) {
+            continue;
         }
-        else {
-            $f = $model->getField($field);
-            if(!$f) {
-                trigger_error('APP::invalid field '.$field, EQ_REPORT_WARNING);
+        $value = $is_descriptor ? $field_result['value'] : $field_result;
+        $result_type = $f->getDescriptor()['result_type'];
+
+        // ORM validation expects relation identifiers, while onchange may return ORM objects for the UI
+        if($value instanceof \equal\orm\Model) {
+            $value = $value->toArray();
+        }
+        elseif($value instanceof \equal\orm\Collection) {
+            $value = $value->ids();
+        }
+        elseif(is_object($value)) {
+            continue;
+        }
+
+        if($result_type === 'many2one' && is_array($value) && array_key_exists('id', $value)) {
+            $value = $value['id'];
+        }
+
+        // optional empty strings are equivalent to null for ORM validation, but remain unchanged in the UI result
+        if($value === '' && in_array($result_type, ['string', 'text'])) {
+            $value = null;
+        }
+
+        $validation_values[$field] = $value;
+    }
+
+    if($validation_values) {
+        $errors = $orm->validate($params['entity'], $self->ids(), $validation_values, true);
+        foreach(reset($errors) ?: [] as $field => $field_errors) {
+            if(!array_key_exists($field, $result)) {
+                $result[$field] = ['errors' => (object) $field_errors];
                 continue;
             }
-            // adapt received values based on their type (as defined in schema)
-            $result[$field] = $adapter->adaptOut($value, $f->getUsage());
+            if(!$isUiDescriptor($result[$field])) {
+                $result[$field] = ['value' => $result[$field]];
+            }
+            $result[$field]['errors'] = (object) array_merge((array) ($result[$field]['errors'] ?? []), $field_errors);
         }
     }
 
+    // adapt direct values and descriptor values to json
+    foreach($result as $field => &$field_result) {
+        $is_descriptor = $isUiDescriptor($field_result);
+        if(($is_descriptor && !array_key_exists('value', $field_result)) || (!$is_descriptor && is_array($field_result))) {
+            continue;
+        }
+        $value = $is_descriptor ? $field_result['value'] : $field_result;
+        if(is_array($value)) {
+            continue;
+        }
+        if($value instanceof \equal\orm\Model) {
+            $value = $value->toArray();
+        }
+        elseif(is_object($value)) {
+            $value = serialize($value);
+        }
+        elseif($f = $model->getField($field)) {
+            $value = $adapter->adaptOut($value, $f->getUsage());
+        }
+        else {
+            trigger_error('APP::invalid field '.$field, EQ_REPORT_WARNING);
+        }
+
+        $field_result = $is_descriptor ? array_merge($field_result, ['value' => $value]) : $value;
+    }
+    unset($field_result);
+
 }
 
-$context->httpResponse()
-        ->body($result)
-        ->send();
+$context
+    ->httpResponse()
+    ->body($result)
+    ->send();

@@ -3,35 +3,50 @@
     "plural": "Logs",
     "description": "",
     "model": {
-        "created": {
-            "label": "Creado",
-            "description": "Fecha de creación.",
-            "help": ""
+        "locked": {
+            "label": "Bloqueado el",
+            "description": "Fecha y hora del bloqueo exclusivo del objeto.",
+            "help": "Este valor se establece al bloquear el objeto."
+        },
+        "lock": {
+            "label": "Token de bloqueo",
+            "description": "Token del bloqueo exclusivo del objeto.",
+            "help": "Este valor identifica el bloqueo exclusivo actual."
+        },
+        "date": {
+            "label": "Fecha",
+            "description": "Fecha y hora de creación de la entrada de registro.",
+            "help": "Este valor indica cuándo se creó la entrada de registro."
         },
         "user_id": {
             "label": "Usuario",
             "description": "Usuario que realizó la acción.",
-            "help": ""
+            "help": "Este valor identifica al usuario que realizó la operación."
         },
         "object_class": {
             "label": "Clase",
             "description": "Clase de entidad con la que está relacionada esta entrada.",
-            "help": ""
+            "help": "Este valor indica la clase de entidad afectada por la operación."
         },
         "object_id": {
             "label": "Identificador",
             "description": "Identificador del objeto objetivo (de la clase dada).",
-            "help": ""
+            "help": "Este valor identifica el objeto afectado dentro de su clase."
         },
-        "value": {
-            "label": "Valor",
-            "description": "Cambios (nuevos valores) realizados en el objeto, si los hay.",
-            "help": "Representación JSON de los nuevos valores(diff) del objeto (si se han realizado cambios)."
+        "changes_ids": {
+            "label": "Cambios",
+            "description": "Valores anteriores y nuevos aplicados al objeto.",
+            "help": "Esta lista contiene los cambios asociados a la entrada de registro."
         },
-        "name": {
-            "label": "Nombre",
-            "description": "El nombre de la acción realizada en el objeto de destino (\\'create\\', \\'update\\', \\'delete\\' o cualquier valor personalizado).",
-            "help": ""
+        "history": {
+            "label": "Historial",
+            "description": "Historial textual de los cambios realizados en el objeto.",
+            "help": "Este valor se calcula a partir de los cambios asociados al registro."
+        },
+        "action": {
+            "label": "Acción",
+            "description": "Acción realizada en el objeto de destino.",
+            "help": "Este valor identifica la operación registrada, como crear, actualizar o eliminar."
         }
     },
     "view": {

@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -9,17 +9,17 @@
 use equal\orm\Field;
 use equal\orm\ObjectManager;
 
-list($params, $providers) = eQual::announce([
+[$params, $providers] = eQual::announce([
     'description'   => "Returns the schema of given class (model) in JSON",
     'params'        => [
-        'entity' =>  [
-            'description'   => 'Full name (including namespace) of the class to return (e.g. \'core\\User\').',
+        'entity' => [
             'type'          => 'string',
+            'description'   => 'Full name (including namespace) of the class to return (e.g. \'core\\User\').',
             'required'      => true
         ],
         'domain' => [
-            'description'   => 'Criterias that results have to match (series of conjunctions)',
             'type'          => 'array',
+            'description'   => 'Criterias that results have to match (series of conjunctions)',
             'default'       => []
         ]
     ],
@@ -32,13 +32,13 @@ list($params, $providers) = eQual::announce([
 ]);
 
 /**
- * @var \equal\php\Context               $context
- * @var \equal\orm\ObjectManager         $orm
- * @var \equal\data\DataAdapterProvider  $dap
+ * @var \equal\php\Context                      $context
+ * @var \equal\orm\ObjectManager                $orm
+ * @var \equal\data\adapt\DataAdapterProvider   $dap
  */
-list($context, $orm, $dap) = [$providers['context'], $providers['orm'], $providers['adapt']];
+['context' => $context, 'orm' => $orm, 'adapt' => $dap] = $providers;
 
-/** @var \equal\data\adapt\DataAdapter */
+/** @var \equal\data\adapt\DataAdapter $adapter */
 $adapter = $dap->get('json');
 
 
@@ -89,24 +89,24 @@ if(ctype_lower(substr($file, 0, 1))) {
 if(!count($data)) {
     $model = $orm->getModel($params['entity']);
     if(!is_object($model)) {
-        throw new Exception("unknown_entity", QN_ERROR_UNKNOWN_OBJECT);
+        throw new Exception("unknown_entity", EQ_ERROR_UNKNOWN_OBJECT);
     }
     // get the complete schema of the object (including special fields)
     $schema = $model->getSchema();
 
     // retrieve parent class
     $data = [
-        'name'          => $model->getName(),
-        'description'   => $model->getDescription(),
+        'name'          => $model::getName(),
+        'description'   => $model::getDescription(),
         'parent'        => get_parent_class($model),
         'root'          => ObjectManager::getObjectRootClass($params['entity']),
-        'table'         => $model->getTable(),
-        'link'          => $model->getLink(),
+        'table'         => $model::getModelTable(),
+        'link'          => $model::getLink(),
         'fields'        => $schema
     ];
 
     if(method_exists($model, 'getUnique')) {
-        $data['unique'] = $model->getUnique();
+        $data['unique'] = $model->getUniques();
     }
 
     if(method_exists($model, 'getDefaults')) {
@@ -122,8 +122,6 @@ if(!count($data)) {
             elseif(is_string($default_value) && strpos($default_value, '::')) {
                 list($class_name, $method_name) = explode('::', $default_value);
                 if(method_exists($class_name, $method_name)) {
-                    /** @var \equal\orm\ObjectManager */
-                    $orm = $container->get('orm');
                     $default_value = $orm->callonce($class_name, $method_name);
                 }
             }
@@ -135,6 +133,7 @@ if(!count($data)) {
 }
 
 
-$context->httpResponse()
-        ->body($data)
-        ->send();
+$context
+    ->httpResponse()
+    ->body($data)
+    ->send();

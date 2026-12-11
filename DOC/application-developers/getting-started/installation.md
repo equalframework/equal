@@ -255,28 +255,25 @@ $ ./equal.run --do=test_fs-consistency
 
 #### Backend config
 
-eQual expects an optional root config file in the `/config` directory.
+eQual loads its instance configuration from `config/config.json` and from supported environment variables.
 
-To create and customize your config file, start by creating `config.json`:
-
-```bash
-$ touch config/config.json
-```
-To write to your config file, type the following command
+The recommended approach is to generate `config/config.json` with the configuration controller:
 
 ```bash
-$ vi config.json
+$ ./equal.run --do=core_config_generate --scheme=https --domain_name=equal.example.com --dbms=MYSQL --db_host=127.0.0.1 --db_port=3306 --db_name=equal --db_username=root --db_password=change-me
 ```
 
-As an alternative, you can also use one of the example config files, by copying
+The controller creates a new configuration file and generates unique random values for `AUTH_SECRET_KEY` and `CIPHER_KEY`. It refuses to overwrite an existing `config/config.json` file. Keep this file outside version control and do not reuse its secrets across installations.
+
+For a manual configuration, `AUTH_SECRET_KEY` has no built-in default. It must be provided either in `config/config.json` or through the `EQ_AUTH_SECRET_KEY` environment variable. Generate it with a cryptographically secure random source, for example:
 
 ```bash
-$ cp config-example_mysql.json config.json
+$ php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
 ```
 
-Here is a minimalist `config.json` that you can adapt according to your environment:
+When storing the value in `config/config.json`, replace the placeholder below with the generated 64-character hexadecimal value:
 
-```php
+```json
 {
     "DB_DBMS": "MYSQL",
     "DB_HOST": "127.0.0.1",
@@ -284,9 +281,18 @@ Here is a minimalist `config.json` that you can adapt according to your environm
     "DB_USER": "root",
     "DB_PASSWORD": "test",
     "DB_NAME": "equal",
-    "DB_CHARSET": "UTF8"
+    "DB_CHARSET": "UTF8",
+    "AUTH_SECRET_KEY": "<generated-64-character-hex-value>"
 }
 ```
+
+Alternatively, omit `AUTH_SECRET_KEY` from `config/config.json` and provide it to every PHP process through the environment:
+
+```bash
+$ export EQ_AUTH_SECRET_KEY="$(php -r 'echo bin2hex(random_bytes(32));')"
+```
+
+Persist that environment value in the application secret manager or service configuration. If the key is missing or empty, authentication token signing and verification fail. Changing it invalidates all existing authentication tokens.
 
 If you are under a docker environment, replace the DB_HOST value with `equal_db`.
 

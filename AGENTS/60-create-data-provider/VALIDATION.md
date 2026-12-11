@@ -14,23 +14,23 @@
 - [ ] No duplicate retrieval logic was added when reusable providers exist.
 - [ ] No unrelated actions or other data providers were modified.
 
-## JSON Schema Validation
+## Announcement Metadata Validation
 
-Validate the data provider definition using the controller action schema:
+Validate the data provider definition through eQual's `announce` mechanism. Package-wide announcement validation is available through `core_test_package_controllers-consistency`; direct `core_json-validate` remains available for a focused single-controller check.
 
 - [ ] **Data provider schema validation**: Use schema `urn:equal:json-schema:core:controller.action`
 
 **Validation procedure**:
-1. Extract the `eQual::announce()` metadata array from the PHP file through `php run.php --do={package}_{path}_{provider} --announce=true` to get the JSON representation of the data provider definition.
-2. Convert the metadata to JSON representation
-3. Run `php run.php --get=core_json-validate` with:
+1. Build the controller name from the file path: `packages/{package}/data/{path}/{provider}.php` becomes `{package}_{path_with_underscores}_{provider}`; omit the path segment when the file is directly under `data/`.
+2. Do not parse the PHP data provider file manually.
+3. Ask eQual for the `eQual::announce()` metadata through `./equal.run --get={controller} --announce=true`; this returns the provider contract without executing the retrieval logic after `eQual::announce()`.
+4. Use the returned `announcement` metadata as JSON representation.
+5. Validate the returned metadata with `core_json-validate`:
    - `--json` parameter: the metadata as JSON string
    - `--schema_id` parameter: `urn:equal:json-schema:core:controller.action`
    - Confirm: no validation errors returned
-4. See `AGENTS/00-general/VALIDATION-SCHEMAS.md` for detailed procedures
+   - Avoid embedding the JSON representation directly in a shell command; see `AGENTS/00-general/POWERSHELL.md` for PowerShell-safe handling
+6. See `AGENTS/00-general/VALIDATION-SCHEMAS.md` for detailed procedures
 
-**Required fields in metadata**:
-- `type`: "get" indicating retriever/data provider
-- `name`: Name of the data provider
-- `package_name`: Package the provider belongs to
+**Expected metadata**:
 - `description`: Clear description of what data is returned

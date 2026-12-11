@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -44,13 +44,13 @@ class Permission extends Model {
             'domain' => [
                 'deprecated'        => "use `getRole()` for each specific Model",
                 'type'              => 'string',
-                'description'       => "JSON value of the constraints domain (ex. ['creator', '=', '1'])",
+                'description'       => 'JSON constraint domain applied by this permission.',
                 'default'           => NULL
             ],
 
             'object_id' => [
                 'type'              => 'integer',
-                'description'       => "Identifier of the specific object on which the permission applies."
+                'description'       => 'Identifier of the object this permission applies to.'
             ],
 
             'group_id' => [
@@ -70,7 +70,7 @@ class Permission extends Model {
 
             'rights' => [
                 'type' 	            => 'integer',
-                'description'       => "Rights binary mask (1: CREATE, 2: READ, 4: WRITE, 8: DELETE, 16: MANAGE)",
+                'description'       => 'Binary mask of the granted access rights.',
                 'dependents'        => ['rights_txt']
             ],
 
@@ -94,7 +94,7 @@ class Permission extends Model {
         if($rights & EQ_R_READ) {
             $result[] = 'read';
         }
-        if($rights & EQ_R_WRITE) {
+        if($rights & EQ_R_UPDATE) {
             $result[] = 'write';
         }
         if($rights & EQ_R_DELETE) {
@@ -107,7 +107,7 @@ class Permission extends Model {
         return implode(', ', $result);
     }
 
-    public static function calcRightsTxt($self) {
+    protected static function calcRightsTxt($self) {
         $result = [];
         $self->read(['rights']);
         foreach($self as $id => $permission) {
@@ -144,7 +144,7 @@ class Permission extends Model {
         }
 
         // Check MANAGE right on Permission class
-        return $access->hasRight(self::getType(), EQ_R_MANAGE);
+        return $access->hasRight(EQ_R_MANAGE, self::getType());
     }
 
     protected static function cancreate($self) {

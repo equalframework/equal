@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -48,7 +48,7 @@ final class DBManipulatorMySQL extends DBManipulator {
      */
     public function connect($auto_select=true) {
         $result = false;
-        if($this->canConnect($this->host, $this->port)) {
+        if($this->canConnect()) {
             if($auto_select) {
                 if($this->dbms_handler = mysqli_connect($this->host, $this->user_name, $this->password, $this->db_name, $this->port)) {
                     if($result = $this->select($this->db_name)) {
@@ -81,8 +81,7 @@ final class DBManipulatorMySQL extends DBManipulator {
     /**
      * Close the DBMS connection
      *
-     * @return   integer   Status of the close function call
-     * @access   public
+     * @return true
      */
     public function disconnect() {
         if(isset($this->dbms_handler)) {
@@ -92,7 +91,20 @@ final class DBManipulatorMySQL extends DBManipulator {
                 $member->disconnect();
             }
         }
+        $this->transaction_active = false;
         return true;
+    }
+
+    protected function doBeginTransaction() {
+        return mysqli_begin_transaction($this->dbms_handler);
+    }
+
+    protected function doCommitTransaction() {
+        return mysqli_commit($this->dbms_handler);
+    }
+
+    protected function doRollbackTransaction() {
+        return mysqli_rollback($this->dbms_handler);
     }
 
     public function createDatabase($db_name) {
@@ -259,9 +271,9 @@ final class DBManipulatorMySQL extends DBManipulator {
     /**
      * Sends a SQL query.
      *
-     * @param string The query to send to the DBMS.
-     *
-     * @return resource Returns a resource identifier or -1 if the query was not executed correctly.
+     * @param string $query
+     * @return bool|mixed|\mysqli_result|void
+     * @throws \Exception
      */
     public function sendQuery($query) {
         trigger_error("SQL::$query", QN_REPORT_DEBUG);
@@ -313,15 +325,8 @@ final class DBManipulatorMySQL extends DBManipulator {
         return mysqli_fetch_array($result, MYSQLI_ASSOC);
     }
 
-    /**
-     * Escapes a string containing the name of an object's field to match the SQL notation : `table`.`field` or `field`
-     *
-     * @param string $field_name
-     * @return string
-     */
-    private static function escapeFieldName($field_name) {
-        $parts = explode('.', str_replace('`', '', $field_name));
-        return (count($parts) > 1)?"`{$parts[0]}`.`{$parts[1]}`":"`{$parts[0]}`";
+    protected static function escapeIdentifier($identifier) {
+        return '`' . str_replace('`', '``', (string) $identifier) . '`';
     }
 
     /**
@@ -356,9 +361,10 @@ final class DBManipulatorMySQL extends DBManipulator {
             }
             // value is any other kind of string
             else {
-                if(substr($value, 0, 3) == "h0x") {
+                $hex = self::extractBinaryHexadecimalValue($value);
+                if(!is_null($hex)) {
                     // hexadecimal string that must be stored as a binary value
-                    $result = "UNHEX('".substr($value, 3)."')";
+                    $result = "UNHEX('".$hex."')";
                 }
                 else {
                     // regular string that must be escaped
@@ -498,7 +504,7 @@ final class DBManipulatorMySQL extends DBManipulator {
                 $order = [$order => 'ASC'];
             }
             foreach($order as $field => $sort) {
-                $order_clause[] = self::escapeFieldName($field).' '.$sort;
+                $order_clause[] = self::escapeFieldName($field).' '.self::normalizeSortDirection($sort);
             }
             $sql .= ' ORDER BY '.implode(',', $order_clause);
         }
@@ -536,6 +542,8 @@ final class DBManipulatorMySQL extends DBManipulator {
      * So we use LOCK TABLES and UNLOCK TABLES to make sure no change occurs between update and read.
      */
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
+        $this->assertNoActiveTransaction(__METHOD__);
+
         $res = null;
         $this->sendQuery('LOCK TABLES `'.$table.'` WRITE;');
         try {

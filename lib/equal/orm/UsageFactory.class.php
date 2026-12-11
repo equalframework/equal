@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -20,6 +20,7 @@ use equal\orm\usages\{
         UsageLocale,
         UsageNumber,
         UsagePassword,
+        UsageSecret,
         UsagePhone,
         UsageText,
         UsageUri,
@@ -38,7 +39,7 @@ class UsageFactory {
 
     /**
      * Creates an instance of a Usage object based on a usage string descriptor.
-     * @param string $usage     String representation of the usage (not an Usage instance).
+     * @param string $str_usage     String representation of the usage (not an Usage instance).
      */
     public static function create(string $str_usage): Usage {
         // split parts and check usage string consistency
@@ -82,7 +83,7 @@ class UsageFactory {
                 $usageInstance = new UsageArray($str_usage);
                 break;
             case 'binary':
-            // #deprecated - `file` shouldn't be used, use 'binary' instead (for files, consider using `documents\Document` entity)
+            // #deprecated - `file` shouldn't be used, use 'binary' instead
             case 'file':
             // #memo - image is an usage of its own, but is handled as binary
             case 'image':
@@ -114,6 +115,9 @@ class UsageFactory {
                 break;
             case 'password':
                 $usageInstance = new UsagePassword($str_usage);
+                break;
+            case 'secret':
+                $usageInstance = new UsageSecret($str_usage);
                 break;
             case 'phone':
                 $usageInstance = new UsagePhone($str_usage);

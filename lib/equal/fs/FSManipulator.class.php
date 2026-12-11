@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -758,8 +758,7 @@ class FSManipulator {
      *
      * @param string $path The full file path (including the filename) to validate and prepare.
      *
-     * @throws Exception If the path is invalid, if a non-directory exists in the parent path,
-     *                   or if the directories cannot be created.
+     * @throws \Exception If the path is invalid, if a non-directory exists in the parent path, or if the directories cannot be created.
      */
     public static function assertPath(string $path): void {
         if (!self::isValidPath($path)) {
@@ -808,6 +807,7 @@ class FSManipulator {
 
 
     public static function getSanitizedName($file_name) {
+        // #todo - user TextTransformer::toAscii
         // note: remember to maintain current file charset to UTF-8 !
         $ascii = array(
             'Š'=>'S', 'š'=>'s', 'Ð'=>'Dj','Ž'=>'Z', 'ž'=>'z', 'À'=>'A', 'Á'=>'A', 'Â'=>'A', 'Ã'=>'A', 'Ä'=>'A',
@@ -816,14 +816,14 @@ class FSManipulator {
             'Ú'=>'U', 'Û'=>'U', 'Ü'=>'U', 'Ý'=>'Y', 'Þ'=>'B', 'ß'=>'Ss','à'=>'a', 'á'=>'a', 'â'=>'a', 'ã'=>'a',
             'ä'=>'a', 'å'=>'a', 'æ'=>'a', 'ç'=>'c', 'è'=>'e', 'é'=>'e', 'ê'=>'e', 'ë'=>'e', 'ì'=>'i', 'í'=>'i',
             'î'=>'i', 'ï'=>'i', 'ð'=>'o', 'ñ'=>'n', 'ń'=>'n', 'ò'=>'o', 'ó'=>'o', 'ô'=>'o', 'õ'=>'o', 'ö'=>'o',
-            'ø'=>'o', 'ù'=>'u', 'ú'=>'u', 'û'=>'u', 'ü'=>'u', 'ý'=>'y', 'ý'=>'y', 'þ'=>'b', 'ÿ'=>'y', 'ƒ'=>'f',
-            'ă'=>'a', 'î'=>'i', 'â'=>'a', 'ș'=>'s', 'ț'=>'t', 'Ă'=>'A', 'Î'=>'I', 'Â'=>'A', 'Ș'=>'S', 'Ț'=>'T'
+            'ø'=>'o', 'ù'=>'u', 'ú'=>'u', 'û'=>'u', 'ü'=>'u', 'ý'=>'y', 'þ'=>'b', 'ÿ'=>'y', 'ƒ'=>'f', 'ă'=>'a',
+            'ș'=>'s', 'ț'=>'t', 'Ă'=>'A', 'Ș'=>'S', 'Ț'=>'T'
         );
         $value = str_replace(array_keys($ascii), array_values($ascii), $file_name);
         // remove all non-quote-space-alphanum-dash chars
-        $value = preg_replace('/[^\'\s-a-z0-9]/i', '', $value);
+        $value = preg_replace('/[^\'\sa-z0-9-]/i', '', $value);
         // replace spaces, dashes and quotes with underscores
-        $value = preg_replace('/[\s-\']+/', '_', $value);
+        $value = preg_replace('/[\s\'-]+/', '_', $value);
         // trim the end of the string
         $value = trim($value, '.-_');
 
@@ -871,13 +871,13 @@ class FSManipulator {
         $f_pos = 0;
         $list_directoies = array();
         $list_files = array();
-        while ($node = readdir($dir)) {
-            if ($node != '.' && $node != '..') {
-                if (is_dir($dir_name.'/'.$node)) {
+        while($node = readdir($dir)) {
+            if($node != '.' && $node != '..') {
+                if(is_dir($dir_name.'/'.$node)) {
                     $list_directoies[$d_pos] = $node;
                     ++$d_pos;
                 }
-                else{
+                else {
                     $list_files[$f_pos] = $node;
                     ++$f_pos;
                 }
@@ -890,15 +890,15 @@ class FSManipulator {
     }
 
     public static function removeDir($dir_name) {
-        if (file_exists($dir_name)) {
+        if(file_exists($dir_name)) {
             if (!is_dir($dir_name)) {
                 return unlink($dir_name);
             }
-            foreach (scandir($dir_name) as $file) {
-                if (in_array($file, ['.', '..'])) {
+            foreach(scandir($dir_name) as $file) {
+                if(in_array($file, ['.', '..'])) {
                     continue;
                 }
-                if (!self::removeDir($dir_name . DIRECTORY_SEPARATOR . $file)) {
+                if(!self::removeDir($dir_name . DIRECTORY_SEPARATOR . $file)) {
                     return false;
                 }
             }

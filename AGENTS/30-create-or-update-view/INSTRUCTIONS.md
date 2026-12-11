@@ -1,5 +1,5 @@
-1. Identify the target package.
-2. Confirm the work stays within a single package and does not touch `core`.
+1. Identify every target package.
+2. Confirm the work uses the fewest packages necessary, explain why each impacted package is required, and do not touch `core`.
 3. Identify the target entity, namespace, and the exact folder path it implies under `views/`, `i18n/`, `actions/`, and `data/`.
 4. Inspect nearby existing views in the same package and namespace for naming, layout, widget, filter, action, and translation conventions.
 5. Identify the view type: form, list, chart, dashboard, or another supported view type.
@@ -17,5 +17,5 @@
 17. Translate every impacted view entry, including view `name`, `description`, `actions`, `routes`, `exports`, and `layout.section.*` labels.
 18. Remove obsolete fields, actions, routes, filters, exports, or layout entries when the view is being updated.
 19. Preserve existing layout and file naming conventions from nearby views.
-20. Validate JSON syntax and run a final consistency pass on filenames, translation keys, section IDs, and referenced actions.
+20. Validate JSON syntax if needed for troubleshooting, then run the dedicated consistency controller for every impacted view: `php run.php --do=core_test_view-consistency --entity={EntityName} --view_id={type}.{name}`. For menus, run `php run.php --do=core_test_menu-consistency --package={package} --menu_id={app}.{position}`. Do not pass full view JSON to `core_json-validate`.
 21. Refer to `AGENTS/AGENTS_REFERENCE.md` for detailed view conventions.

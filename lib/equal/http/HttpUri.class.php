@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -31,8 +31,8 @@ class HttpUri {
  */
 
 
-    /** @var string $parts stores the parts of current URI */
-    private $parts = null;
+    /** @var array $parts stores the parts of current URI */
+    private $parts;
 
     public static $standard_ports = [
         'ftp'   => 21,

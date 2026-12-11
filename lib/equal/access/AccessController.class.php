@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -33,7 +33,8 @@ class AccessController extends Service {
     private $default_rights;
 
     /**
-     * This method cannot be called directly (should be invoked through Singleton::getInstance).
+     * This method cannot be called directly (should be invoked through Singleton::getInstance)
+     * @phpstan-ignore constructor.unusedParameter (kept for service-container compatibility)
      */
     protected function __construct(Container $container) {
         $this->is_request_compliant = false;
@@ -60,7 +61,7 @@ class AccessController extends Service {
             /** @var \equal\orm\ObjectManager */
             $orm = $this->container->get('orm');
             $values = $orm->read('core\User', $user_id, ['groups_ids']);
-            if($values > 0 && isset($values[$user_id])) {
+            if(is_array($values) && isset($values[$user_id])) {
                 $this->groupsTable[$user_id] = array_unique(array_merge($this->groupsTable[$user_id], $values[$user_id]['groups_ids']));
             }
         }
@@ -91,7 +92,7 @@ class AccessController extends Service {
         };
 
         foreach(array_keys($roles) as $role) {
-            $getImpliedRoles($role, $roles, $map_roles);
+            $getImpliedRoles($role);
         }
 
         return $map_roles;
@@ -120,29 +121,33 @@ class AccessController extends Service {
 
             foreach($objects_ids as $object_id) {
                 $assignments_ids = $orm->search('core\Assignment', [ ['user_id', '=', $user_id], ['object_class', '=', $object_class], ['object_id', '=', $object_id] ]);
-                $assignments = $orm->read('core\Assignment', (array) $assignments_ids, ['role']);
-                if($assignments > 0 && count($assignments)) {
-                    $map_assignment_roles = [];
-                    foreach($assignments as $aid => $assignment) {
-                        foreach($getResultingRoles($assignment['role']) as $resulting_role) {
-                            $map_assignment_roles[$resulting_role] = true;
-                        }
-                    }
-                    if($first) {
-                        $map_user_roles = $map_assignment_roles;
-                    }
-                    else {
-                        foreach($map_user_roles as $r => $v) {
-                            if(!isset($map_assignment_roles[$r])) {
-                                unset($map_user_roles[$r]);
-                            }
-                        }
-                        if(!count($map_user_roles)) {
-                            break;
-                        }
-                    }
-                    $first = false;
+                if(!is_array($assignments_ids) || !count($assignments_ids)) {
+                    return [];
                 }
+                $assignments = $orm->read('core\Assignment', (array) $assignments_ids, ['role']);
+                if(!is_array($assignments) || !count($assignments)) {
+                    return [];
+                }
+                $map_assignment_roles = [];
+                foreach($assignments as $aid => $assignment) {
+                    foreach($getResultingRoles($assignment['role']) as $resulting_role) {
+                        $map_assignment_roles[$resulting_role] = true;
+                    }
+                }
+                if($first) {
+                    $map_user_roles = $map_assignment_roles;
+                }
+                else {
+                    foreach($map_user_roles as $r => $v) {
+                        if(!isset($map_assignment_roles[$r])) {
+                            unset($map_user_roles[$r]);
+                        }
+                    }
+                    if(!count($map_user_roles)) {
+                        break;
+                    }
+                }
+                $first = false;
             }
             $roles = array_keys($map_user_roles);
         }
@@ -150,12 +155,97 @@ class AccessController extends Service {
         return $roles;
     }
 
+    /**
+     * Retrieve object identifiers explicitly granted to a user for an operation.
+     * Models defining roles use assignments; other models use instance permissions.
+     * Class-level rights are intentionally not represented by this method.
+     */
+    public function getUserObjectIdsWithRight(int $user_id, int $operation, string $object_class): array {
+        $orm = $this->container->get('orm');
+        $def_roles = $object_class::getRoles();
+
+        if(count($def_roles)) {
+            $roles = [];
+            $roles_implications = $this->getRolesImplications($object_class);
+
+            foreach(array_keys($def_roles) as $role) {
+                $resulting_roles = array_merge([$role], $roles_implications[$role] ?? []);
+                if(($this->getRightsFromRoles($resulting_roles, $object_class) & $operation) === $operation) {
+                    $roles[] = $role;
+                }
+            }
+
+            if(!count($roles)) {
+                return [];
+            }
+
+            $assignments_ids = $orm->search(Assignment::getType(), [
+                ['user_id', '=', $user_id],
+                ['object_class', '=', $object_class],
+                ['role', 'in', $roles]
+            ]);
+            if(!is_array($assignments_ids) || !count($assignments_ids)) {
+                return [];
+            }
+
+            $assignments = $orm->read(Assignment::getType(), $assignments_ids, ['object_id']);
+            if(!is_array($assignments)) {
+                return [];
+            }
+
+            $objects_ids = [];
+            foreach($assignments as $assignment) {
+                if(isset($assignment['object_id'])) {
+                    $objects_ids[] = $assignment['object_id'];
+                }
+            }
+
+            return array_values(array_unique($objects_ids));
+        }
+
+        if(constant('ACCESS_CONTROL_LEVEL') !== 'instance') {
+            return [];
+        }
+
+        $permissions_ids = $orm->search(Permission::getType(), [
+            ['class_name', '=', $object_class],
+            ['user_id', '=', $user_id],
+            ['object_id', 'is not', null]
+        ]);
+        if(!is_array($permissions_ids) || !count($permissions_ids)) {
+            return [];
+        }
+
+        $permissions = $orm->read(Permission::getType(), $permissions_ids, ['object_id', 'rights']);
+        if(!is_array($permissions)) {
+            return [];
+        }
+
+        $map_objects_rights = [];
+        foreach($permissions as $permission) {
+            if(!isset($permission['object_id'])) {
+                continue;
+            }
+            $object_id = $permission['object_id'];
+            $map_objects_rights[$object_id] = ($map_objects_rights[$object_id] ?? 0) | $permission['rights'];
+        }
+
+        $objects_ids = [];
+        foreach($map_objects_rights as $object_id => $rights) {
+            if(($rights & $operation) === $operation) {
+                $objects_ids[] = $object_id;
+            }
+        }
+
+        return $objects_ids;
+    }
+
     public function getGroupUsers($group_id) {
         $users_ids = [];
         if(!isset($this->usersTable[$group_id])) {
             $orm = $this->container->get('orm');
             $values = $orm->read('core\Group', $group_id, ['users_ids']);
-            if($values > 0 && isset($values[$group_id])) {
+            if(is_array($values) && isset($values[$group_id])) {
                 $this->usersTable[$group_id] = $values[$group_id]['users_ids'];
             }
             else {
@@ -204,13 +294,6 @@ class AccessController extends Service {
                 $user_rights = $this->permissionsTable[$user_id][$object_class];
             }
             else {
-                // grant READ on system entities ('core' package)
-                /*
-                // #memo - this is done through Permissions object to allow fine grained handling
-                if(ObjectManager::getObjectPackage(ObjectManager::getObjectRootClass($object_class)) == 'core') {
-                    $user_rights |= EQ_R_READ;
-                }
-                */
                 if(strpos($object_class, '*') === false) {
                     $user_rights |= $this->getUserRightsOnClass($user_id, $object_class);
                 }
@@ -222,11 +305,6 @@ class AccessController extends Service {
                 }
                 $this->permissionsTable[$user_id][$object_class] = $user_rights;
             }
-        }
-
-        // grant user RW rights on its own object
-        if(count($object_ids) == 1 && $object_ids[0] == $user_id && ObjectManager::getObjectRootClass($object_class) == 'core\User') {
-            $user_rights |= EQ_R_READ | EQ_R_UPDATE;
         }
 
         return $user_rights;
@@ -263,7 +341,7 @@ class AccessController extends Service {
             $domain[] = [ ['class_name', '=', $object_class], ['group_id', 'in', $groups_ids], ['object_id', 'is', null] ];
         }
         $acl_ids = $orm->search('core\Permission', $domain);
-        if($acl_ids > 0 && count($acl_ids)) {
+        if(is_array($acl_ids) && count($acl_ids)) {
             $acls = $orm->read('core\Permission', $acl_ids, ['rights']);
             foreach($acls as $acl_id => $acl) {
                 $result |= $acl['rights'];
@@ -286,9 +364,12 @@ class AccessController extends Service {
         if(count($parent_classes)) {
             $classes = [];
             $table_name = $orm->getObjectTableName($object_class);
-            foreach($parent_classes as $class) {
-                if($orm->getObjectTableName($class) == $table_name) {
-                    $classes[] = $class;
+            if(is_string($table_name)) {
+                foreach($parent_classes as $class) {
+                    $parent_table_name = $orm->getObjectTableName($class);
+                    if(is_string($parent_table_name) && $parent_table_name === $table_name) {
+                        $classes[] = $class;
+                    }
                 }
             }
             foreach($classes as $class) {
@@ -307,7 +388,7 @@ class AccessController extends Service {
      * In case neither given wildcard nor subsequent wildcard match any ACL, 0 is returned (default_rights is not considered).
      *
      * @param   int     $user_id        Identifier of targeted user.
-     * @param   string  $object_class   Name of the class for which the ACL are requested.
+     * @param   string  $wildcard       Wildcarded name of the class for which the ACL are requested.
      *
      */
     private function getUserRightsOnWildcard($user_id, $wildcard) {
@@ -345,7 +426,7 @@ class AccessController extends Service {
         }
 
         $acl_ids = $orm->search('core\Permission', $domain);
-        if($acl_ids > 0 && count($acl_ids)) {
+        if(is_array($acl_ids) && count($acl_ids)) {
             $acls = $orm->read('core\Permission', $acl_ids, ['rights']);
             foreach($acls as $acl_id => $acl) {
                 $result |= $acl['rights'];
@@ -381,9 +462,12 @@ class AccessController extends Service {
         $parent_classes = ObjectManager::getObjectParentsClasses($object_class);
 
         $table_name = $orm->getObjectTableName($object_class);
-        foreach($parent_classes as $class) {
-            if($orm->getObjectTableName($class) == $table_name) {
-                $classes[] = $class;
+        if(is_string($table_name)) {
+            foreach($parent_classes as $class) {
+                $parent_table_name = $orm->getObjectTableName($class);
+                if(is_string($parent_table_name) && $parent_table_name === $table_name) {
+                    $classes[] = $class;
+                }
             }
         }
 
@@ -398,7 +482,7 @@ class AccessController extends Service {
         }
 
         $acl_ids = $orm->search('core\Permission', $domain);
-        if($acl_ids > 0 && count($acl_ids)) {
+        if(is_array($acl_ids) && count($acl_ids)) {
             $acls = $orm->read('core\Permission', $acl_ids, ['object_id', 'rights']);
             $map_objects_rights = [];
             // step-1 - map acl by object id (on a same object, rights are added)
@@ -444,7 +528,7 @@ class AccessController extends Service {
             $orm = $this->container->get('orm');
             // search for an ACL describing this specific user
             $acl_ids = $orm->search('core\Permission', [ ['class_name', '=', $object_class], [$identity.'_id', '=', $identity_id] ]);
-            if(count($acl_ids)) {
+            if(is_array($acl_ids) && count($acl_ids)) {
                 $values = $orm->read('core\Permission', $acl_ids, ['rights']);
                 // there should be only one result
                 foreach($values as $acl_id => $acl) {
@@ -456,14 +540,17 @@ class AccessController extends Service {
                     }
                     if(!$acl['rights']) {
                         // remove ACL if empty (no right granted)
-                        $orm->remove(Permission::getType(), $acl_id, true);
+                        $orm->remove(Permission::getType(), $acl_id);
                     }
                     else {
                         // update ACL with new permissions
                         $orm->update(Permission::getType(), $acl_id, ['rights' => $acl['rights']]);
                     }
                 }
+                /*
+                #todo - fix because it doesn't seem to be needed
                 $rights = $acl['rights'];
+                */
             }
             else if($operator == '+') {
                 $orm->create(Permission::getType(), ['class_name' => $object_class, $identity.'_id' => $identity_id, 'rights' => $rights]);
@@ -565,7 +652,7 @@ class AccessController extends Service {
         if( !is_numeric($group) ) {
             // fetch all ACLs variants
             $groups_ids = $orm->search(Group::getType(), ['name', '=', $group]);
-            if($groups_ids < 0 || empty($groups_ids)) {
+            if(!is_array($groups_ids) || empty($groups_ids)) {
                 return false;
             }
             $group = $groups_ids[0];
@@ -648,7 +735,7 @@ class AccessController extends Service {
         if(count($roles)) {
             $def_roles = $object_class::getRoles();
             foreach($roles as $role) {
-                if(isset($def_roles[$role])) {
+                if(isset($def_roles[$role]['rights'])) {
                     $right = 0;
                     if(is_array($def_roles[$role]['rights'])) {
                         $right = array_reduce(
@@ -681,7 +768,7 @@ class AccessController extends Service {
      *
      * @param string        $role             The role for which assignment is being tested.
      * @param string        $object_class     Class on which the check must be performed.
-     * @param int[]         $object_ids       List of objects identifiers (relating to $object_class) against which the check must be performed.
+     * @param int[]         $objects_ids      List of objects identifiers (relating to $object_class) against which the check must be performed.
      * @param integer       $user_id          (optional) The identifier of the user for which the test is requested. If not provided falls back to current user.
      */
     public function hasRole($role, $object_class, $objects_ids=[], $user_id=null): bool {
@@ -713,7 +800,7 @@ class AccessController extends Service {
             foreach($objects_ids as $object_id) {
                 // retrieve all assignments objects implying one or more roles of the list, given to user on given object_class, object_id
                 $assignments_ids = $orm->search(Assignment::getType(), [ ['object_id', '=', $object_id], ['object_class', '=', $object_class], ['user_id', '=', $user_id], ['role', 'in', array_keys($map_role_matches)] ]);
-                if($assignments_ids <= 0 || !count($assignments_ids)) {
+                if(!is_array($assignments_ids) || !count($assignments_ids)) {
                     $result = false;
                     break;
                 }
@@ -726,8 +813,8 @@ class AccessController extends Service {
     /**
      * Same as `isCompliant()`, but with explicit user_id.
      */
-    public function userIsCompliant($user_id, $policy, $object_class, $object_ids) {
-        return $this->isCompliant($policy, $object_class, $object_ids, $user_id);
+    public function userIsCompliant($user_id, $policy, $object_class, $object_ids, $values=[]) {
+        return $this->isCompliant($policy, $object_class, $object_ids, $user_id, $values);
     }
 
     /**
@@ -738,8 +825,9 @@ class AccessController extends Service {
      * @param string        $object_class     Class on which the check must be performed.
      * @param int[]         $object_ids       List of objects identifiers (relating to $object_class) against which the check must be performed.
      * @param integer       $user_id          (optional) The identifier of the user for which the test is requested. If not provided falls back to current user.
+     * @param array         $values           (optional) Values relayed to the policy callback.
      */
-    public function isCompliant($policy, $object_class, $object_ids, $user_id=null) {
+    public function isCompliant($policy, $object_class, $object_ids, $user_id=null, $values=[]) {
         $result = [];
         trigger_error("ORM::checking compliancy for {$policy} on '$object_class'", EQ_REPORT_DEBUG);
 
@@ -795,6 +883,9 @@ class AccessController extends Service {
                         elseif($param === 'user_id') {
                             $args[] = $user_id;
                         }
+                        elseif($param === 'values') {
+                            $args[] = $values;
+                        }
                         elseif($param === 'self') {
                             $args[] = $called_class::ids($object_ids);
                         }
@@ -838,8 +929,8 @@ class AccessController extends Service {
     /**
      * Same as `canPerform()`, but with explicit user_id.
      */
-    public function userCanPerform($user_id, $action, $object_class, $object_ids) {
-        return $this->canPerform($action, $object_class, $object_ids, $user_id);
+    public function userCanPerform($user_id, $action, $object_class, $object_ids, $values=[]) {
+        return $this->canPerform($action, $object_class, $object_ids, $user_id, $values);
     }
 
     /**
@@ -847,7 +938,7 @@ class AccessController extends Service {
      * This relates to the optional `getActions()` method that can be defined on Model classes.
      *
      */
-    public function canPerform($action, $object_class, $object_ids, $user_id=null) {
+    public function canPerform($action, $object_class, $object_ids, $user_id=null, $values=[]) {
         $result = [];
 
         if(is_null($user_id)) {
@@ -859,7 +950,7 @@ class AccessController extends Service {
         $actions = $object_class::getActions();
         if(isset($actions[$action]) && isset($actions[$action]['policies'])) {
             foreach($actions[$action]['policies'] as $policy) {
-                $inconsistencies = (array) $this->isCompliant($policy, $object_class, $object_ids, $user_id);
+                $inconsistencies = (array) $this->isCompliant($policy, $object_class, $object_ids, $user_id, $values);
                 if(count($inconsistencies)) {
                     $result[$policy] = $inconsistencies;
                 }
@@ -872,6 +963,20 @@ class AccessController extends Service {
         return $this->hasContext($context, $object_class, $objects_ids, $user_id);
     }
 
+    /**
+     * Checks whether the current user matches a structural capability context.
+     *
+     * Capability contexts are not business groups and must not be used as ACL substitutes.
+     * They are intended to express generic structural situations such as:
+     * - root user;
+     * - guest user;
+     * - current user acting on itself;
+     * - current user having MANAGE rights;
+     * - current user being the creator of all targeted objects.
+     *
+     * Group-based, role-based or business-specific authorization must remain handled
+     * by ACLs, roles, policies and operation guards.
+     */
     public function hasContext($context, $object_class, $object_ids=[], $user_id=null): bool {
         if(is_null($user_id)) {
             /** @var \equal\auth\AuthenticationManager */
@@ -879,13 +984,23 @@ class AccessController extends Service {
             $user_id = $auth->userId();
         }
 
+        $object_ids = (array) $object_ids;
+
         switch($context) {
 
             case 'root':
-                return ($user_id == EQ_ROOT_USER_ID);
+                return ((int) $user_id === EQ_ROOT_USER_ID);
 
             case 'guest':
-                return ($user_id == EQ_GUEST_USER_ID);
+                return ((int) $user_id === EQ_GUEST_USER_ID);
+
+            case 'self':
+                return (
+                    ObjectManager::getObjectRootClass($object_class) === 'core\User'
+                    && count($object_ids) === 1
+                    && (int) $object_ids[0] === (int) $user_id
+                    && (int) $user_id > 0
+                );
 
             case 'manager':
                 return $this->hasRight(EQ_R_MANAGE, $object_class, $object_ids, $user_id);
@@ -898,12 +1013,12 @@ class AccessController extends Service {
                 $orm = $this->container->get('orm');
                 $values = $orm->read($object_class, $object_ids, ['creator']);
 
-                if(count($values) !== count($object_ids)) {
+                if(!is_array($values) || count($values) !== count($object_ids)) {
                     return false;
                 }
 
                 foreach($values as $object) {
-                    if(($object['creator'] ?? null) != $user_id) {
+                    if(($object['creator'] ?? null) !== $user_id) {
                         return false;
                     }
                 }
@@ -924,25 +1039,42 @@ class AccessController extends Service {
         if($this->is_request_compliant) {
             return true;
         }
-        $result = true;
+        $result = false;
         $time = time();
 
         // fetch security policies: request must be compliant with at least one policy.
         /** @var \equal\orm\ObjectManager */
         $orm = $this->container->get('orm');
         $security_policies_ids = $orm->search(SecurityPolicy::getType(), [['is_active', '=', true]]);
-        if($security_policies_ids > 0 && count($security_policies_ids)) {
-            $result = false;
+        if(is_array($security_policies_ids) && empty($security_policies_ids)) {
+            $result = true;
+        }
+        elseif(is_array($security_policies_ids)) {
             $policies = $orm->read(SecurityPolicy::getType(), $security_policies_ids, ['id', 'policy_rules_ids']);
+            if(!is_array($policies)) {
+                trigger_error("ORM::" . __METHOD__ . " : unable to retrieve active security policies.", EQ_REPORT_ERROR);
+                $this->is_request_compliant = false;
+                return false;
+            }
 
             foreach($policies as $policy) {
                 $is_compliant = true;
                 // request must comply with all rules of the policy to comply with the latter
                 $rules = $orm->read(SecurityPolicyRule::getType(), $policy['policy_rules_ids'], ['user_id', 'policy_rule_type', 'rule_values_ids']);
+                if(!is_array($rules)) {
+                    // unable to validate this policy, try the next one
+                    trigger_error("ORM::" . __METHOD__ . " : unable to retrieve rules for security policy '" . ($policy['id'] ?? 'unknown') . "'.", EQ_REPORT_ERROR);
+                    continue;
+                }
                 foreach($rules as $rule) {
                     $is_match = false;
                     $values = $orm->read(SecurityPolicyRuleValue::getType(), $rule['rule_values_ids'], ['value']);
-                    if($values < 0 || empty($values)) {
+                    if(!is_array($values)) {
+                        trigger_error("ORM::" . __METHOD__ . " : unable to retrieve values for rule '".($rule['policy_rule_type'] ?? 'unknown') . "' of security policy '" . ($policy['id'] ?? 'unknown') . "'.", EQ_REPORT_ERROR);
+                        $is_compliant = false;
+                        break;
+                    }
+                    if(empty($values)) {
                         // ignore empty rules
                         continue;
                     }
@@ -979,6 +1111,9 @@ class AccessController extends Service {
                 }
             }
         }
+        else {
+            trigger_error("ORM::" . __METHOD__ . " : unable to retrieve active security policy identifiers.", EQ_REPORT_ERROR);
+        }
         $this->is_request_compliant = $result;
         return $result;
     }
@@ -998,10 +1133,20 @@ class AccessController extends Service {
             }
         }
         elseif(strpos($pattern, '/') !== false) {
-            list($subnet, $mask) = explode('/', $pattern);
-            if(ip2long($ip) >> (32 - $mask) == ip2long($subnet) >> (32 - $mask)) {
-                return true;
+            [$subnet, $prefix] = explode('/', $pattern, 2);
+            $prefix = trim($prefix, " \t\n\r\v\f");
+            if(!ctype_digit($prefix) || (int) $prefix > 32) {
+                return false;
             }
+
+            $ip_number = ip2long($ip);
+            $subnet_number = ip2long($subnet);
+            if($ip_number === false || $subnet_number === false) {
+                return false;
+            }
+
+            $shift = 32 - (int) $prefix;
+            return $shift === 32 || ($ip_number >> $shift) === ($subnet_number >> $shift);
         }
         elseif($ip === $pattern) {
             return true;
@@ -1013,31 +1158,26 @@ class AccessController extends Service {
      * var_dump(validate_time_range(1719925622, 'mon@09:00-wed@17:00')); // true
      * var_dump(validate_time_range(1719925622, 'tue@09:00-tue@17:00')); // true
      * var_dump(validate_time_range(1719925622, 'mon@09:00-fri@17:00')); // true
-     * var_dump(validate_time_range(1719925622, 'thi@09:00-fri@17:00')); // false
+     * var_dump(validate_time_range(1719925622, 'thu@09:00-fri@17:00')); // false
      * var_dump(validate_time_range(1719925622, 'tue@09:00-tue@11:00')); // false
      * var_dump(validate_time_range(1719925622, 'mon@09:00-mon@11:00')); // false
      * var_dump(validate_time_range(1719925622, 'tue@13:00-tue@14:00')); // true
      */
     private function validateTimeRange($time, $pattern) {
-        list($hours, $minutes) = explode(':', date('H:i', $time));
-        $time_of_day = ($hours * 3600) + ($minutes * 60);
-
-        // retrieve timezone offset between local timezone and UTC (times in settings use local time)
-        $tz = new \DateTimeZone(Setting::get_value('core', 'locale', 'time_zone', 'Europe/Brussels'));
-        // apply timezone offset, in seconds to apply, depending on the date of the given date (based on received timestamp)
-        $time_of_day += $tz->getOffset(new \DateTime('@'.$time));
-
-        $map_days = ['sun' => 0, 'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6];
-
-        $day_of_week = strtolower(date('D', $time));
-        if(!isset($map_days[$day_of_week])) {
+        if(!preg_match('/^([a-z]+)@([0-9]+):([0-9]+)-([a-z]+)@([0-9]+):([0-9]+)$/iD', $pattern, $matches)) {
             return false;
         }
-        $day_of_week = $map_days[$day_of_week];
+        [, $day_start, $start_hours, $start_minutes, $day_end, $end_hours, $end_minutes] = $matches;
 
-        list($start, $end) = explode('-', $pattern);
-        list($day_start, $time_start) = explode('@', $start);
-        list($day_end, $time_end) = explode('@', $end);
+        // retrieve local date and time (times in settings use local time)
+        $tz = new \DateTimeZone(Setting::get_value('core', 'locale', 'time.zone', 'Europe/Brussels'));
+        $date = new \DateTime('@'.$time);
+        $date = $date->setTimezone($tz);
+
+        $day_of_week = (int) $date->format('w');
+        $time_of_day = ((int) $date->format('H') * 3600) + ((int) $date->format('i') * 60);
+
+        $map_days = ['sun' => 0, 'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6];
 
         $day_start = strtolower(substr($day_start, 0, 3));
         $day_end = strtolower(substr($day_end, 0, 3));
@@ -1049,11 +1189,8 @@ class AccessController extends Service {
         $day_start = $map_days[$day_start];
         $day_end = $map_days[$day_end];
 
-        list($hours, $minutes) = explode(':', $time_start);
-        $time_start_seconds = ($hours * 3600) + ($minutes * 60);
-
-        list($hours, $minutes) = explode(':', $time_end);
-        $time_end_seconds = ($hours * 3600) + ($minutes * 60);
+        $time_start_seconds = ((int) $start_hours * 3600) + ((int) $start_minutes * 60);
+        $time_end_seconds = ((int) $end_hours * 3600) + ((int) $end_minutes * 60);
 
         if ($day_start < $day_end || ($day_start == $day_end && $time_start_seconds <= $time_end_seconds)) {
             return ($day_of_week > $day_start || ($day_of_week == $day_start && $time_of_day >= $time_start_seconds)) &&

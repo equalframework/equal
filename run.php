@@ -3,8 +3,8 @@
 *    This file is part of the eQual framework.
 *    https://github.com/equalframework/equal
 *
-*    Some Rights Reserved, The eQual Framework, 2010-2024
-*    Original Author: Cedric Francoys
+*    Some Rights Reserved, The eQual Framework, 2010-2026
+*    Original Author(s): Cedric Francoys
 *    License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 *
 *    This program is free software: you can redistribute it and/or modify
@@ -14,11 +14,11 @@
 *
 *    This program is distributed in the hope that it will be useful,
 *    but WITHOUT ANY WARRANTY; without even the implied warranty of
-*    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+*    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 *    GNU General Public License for more details.
 *
 *    You should have received a copy of the GNU Lesser General Public License
-*    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*    along with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 use equal\error\Reporter;
 use equal\php\Context;
@@ -62,11 +62,12 @@ try {
     $request = $context->getHttpRequest();
     // retrieve current user
     $auth = Container::getInstance()->get('auth');
+    $ip_address = $request->getHeaders()->getIpAddress();
     // keep track of the access in the log
     Reporter::errorHandler(EQ_REPORT_SYSTEM, "AAA::" . json_encode([
-            'type'          => 'auth',
-            'user_id'       => $auth->userId(),
-            'ip_address'    => $request->getHeaders()->getIpAddress()
+            'type'      => 'auth',
+            'user_id'   => $auth->userId(),
+            'ip'        => $ip_address
         ]));
     // get HTTP method of current request
     $method = $request->getMethod();
@@ -156,6 +157,9 @@ try {
         $route = [
             'operation' => Router::normalizeOperation('?' . http_build_query((array) $request->body()))
         ];
+        if(php_sapi_name() === 'cli' && !isset($route['operation']['type'])) {
+            throw new Exception(serialize(['no_operation_requested' => 'Expected one of --do, --get, or --show.']), EQ_ERROR_MISSING_PARAM);
+        }
         // if no route is specified in the URI, check for DEFAULT_PACKAGE constant (which might be defined in root `config.json`)
         if(!isset($route['operation']['name'])) {
             if(defined('DEFAULT_PACKAGE')) {
@@ -168,9 +172,10 @@ try {
     // 3) perform requested operation
 
     // store http info to access log
-    Reporter::errorHandler(EQ_REPORT_INFO, "NET::".json_encode([
+    Reporter::errorHandler(EQ_REPORT_INFO, "NET::" . json_encode([
                 'method'    => $method,
                 'uri'       => (string) $uri,
+                'ip'        => (string) $ip_address,
                 'headers'   => $request->getHeaders(true),
                 'body'      => $request->getBody()
             ], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)
@@ -219,8 +224,17 @@ catch(Throwable $e) {
             $http_allow_headers = 'Content-Type';
         }
         // redirect to custom location defined for this code, if any
-        if(defined('HTTP_REDIRECT_'.$http_status)) {
-            header('Location: '.constant('HTTP_REDIRECT_'.$http_status));
+        if(PHP_SAPI !== 'cli'
+            && in_array($request_method, ['GET', 'HEAD'], true)
+            && strpos($request_headers['Accept'] ?? '', 'text/html') !== false
+            && defined($key = 'HTTP_ERROR_PAGE_' . $http_status)
+            && is_file($file = EQ_BASEDIR . '/public/' . ltrim(constant($key), '/\\'))
+            && is_readable($file)
+        ) {
+            header('Content-Type: text/html; charset=UTF-8', true, $http_status);
+            if($request_method !== 'HEAD') {
+                readfile($file);
+            }
             exit(0);
         }
         $msg = $e->getMessage();
@@ -247,8 +261,23 @@ catch(Throwable $e) {
                 'errors' => [ eq_error_name($error_code) => ($data) ? $data : mb_convert_encoding($msg, 'UTF-8', 'auto') ]
             ])
             ->send();
+        $mode = [
+            400 => 'NET',
+            401 => 'AAA',
+            403 => 'AAA',
+            404 => 'NET',
+        ][$http_status] ?? 'PHP';
 
-        trigger_error("PHP::{$request_method} {$request->getUri()} => $http_status " . eq_error_name($error_code) . ": " . $msg, ($http_status < 500) ? EQ_REPORT_WARNING : EQ_REPORT_ERROR);
+        trigger_error("$mode::" . json_encode([
+                'method'    => $request_method,
+                'uri'       => ($request->getUri()) ? $request->getUri()->getPath() : '',
+                'ip'        => $request->getHeaders()->getIpAddress(),
+                'headers'   => $request_headers,
+                'status'    => $http_status,
+                'error'     => eq_error_name($error_code) . ": " . $msg
+            ], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES),
+            ($http_status < 500) ? EQ_REPORT_WARNING : EQ_REPORT_ERROR
+        );
     }
 
     // if run from CLI, ensure the prompt appears on a new line

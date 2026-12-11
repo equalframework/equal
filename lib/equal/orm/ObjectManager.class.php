@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -9,10 +9,8 @@ namespace equal\orm;
 
 use equal\organic\Service;
 use equal\db\DBConnector;
-use equal\data\DataValidator;
 use equal\fs\FSManipulator;
 use \Exception as Exception;
-
 
 
 class ObjectManager extends Service {
@@ -52,7 +50,7 @@ class ObjectManager extends Service {
 
     /**
      * Array holding names of defined packages (folders under /package directory)
-     * @var array
+     * @var array|null
      */
     private $packages;
 
@@ -68,29 +66,29 @@ class ObjectManager extends Service {
      */
     private $db;
 
-    public static $virtual_types = array('alias');
-    public static $simple_types  = array('boolean', 'integer', 'float', 'string', 'text', 'date', 'time', 'datetime', 'file', 'binary', 'many2one');
-    public static $complex_types = array('one2many', 'many2many', 'computed');
+    public static $virtual_types = ['alias'];
+    public static $simple_types  = ['boolean', 'integer', 'float', 'string', 'text', 'date', 'time', 'datetime', 'file', 'binary', 'many2one', 'array'];
+    public static $complex_types = ['one2many', 'many2many', 'computed'];
 
     /**
      * #dev-2.0 - 'dependencies' has been deprecated in favor to 'dependents'
      */
     public static $valid_attributes = [
         'alias'         => array('description', 'help', 'type', 'visible', 'default', 'usage', 'alias', 'required', 'deprecated'),
-        'boolean'       => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate'),
-        'integer'       => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'selection', 'unique'),
-        'float'         => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'selection', 'precision'),
-        'string'        => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'multilang', 'selection', 'unique'),
-        'text'          => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'multilang'),
-        'date'          => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate'),
-        'time'          => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate'),
-        'datetime'      => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate'),
+        'boolean'       => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'generation', 'pattern'),
+        'integer'       => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'selection', 'unique', 'generation', 'pattern'),
+        'float'         => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'selection', 'precision', 'generation', 'pattern'),
+        'string'        => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'multilang', 'selection', 'unique', 'generation', 'pattern', 'sensitive'),
+        'text'          => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'multilang', 'generation', 'pattern'),
+        'date'          => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'generation', 'pattern'),
+        'time'          => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'generation', 'pattern'),
+        'datetime'      => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'generation', 'pattern'),
         'file'          => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'multilang'),
         'binary'        => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'usage', 'required', 'deprecated', 'onupdate', 'multilang'),
         'many2one'      => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'required', 'deprecated', 'foreign_object', 'domain', 'onupdate', 'ondelete', 'multilang'),
         'one2many'      => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'deprecated', 'foreign_object', 'foreign_field', 'domain', 'onupdate', 'ondetach', 'order', 'sort'),
         'many2many'     => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'deprecated', 'foreign_object', 'foreign_field', 'rel_table', 'rel_local_key', 'rel_foreign_key', 'domain', 'onupdate'),
-        'computed'      => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'deprecated', 'result_type', 'usage', 'function', 'relation', 'onupdate', 'onrevert', 'store', 'instant', 'multilang', 'domain', 'selection', 'foreign_object')
+        'computed'      => array('description', 'help', 'type', 'visible', 'default', 'dependencies', 'dependents', 'readonly', 'deprecated', 'result_type', 'usage', 'function', 'relation', 'onupdate', 'onrevert', 'store', 'instant', 'multilang', 'domain', 'selection', 'foreign_object', 'generation', 'pattern', 'sensitive')
     ];
 
     public static $mandatory_attributes = [
@@ -106,7 +104,7 @@ class ObjectManager extends Service {
         'binary'        => array('type'),
         'file'          => array('type'),
         'many2one'      => array('type', 'foreign_object'),
-        'one2many'      => array('type', 'foreign_object', 'foreign_field'),
+        'one2many'      => array('type', 'foreign_object', ['foreign_field', 'domain']),
         'many2many'     => array('type', 'foreign_object', 'foreign_field', 'rel_table', 'rel_local_key', 'rel_foreign_key'),
         'computed'      => array('type', 'result_type', ['function', 'relation'])
     ];
@@ -123,10 +121,16 @@ class ObjectManager extends Service {
         /* #deprecated - use binary */
         'file'          => array('like', 'ilike', '=', 'is', 'is not'),
         'binary'        => array('like', 'ilike', '=', 'is', 'is not'),
-        // #memo - for convenience, 'contains' is allowed for many2one field (in such case 'contains' operator means 'list contains *at least one* of the following ids')
+        // #memo - for convenience, 'contains' is allowed for many2one and many2many fields (in such case 'contains' operator means 'list contains *at least one* of the following ids')
         'many2one'      => array('is', 'is not', 'in', 'not in', '=', '<>', '<', '>', '<=', '>=', 'contains'),
         'one2many'      => array('contains'),
         'many2many'     => array('contains'),
+    ];
+
+    public static $valid_inject_params = [
+        'om', 'orm',
+        'ids', 'oids', 'values', 'lang', 'self',
+        'report', 'auth', 'access', 'context', 'validate', 'adapt', 'route', 'log', 'cron', 'dispatch', 'db'
     ];
 
     /**
@@ -151,20 +155,29 @@ class ObjectManager extends Service {
         'binary'        => 'binary(64000000)'   // 64MB binary value
     ];
 
-    public const EVENTS_CLASS_ONCREATE       = 1;
-    public const EVENTS_CLASS_ONBEFOREUPDATE = 2;
-    public const EVENTS_CLASS_ONAFTERUPDATE  = 4;
-    public const EVENTS_CLASS_ONBEFOREDELETE = 8;
-    public const EVENTS_CLASS_ONAFTERDELETE  = 16;
-    public const EVENTS_CLASS_ONUPDATE = 6;
-    public const EVENTS_CLASS_ONDELETE = 24;
-    public const EVENTS_FIELD_ONCREATE = 32;
-    public const EVENTS_FIELD_ONUPDATE = 64;
-    public const EVENTS_FIELD_ONREVERT = 128;
+    public const EVENTS_CLASS_ONAFTERCREATE         = 1;
+    public const EVENTS_CLASS_ONCREATE              = self::EVENTS_CLASS_ONAFTERCREATE;
 
-    public const EVENTS_ALL = 255;
+    public const EVENTS_CLASS_ONBEFOREINSTANTIATE   = 2;
+    public const EVENTS_CLASS_ONAFTERINSTANTIATE    = 4;
+    public const EVENTS_CLASS_ONINSTANTIATE         = self::EVENTS_CLASS_ONAFTERINSTANTIATE;
+
+    public const EVENTS_CLASS_ONBEFOREUPDATE        = 8;
+    public const EVENTS_CLASS_ONAFTERUPDATE         = 16;
+    public const EVENTS_CLASS_ONUPDATE              = self::EVENTS_CLASS_ONAFTERUPDATE;
+
+    public const EVENTS_CLASS_ONBEFOREDELETE        = 32;
+    public const EVENTS_CLASS_ONAFTERDELETE         = 64;
+    public const EVENTS_CLASS_ONDELETE              = self::EVENTS_CLASS_ONBEFOREDELETE;
+
+    public const EVENTS_FIELD_ONCREATE              = 128;
+    public const EVENTS_FIELD_ONUPDATE              = 256;
+    public const EVENTS_FIELD_ONREVERT              = 512;
+
+    public const EVENTS_ALL                         = 1023;
 
     private $enabled_events;
+
 
     public function enableEvents($events_mask = self::EVENTS_ALL) {
         $this->enabled_events |= $events_mask;
@@ -205,8 +218,7 @@ class ObjectManager extends Service {
     }
 
     /**
-     * #todo - deprecate : use the DBConnector instead
-     * @deprecated
+     * @deprecated  use a DBConnector instance instead
      */
     public function getDB() {
         return $this->db;
@@ -259,6 +271,99 @@ class ObjectManager extends Service {
         return $this->packages;
     }
 
+    private function isValidClassName($class): bool {
+        if(!is_string($class) || ($class = ltrim($class, '\\')) === '') {
+            return false;
+        }
+
+        foreach(explode('\\', $class) as $part) {
+            if(!preg_match('/\A[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*\z/', $part)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Loads the specified object class without instantiating it.
+     *
+     * @param   string       $class      The full name of the class with its namespace.
+     * @throws  Exception
+     */
+    private function loadObjectClass($class) {
+        if(class_exists($class, false)) {
+            return;
+        }
+
+        if(!$this->isValidClassName($class)) {
+            throw new Exception("invalid_model_name", EQ_ERROR_UNKNOWN_OBJECT);
+        }
+
+        $entity = new Entity($class);
+        $filename = $entity->getFullFilePath();
+
+        if(!file_exists($filename)) {
+            $parentEntity = $entity->getParent();
+            if($parentEntity && file_exists($parentEntity->getFullFilePath())) {
+                $class_name = $entity->getName();
+                $namespace = $entity->getNamespace();
+                $parent_class = $parentEntity->getFullName();
+                $this->loadObjectClass($parent_class);
+
+                if($parent_class::isAbstract()) {
+                    throw new Exception("abstract_parent", EQ_ERROR_UNKNOWN_OBJECT);
+                }
+
+                $parent = '\\' . $parent_class;
+                /*
+                 * #security #security-risk-cwe-94
+                 * Runtime subclass generation for virtual models.
+                 * Every interpolated class and namespace identifier is validated as a PHP identifier before reaching eval().
+                 */
+                eval("namespace $namespace {
+                    class $class_name extends $parent {
+                        public static function getModelClass(): string {
+                            return $parent::getModelClass();
+                        }
+                        public static function getModelScope(): ?string {
+                            return $parent::getModelScope();
+                        }
+                        public static function getModelTable(): string {
+                            return $parent::getModelTable();
+                        }
+                    }
+                }");
+            }
+            else {
+                throw new Exception("unknown_model", EQ_ERROR_UNKNOWN_OBJECT);
+            }
+        }
+        else {
+            // #todo - this should be tested in package-consistency controller
+            $parts = explode('\\', $class);
+            $class_name = array_pop($parts);
+            $file_content = file_get_contents($filename);
+            preg_match('/class(\s*)' . $class_name . '(.*)(\s*)\{/iU', $file_content, $matches);
+            if(!isset($matches[1])) {
+                throw new Exception("malformed class file for model '$class': class name do not match file name", EQ_ERROR_INVALID_CONFIG);
+            }
+
+            preg_match('/\bextends\b(.*)(\s*)\{/iU', $file_content, $matches);
+            if(!isset($matches[1])) {
+                throw new Exception("malformed class file for model '$class': parent class name not found in file", EQ_ERROR_INVALID_CONFIG);
+            }
+
+            if(!(include_once $filename)) {
+                throw new Exception("unable to load '$filename' for model '$class': script inclusion failed", EQ_ERROR_UNKNOWN_OBJECT);
+            }
+        }
+
+        if(!class_exists($class, false)) {
+            throw new Exception("unknown model (check file syntax): '$class'", EQ_ERROR_UNKNOWN_OBJECT);
+        }
+    }
+
     /**
      * Returns a static instance for the specified object class (does not create a new object)
      *
@@ -268,51 +373,22 @@ class ObjectManager extends Service {
      */
     private function getStaticInstance($class) {
         if(!isset($this->models[$class])) {
-            // if class is unknown, load the file containing the class declaration of the requested object
-            if(!class_exists($class, false)) {
+            try {
+                $this->loadObjectClass($class);
 
-                $entity = new Entity($class);
-                $filename = $entity->getFullFilePath();
-
-                if(!file_exists($filename)) {
-                    $parentEntity = $entity->getParent();
-                    if($parentEntity && file_exists($parentEntity->getFullFilePath())) {
-                        $class_name = $entity->getName();
-                        $namespace = $entity->getNamespace();
-                        $parent = '\\'.$parentEntity->getFullName();
-                        eval("namespace $namespace {
-                            class $class_name extends $parent {}
-                        }");
-                    }
-                    else {
-                        throw new Exception("unknown model: '$class'", EQ_ERROR_UNKNOWN_OBJECT);
-                    }
-                }
-                else {
-                    // #todo - this should be tested in package-consistency controller
-                    $parts = explode('\\', $class);
-                    $class_name = array_pop($parts);
-                    $file_content = file_get_contents($filename);
-                    preg_match('/class(\s*)'.$class_name.'(.*)(\s*)\{/iU', $file_content, $matches);
-                    if(!isset($matches[1])) {
-                        throw new Exception("malformed class file for model '$class': class name do not match file name", EQ_ERROR_INVALID_CONFIG);
-                    }
-
-                    preg_match('/\bextends\b(.*)(\s*)\{/iU', $file_content, $matches);
-                    if(!isset($matches[1])) {
-                        throw new Exception("malformed class file for model '$class': parent class name not found in file", EQ_ERROR_INVALID_CONFIG);
-                    }
-
-                    if(!(include_once $filename)) {
-                        throw new Exception("unknown model: '$class'", EQ_ERROR_UNKNOWN_OBJECT);
-                    }
+                if($class::isAbstract()) {
+                    throw new Exception("abstract_model", EQ_ERROR_UNKNOWN_OBJECT);
                 }
 
+                $this->models[$class] = new $class();
             }
-            if(!class_exists($class, false)) {
-                throw new Exception("unknown model (check file syntax): '$class'", EQ_ERROR_UNKNOWN_OBJECT);
+            catch(Exception $e) {
+                if($e->getMessage() != "unknown_model") {
+                    // #memo - method `getModel()`is registered as autoload handler, but an unknown_model Exception is not necessarily an error (for external dependencies)
+                    trigger_error("ORM::" . $e->getMessage(), EQ_REPORT_ERROR);
+                }
+                throw new Exception("unknown_model", EQ_ERROR_UNKNOWN_OBJECT);
             }
-            $this->models[$class] = new $class();
         }
         return $this->models[$class];
     }
@@ -320,20 +396,37 @@ class ObjectManager extends Service {
     /**
      * Gets the name of the table associated to the specified class (required to convert namespace notation).
      *
-     * @param   string      $class          The full name of the class, with its namespace.
-     * @return  mixed(string|integer)       Returns the name of the table related to the Class, or an error code (integer) if class cannot be resolved.
+     * @param string $class The full name of the class, with its namespace.
+     * @return mixed Returns one of:
+     *  - string -> the name of the table related to the Class
+     *  - integer -> an error code
      */
     public function getObjectTableName($class) {
-        $result = '';
         try {
-            $object = $this->getStaticInstance($class);
-            $result = strtolower($object->getTable());
+            $this->loadObjectClass($class);
+
+            if($class::isAbstract()) {
+                return EQ_ERROR_UNKNOWN_OBJECT;
+            }
+
+            return $class::getModelTable();
         }
         catch(Exception $e) {
-            trigger_error("ORM::".$e->getMessage(), EQ_REPORT_ERROR);
             return $e->getCode();
         }
-        return $result;
+    }
+
+    /**
+     * Returns the discriminator that structurally scopes ORM operations for a model.
+     */
+    private function getObjectModelScope(string $class): ?string {
+        try {
+            $this->loadObjectClass($class);
+            return $class::getModelScope();
+        }
+        catch(Exception $e) {
+            return null;
+        }
     }
 
     /**
@@ -351,26 +444,33 @@ class ObjectManager extends Service {
 
     /**
      * Retrieve the root parent class of a class.
-     * If there are several level of inheritance, the method loops up until the first class that defines its own DB table
-     * or inherits from the Model interface (`equal\orm\Model`).
+     * If there are several levels of inheritance, the method loops up to the first concrete class using the same model table.
+     * Abstract parents are never selected as storage roots.
+     * This storage root is independent from the discriminator returned by `getModelScope()`.
      *
      * @param   string  $class   The full name of the entity with its namespace.
+     * @return  string           The full name of the class defining the storage root.
      */
     public static function getObjectRootClass($class) {
         $entity = $class;
-        while(true) {
-            if(method_exists($entity, 'getTable')) {
-                $reflectionClass = new \ReflectionClass($entity);
-                if($reflectionClass->getMethod('getTable')->class == $entity) {
-                    break;
-                }
-            }
-            $parent = (class_exists($entity)) ? get_parent_class($entity) : false;
-            if(!$parent || $parent == 'equal\orm\Model') {
+
+        if(!class_exists($entity) || !method_exists($entity, 'getModelTable')) {
+            return $entity;
+        }
+
+        $table = $entity::getModelTable();
+
+        while($parent = get_parent_class($entity)) {
+            if($parent === Model::class
+            || !method_exists($parent, 'getModelTable')
+            || $parent::isAbstract()
+            || $parent::getModelTable() !== $table) {
                 break;
             }
+
             $entity = $parent;
         }
+
         return $entity;
     }
 
@@ -412,11 +512,16 @@ class ObjectManager extends Service {
      * (and this is only done in the getStaticInstance method)
      *
      * @param   string  $class   The full name of the entity with its namespace.
-     * @return  array
+     * @return  array|integer|mixed
      */
     public function getObjectSchema($class) {
-        $object = $this->getStaticInstance($class);
-        return $object->getSchema();
+        try {
+            $object = $this->getStaticInstance($class);
+            return $object->getSchema();
+        }
+        catch(Exception $e) {
+            return $e->getCode();
+        }
     }
 
 
@@ -429,7 +534,7 @@ class ObjectManager extends Service {
      */
     public function hasObjectRoles($class) {
         if(method_exists($class, 'getRoles')) {
-            /** @var \ReflectionClass */
+
             $reflectionClass = new \ReflectionClass($class);
             return ($reflectionClass->getMethod('getRoles')->class == $class);
         }
@@ -469,7 +574,7 @@ class ObjectManager extends Service {
     * @return bool      Returns true if all attributes in $check_array actually exist in the given schema.
     */
     public static function checkFieldAttributes($check_array, $schema, $field) {
-        if (!isset($schema) || !isset($schema[$field]) || !isset($schema[$field]['type'])) {
+        if (empty($schema) || !isset($schema[$field]) || !isset($schema[$field]['type'])) {
             throw new Exception("empty schema or unknown field name '$field'", EQ_ERROR_UNKNOWN_OBJECT);
         }
         $required_attributes = $check_array[$schema[$field]['type']];
@@ -533,26 +638,66 @@ class ObjectManager extends Service {
             // get DB handler (init DB connection if necessary)
             $db = $this->getDbHandler();
             $map_valid_ids = [];
-            $table_name = $this->getObjectTableName($class);
+            $model_scope = $this->getObjectModelScope($class);
+            $domain = is_null($model_scope) ? [] : [[['model', '=', $model_scope]]];
             // get all records at once
-            $result = $db->getRecords($table_name, 'id', $ids);
+            $result = $db->getRecords($this->getObjectTableName($class), 'id', $ids, $domain);
             // store all found ids in an array
             while($row = $db->fetchArray($result)) {
-                $id = (int) $row['id'];
-                $map_valid_ids[$id] = true;
+                $map_valid_ids[(int) $row['id']] = true;
             }
-            foreach($ids as $i => $id) {
-                if(!isset($map_valid_ids[$id])) {
-                    unset($ids[$i]);
-                }
-            }
+            $ids = array_filter($ids, fn($id) => isset($map_valid_ids[$id]));
         }
         catch(\Exception $e) {
-            // unexpected error (DB connection)
+            // Fail closed: an unresolved scope must never make unverified ids valid.
+            $ids = [];
         }
-
         return $ids;
     }
+
+    /**
+     * Returns the language partition in which a field is stored in the ORM cache.
+     *
+     * Multilang fields use the language requested by the caller. All other
+     * fields are language-independent and are always stored under DEFAULT_LANG,
+     * even when the surrounding ORM operation uses another language.
+     *
+     * This method only selects a cache partition. It deliberately does not
+     * resolve a fallback value; callers that need the effective readable value
+     * must use getCachedValue().
+     */
+    private function getCacheLang($lang, $multilang=false) {
+        return $multilang ? $lang : constant('DEFAULT_LANG');
+    }
+
+    /**
+     * Returns the effective readable value of a field from the ORM cache.
+     *
+     * The primary cache partition is selected with getCacheLang(): the requested
+     * language for multilang fields, and DEFAULT_LANG for all other fields.
+     *
+     * For a multilang field requested in a non-default language, a missing or
+     * null localized value falls back to the value cached under DEFAULT_LANG.
+     * Other false-like values, including an empty string, zero, and false, are
+     * explicit values and are returned without fallback.
+     *
+     * The fallback is read-only: this method neither loads data nor copies the
+     * default value into the requested language partition.
+     *
+     * This prevents a fallback from being mistaken for, or later persisted as, a translation.
+     */
+    private function getCachedValue($table_name, $oid, $field, $lang, $multilang=false) {
+        $default_lang = constant('DEFAULT_LANG');
+        $target_lang = $this->getCacheLang($lang, $multilang);
+        $value = $this->cache[$table_name][$oid][$target_lang][$field] ?? null;
+
+        if($multilang && $lang !== $default_lang && is_null($value)) {
+            $value = $this->cache[$table_name][$oid][$default_lang][$field] ?? null;
+        }
+
+        return $value;
+    }
+
     /**
      * Load given fields from specified class into the cache
      *
@@ -580,10 +725,8 @@ class ObjectManager extends Service {
                     // nothing to do : this type is handled in read methods
                 },
                 // 'multilang' is a particular case of simple field (or stored computed field)
-                'multilang'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
-                    $parts = explode('_', $table_name);
-                    $parts[] = ucfirst(array_pop($parts));
-                    $final_class = implode('\\', $parts);
+                'multilang'    =>    function($om, $ids, $fields) use ($class, $table_name, $lang) {
+                    $final_class = self::getObjectRootClass($class);
 
                     $result = $om->db->getRecords(
                         (array) 'core_translation',
@@ -619,7 +762,7 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'simple'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'simple'    =>    function($om, $ids, $fields) use ($schema, $table_name) {
                     // #memo - this handler is for non-multilang fields
                     $lang = constant('DEFAULT_LANG');
                     /** @var \equal\data\adapt\DataAdapterProvider */
@@ -649,7 +792,7 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'binary'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'binary'    =>    function($om, $ids, $fields) use ($table_name) {
                     // #memo - this handler is for binary fields when FILE_STORAGE_MODE is set to 'FS'
                     $lang = constant('DEFAULT_LANG');
                     foreach($fields as $field) {
@@ -669,7 +812,7 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'one2many'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'one2many'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name) {
                     // #memo - this handler is for non-multilang fields
                     $lang = constant('DEFAULT_LANG');
                     foreach($fields as $field) {
@@ -685,6 +828,12 @@ class ObjectManager extends Service {
                                 ['state', '=', 'instance'],
                                 ['deleted', '=', '0']
                             ]);
+
+                        $foreign_class = $schema[$field]['foreign_object'];
+                        $model_scope = $om->getObjectModelScope($foreign_class);
+                        if(!is_null($model_scope)) {
+                            $domain->addCondition(new DomainCondition('model', '=', $model_scope));
+                        }
 
                         if(isset($schema[$field]['foreign_field'])) {
                             $domain->addCondition(new DomainCondition($schema[$field]['foreign_field'], 'in', $ids));
@@ -731,9 +880,34 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'many2many'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+                'many2many'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name) {
                     // #memo - this handler is for non-multilang fields
                     $lang = constant('DEFAULT_LANG');
+                    /*
+                     * #todo - Apply the field-level domain when loading many2many relations.
+                     * Keep all reads batched and filter the relation lists in memory:
+                     *
+                     * foreach($fields as $field) {
+                     *     $field_domain = $schema[$field]['domain'] ?? [];
+                     *     $foreign_fields = extract condition operands from $field_domain;
+                     *     $local_fields = extract fields referenced as `object.*` from $field_domain;
+                     *     $local_objects = $om->read($class, $ids, $local_fields, $lang);
+                     *     $related_ids_by_local = load relation-table IDs for all $ids;
+                     *     $foreign_ids = unique IDs from all $related_ids_by_local lists;
+                     *     $foreign_objects = $om->read($foreign_class, $foreign_ids, $foreign_fields, $lang);
+                     *
+                     *     foreach($related_ids_by_local as $local_id => $foreign_ids) {
+                     *         $domain = (new Domain($field_domain))->parse($local_objects[$local_id]);
+                     *         $related_ids_by_local[$local_id] = filter $foreign_ids by evaluating
+                     *             $domain against the matching object in $foreign_objects;
+                     *     }
+                     *
+                     *     store the filtered lists in the ORM cache;
+                     * }
+                     *
+                     * Domain::evaluate() must fail closed when a required field is missing and
+                     * support the same operators as ORM search before it is used for this filtering.
+                     */
                     foreach($fields as $field) {
                         if(!ObjectManager::checkFieldAttributes(self::$mandatory_attributes, $schema, $field)) {
                             trigger_error("ORM::missing at least one mandatory attribute for field `$field` of class `$class`", EQ_REPORT_WARNING);
@@ -765,13 +939,7 @@ class ObjectManager extends Service {
                         }
                     }
                 },
-                'computed'    =>    function($om, $ids, $fields, $computed_lang=null) use ($schema, $class, $table_name, $lang) {
-                    // #memo - here, $lang can be different from the one passed to the load() function
-                    // non-multilang non-stored
-                    $lang = constant('DEFAULT_LANG');
-                    if($computed_lang) {
-                        $lang = $computed_lang;
-                    }
+                'computed'    =>    function($om, $ids, $fields, $target_lang) use ($schema, $class, $table_name) {
                     foreach($fields as $field) {
                         if(!ObjectManager::checkFieldAttributes(self::$mandatory_attributes, $schema, $field)) {
                             trigger_error("ORM::missing at least one mandatory attribute for field `$field` of class `$class`", EQ_REPORT_WARNING);
@@ -780,7 +948,7 @@ class ObjectManager extends Service {
 
                         if(isset($schema[$field]['function'])) {
                             trigger_error("ORM::computing 'function' {$schema[$field]['function']} for '$field' of class '$class'", EQ_REPORT_INFO);
-                            $res = $this->callonce($class, $schema[$field]['function'], $ids, [], $lang);
+                            $res = $this->callonce($class, $schema[$field]['function'], $ids, [], $target_lang);
                             trigger_error("ORM::computed 'function' {$schema[$field]['function']} for '$field' of class '$class', result: ".serialize($res), EQ_REPORT_INFO);
                             if($res > 0) {
                                 foreach($ids as $oid) {
@@ -790,14 +958,14 @@ class ObjectManager extends Service {
                                     else {
                                         $value = null;
                                     }
-                                    $om->cache[$table_name][$oid][$lang][$field] = $value;
+                                    $om->cache[$table_name][$oid][$target_lang][$field] = $value;
                                 }
                             }
                         }
                         elseif(isset($schema[$field]['relation']) && is_array($schema[$field]['relation'])) {
                             try {
                                 trigger_error("ORM::computing 'relation' for '$field' of class '$class'", EQ_REPORT_INFO);
-                                $res = $class::ids($ids)->read($schema[$field]['relation'])->get(true);
+                                $res = $class::ids($ids)->read($schema[$field]['relation'], $target_lang)->get(true);
                                 trigger_error("ORM::computing 'relation' for '$field' of class '$class', result: ".serialize($res), EQ_REPORT_INFO);
                                 foreach($res as $elem) {
                                     $id = $elem['id'];
@@ -805,7 +973,7 @@ class ObjectManager extends Service {
                                     while(is_array($relation)) {
                                         $target = array_key_first($relation);
                                         if(is_numeric($target)) {
-                                            $om->cache[$table_name][$id][$lang][$field] = $elem[$relation[$target]] ?? null;
+                                            $om->cache[$table_name][$id][$target_lang][$field] = $elem[$relation[$target]] ?? null;
                                             break;
                                         }
                                         else {
@@ -870,17 +1038,22 @@ class ObjectManager extends Service {
             // 2) load fields values, grouping fields by type
             foreach($fields_lists as $type => $list) {
                 if(isset($load_fields[$type])) {
-                    $load_fields[$type]($this, $ids, $list);
+                    if($type === 'computed') {
+                        foreach($list as $field) {
+                            $target_lang = $this->getCacheLang($lang, $schema[$field]['multilang'] ?? false);
+                            $load_fields[$type]($this, $ids, array($field), $target_lang);
+                        }
+                    }
+                    else {
+                        $load_fields[$type]($this, $ids, $list);
+                    }
                 }
             }
 
             // 3) check if some computed fields were not set in database
             foreach($stored_fields as $field) {
                 // for each computed field, build an array holding ids of incomplete objects
-                $target_lang = constant('DEFAULT_LANG');
-                if( ($schema[$field]['multilang'] ?? false) ) {
-                    $target_lang = $lang;
-                }
+                $target_lang = $this->getCacheLang($lang, $schema[$field]['multilang'] ?? false);
 
                 // #memo - is_null() is favoured over empty() since an empty value could be the result of a calculation
                 $missing_ids = array_filter($ids, fn($id) => !isset($this->cache[$table_name][$id][$target_lang][$field]) || is_null($this->cache[$table_name][$id][$target_lang][$field]));
@@ -890,11 +1063,34 @@ class ObjectManager extends Service {
                     $load_fields['computed']($this, $missing_ids, array($field), $target_lang);
                     try {
                         // store newly computed fields to database (fields with 'store' attribute set to true)
-                        $computed_ids = array_filter($ids, fn($id) => isset($this->cache[$table_name][$id][$target_lang][$field]));
-                        $this->store($class, $computed_ids, array($field), $target_lang);
+                        $computed_ids = array_filter($missing_ids, fn($id) => isset($this->cache[$table_name][$id][$target_lang][$field]));
+                        if(!empty($computed_ids)) {
+                            $this->store($class, $computed_ids, array($field), $target_lang);
+                        }
                     }
                     catch(Exception $e) {
                         trigger_error('ORM::unable to store computed field: '.$e->getMessage(), EQ_REPORT_ERROR);
+                    }
+                }
+            }
+
+            // 4) load DEFAULT_LANG values required as fallbacks, without copying
+            // them into the cache of the requested language
+            $default_lang = constant('DEFAULT_LANG');
+            if($lang !== $default_lang) {
+                foreach($fields as $field) {
+                    if(!($schema[$field]['multilang'] ?? false)) {
+                        continue;
+                    }
+
+                    $fallback_ids = array_filter($ids, function($id) use ($table_name, $field, $lang, $default_lang) {
+                        $value = $this->cache[$table_name][$id][$lang][$field] ?? null;
+                        $default_values = $this->cache[$table_name][$id][$default_lang] ?? [];
+                        return is_null($value) && !array_key_exists($field, $default_values);
+                    });
+
+                    if(count($fallback_ids)) {
+                        $this->load($class, $fallback_ids, [$field], $default_lang);
                     }
                 }
             }
@@ -916,6 +1112,13 @@ class ObjectManager extends Service {
      * @param string $lang      Lang id (2 chars) in which to store multilang fields.
      */
     private function store($class, $ids, $fields, $lang) {
+        /** @var \equal\data\adapt\DataAdapterProvider */
+        $dap = $this->container->get('adapt');
+        /** @var \equal\data\adapt\DataAdapter */
+        $adapter = $dap->get('sql');
+        /** @var \equal\auth\AuthenticationManager */
+        $auth = $this->container->get('auth');
+
         // get the object instance
         $object = $this->getStaticInstance($class);
         // get the complete schema of the object (including special fields)
@@ -929,10 +1132,8 @@ class ObjectManager extends Service {
             // array holding functions to store each type of fields
             $store_fields = array(
             // 'multilang' is a particular case of simple field
-            'multilang'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
-                $parts = explode('_', $table_name);
-                $parts[] = ucfirst(array_pop($parts));
-                $final_class = implode('\\', $parts);
+            'multilang'    =>    function($om, $ids, $fields) use ($adapter, $auth, $class, $table_name, $lang) {
+                $final_class = self::getObjectRootClass($class);
 
                 $om->db->deleteRecords(
                     'core_translation',
@@ -946,10 +1147,9 @@ class ObjectManager extends Service {
                     ],
                     'object_id'
                 );
-                /** @var \equal\data\adapt\DataAdapterProvider */
-                $dap = $this->container->get('adapt');
-                /** @var \equal\data\adapt\DataAdapter */
-                $adapter = $dap->get('sql');
+
+                $user_id = $auth->userId() ?: EQ_ROOT_USER_ID;
+                $now = $adapter->adaptOut(time(), 'datetime');
 
                 $values_array = [];
                 foreach($ids as $oid) {
@@ -961,17 +1161,17 @@ class ObjectManager extends Service {
                             $oid,
                             $adapter->adaptOut($om->cache[$table_name][$oid][$lang][$field], 'binary'),
                             // creator
-                            EQ_ROOT_USER_ID,
+                            $user_id,
                             // created
-                            $adapter->adaptOut(time(), 'datetime'),
+                            $now,
                             // modifier
-                            EQ_ROOT_USER_ID,
+                            $user_id,
                             // modified
-                            $adapter->adaptOut(time(), 'datetime'),
+                            $now,
                             // state
                             'instance',
                             // deleted
-                            0
+                            $adapter->adaptOut(false, 'boolean')
                         ];
                     }
                 }
@@ -991,11 +1191,7 @@ class ObjectManager extends Service {
                         $values_array
                     );
             },
-            'simple'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name) {
-                /** @var \equal\data\adapt\DataAdapterProvider */
-                $dap = $this->container->get('adapt');
-                /** @var \equal\data\adapt\DataAdapter */
-                $adapter = $dap->get('sql');
+            'simple'    =>    function($om, $ids, $fields) use ($adapter, $schema, $class, $table_name) {
                 // #memo - this handler is for non-multilang fields
                 $lang = constant('DEFAULT_LANG');
                 foreach($ids as $oid) {
@@ -1013,7 +1209,7 @@ class ObjectManager extends Service {
                     $om->db->setRecords($om->getObjectTableName($class), array($oid), $fields_values);
                 }
             },
-            'binary'    =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+            'binary'    =>    function($om, $ids, $fields) use ($table_name) {
                 // #memo - this handler is for binary fields when FILE_STORAGE_MODE is set to 'FS'
                 $lang = constant('DEFAULT_LANG');
                 foreach($ids as $oid) {
@@ -1157,10 +1353,10 @@ class ObjectManager extends Service {
                     }
                 }
             },
-            'computed' =>    function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+            'computed' =>    function($om, $ids, $fields) {
                 // nothing to store for computed fields (ending up here means that the 'store' attribute is not set)
             },
-            'alias' =>       function($om, $ids, $fields) use ($schema, $class, $table_name, $lang) {
+            'alias' =>       function($om, $ids, $fields) {
                 // nothing to store for virtual fields
             });
 
@@ -1268,7 +1464,7 @@ class ObjectManager extends Service {
             $methodParams = $reflectionMethod->getParameters();
         }
         catch(\Exception $e) {
-            trigger_error("ORM::ignoring non-resolved method '$method' for class '$class'", EQ_REPORT_INFO);
+            trigger_error("ORM::ignoring non-resolved method '$method' for class '$class'", EQ_REPORT_DEBUG);
             return EQ_ERROR_UNKNOWN;
         }
 
@@ -1320,7 +1516,7 @@ class ObjectManager extends Service {
             else {
                 $res = $called_class::$called_method(...$args);
             }
-            if($res !== null) {
+            if(empty($ids) || $res !== null) {
                 $result = $res;
             }
             // unstack global object_methods state
@@ -1373,9 +1569,8 @@ class ObjectManager extends Service {
             trigger_error("ORM::ignoring non-existing method '$method' for class '$class'", EQ_REPORT_INFO);
             return $result;
         }
-        /** @var \ReflectionMethod */
+
         $reflectionMethod = new \ReflectionMethod($called_class, $called_method);
-        /** @var \ReflectionParameter */
         $methodParams = $reflectionMethod->getParameters();
 
         $args = [];
@@ -1418,15 +1613,18 @@ class ObjectManager extends Service {
      * @return boolean|Model   Returns the static instance of the model with default values. If no Model matches the class name returns false.
      */
     public function getModel($class) {
-        $model = false;
         try {
-            $model = $this->getStaticInstance($class);
+            $this->loadObjectClass($class);
+
+            if($class::isAbstract()) {
+                return false;
+            }
+
+            return $this->getStaticInstance($class);
         }
         catch(Exception $e) {
-            // #memo - another autoload handler might be registered, so no exception must be raised here
-            trigger_error('ORM::'.$e->getMessage(), EQ_REPORT_ERROR);
+            return false;
         }
-        return $model;
     }
 
     public function getLastError() {
@@ -1456,6 +1654,7 @@ class ObjectManager extends Service {
      */
     public function validate($class, $ids, $values, $check_unique=false, $check_required=false) {
         $res = [];
+        $error_code = EQ_ERROR_UNKNOWN;
 
         /** @var \equal\orm\Model */
         $model = $this->getStaticInstance($class);
@@ -1503,10 +1702,14 @@ class ObjectManager extends Service {
 
         // get constraints defined in the model (schema)
         $constraints = $model->getConstraints();
+        $secret_fields = [];
         // pass-1: append constraints implied by type and usage
         foreach($values as $field => $value) {
             /** @var Field */
             $f = $model->getField($field);
+            if($f->getUsage()->getType() === 'secret') {
+                $secret_fields[$field] = true;
+            }
             foreach($f->getConstraints() as $error_id => $constraint) {
                 if(!isset($constraint['function'])) {
                     continue;
@@ -1530,11 +1733,16 @@ class ObjectManager extends Service {
                 // ignore fields with no constraints
                 continue;
             }
-            if($value === null && !($schema[$field]['required'] ?? false)) {
-                // all fields can be reset to null (unless marked as `required`)
+            if($value === null) {
+                // null values bypass field constraints; required fields are checked separately when requested
                 continue;
             }
-            $excerpt = mb_strimwidth(json_encode($value, JSON_UNESCAPED_UNICODE), 0, 100, '...');
+            // prevent revealing secrets in logs
+            $is_secret = isset($secret_fields[$field]);
+            $reported_value = $is_secret ? '[redacted]' : $value;
+            $excerpt = $is_secret
+                ? '[redacted]'
+                : mb_strimwidth(json_encode($value, JSON_UNESCAPED_UNICODE), 0, 100, '...');
             foreach($constraints[$field] as $error_id => $constraint) {
                 if(!isset($constraint['function']) ) {
                     continue;
@@ -1545,7 +1753,7 @@ class ObjectManager extends Service {
                     if(!isset($constraint['message'])) {
                         $constraint['message'] = 'Invalid field.';
                     }
-                    trigger_error("ORM::given value (`$value`) for field `{$class}`::`{$field}` violates constraint : {$constraint['message']} [{$excerpt}]", EQ_REPORT_WARNING);
+                    trigger_error("ORM::given value (`$reported_value`) for field `{$class}`::`{$field}` violates constraint : {$constraint['message']} [{$excerpt}]", EQ_REPORT_WARNING);
                     $error_code = EQ_ERROR_INVALID_PARAM;
                     if(!isset($res[$field])) {
                         $res[$field] = [];
@@ -1624,10 +1832,14 @@ class ObjectManager extends Service {
                     }
                     // there is a violation : stop and fetch info about it
                     if(is_array($conflict_ids) && count($conflict_ids)) {
-                        trigger_error("ORM::field `{$field}` of class `{$class}` violates unique constraint with objects (".implode(',', $conflict_ids).")", EQ_REPORT_WARNING);
+                        $unique_fields = json_encode($unique);
+                        trigger_error("ORM::fields `{$unique_fields}` of class `{$class}` violates unique constraint with objects (".implode(',', $conflict_ids).")", EQ_REPORT_WARNING);
                         $error_code = EQ_ERROR_CONFLICT_OBJECT;
-                        $res[$field] = ['duplicate_index' => 'unique constraint violation'];
-                        break 2;
+                        foreach($unique as $field) {
+                            $res[$field] = ['duplicate_index' => 'unique constraint violation'];
+                        }
+                        // #memo - fail-fast leads to incomplete errors list in response
+                        // break 2;
                     }
                 }
 
@@ -1642,25 +1854,93 @@ class ObjectManager extends Service {
         return (count($res)) ? [$error_code => $res] : [];
     }
 
+    /**
+     * Validates required fields against stored values patched with pending values.
+     *
+     * @param string    $class
+     * @param int[]     $ids
+     * @param array     $values
+     * @param array     $schema
+     * @param string    $lang
+     *
+     * @throws Exception
+     */
+    private function assertRequiredFields($class, $ids, $values, $schema, $lang) {
+        if(!count($ids)) {
+            return;
+        }
+
+        $required_fields = [];
+        foreach($schema as $field => $def) {
+            if(($def['type'] ?? null) === 'computed') {
+                continue;
+            }
+            if(($def['required'] ?? false)) {
+                $required_fields[] = $field;
+            }
+        }
+
+        if(!count($required_fields)) {
+            return;
+        }
+
+        $stored_fields = array_values(array_diff($required_fields, array_keys($values)));
+        $stored_values = [];
+
+        if(count($stored_fields)) {
+            $stored_values = $this->read($class, $ids, $stored_fields, $lang);
+            if(!is_array($stored_values)) {
+                throw new Exception('required_validation_failed', $stored_values);
+            }
+        }
+
+        foreach($ids as $id) {
+            $effective_values = [];
+
+            foreach($stored_fields as $field) {
+                $stored_value = $stored_values[$id][$field] ?? null;
+                if(!is_null($stored_value)) {
+                    $effective_values[$field] = $stored_value;
+                }
+            }
+
+            foreach($required_fields as $field) {
+                if(array_key_exists($field, $values)) {
+                    $effective_values[$field] = $values[$field];
+                }
+            }
+
+            $errors = $this->validate($class, [$id], $effective_values, false, true);
+            if(count($errors)) {
+                $error_code = (int) array_key_first($errors);
+                throw new Exception(serialize($errors[$error_code]), $error_code);
+            }
+        }
+    }
+
 
     /**
      * Creates a new instance of given class and, if given, assigns values to targeted fields.
      *
-     * Upon creation, the object remains in 'draft' state until it has been written:
-     * - if $fields is empty, a draft object is created with fields set to default values defined by the class Model;
-     * - if $field contains some values, object is created and its state is set to 'instance', unless `state` is explicitly set (@see write method).
+     * Upon creation, the object is immediately written with the provided values and the default values defined by the Model class.
+     * Unless `state` is explicitly set, the object is created directly in the 'instance' state.
+     * In that case, `onafterinstantiate` is invoked after the creation hooks.
+     * To keep the newly created object in the 'draft' state, `state` must explicitly be set to 'draft'.
      *
      *
      * @param  string       $class        Class of the object to create.
      * @param  array        $fields       Associative array mapping each field to its assigned value.
      * @param  string       $lang         Language in which to store multilang fields.
-     * @param  boolean      $use_draft    If set to false, disables the re-use of outdated drafts (objects created but not saved afterward).
+     * @param  boolean      $use_draft    If set to false, disables the re-use of outdated drafts (objects created as draft but not instantiated afterward).
      *
      * @return integer      The result is an identifier of the newly created object or, in case of error, the code of the error that was raised (by convention, error codes are negative integers).
      */
     public function create($class, $fields=[], $lang=null, $use_draft=true) {
         $res = 0;
         $lang = ($lang) ? $lang : constant('DEFAULT_LANG');
+
+        // lock fields are exclusively controlled by the ORM
+        unset($fields['locked'], $fields['lock']);
 
         try {
             // get DB handler (init DB connection if necessary)
@@ -1681,6 +1961,8 @@ class ObjectManager extends Service {
                     $creation_array[$field] = $object[$field];
                 }
             }
+            // `model` is exclusively controlled by the ORM and cannot be supplied by callers.
+            $creation_array['model'] = $class::getModelScope() ?? $class::getModelClass();
 
             // append mandatory unique fields (set as INDEX in DBMS)
             $uniques = $object->getUnique();
@@ -1714,11 +1996,11 @@ class ObjectManager extends Service {
 
             if(!isset($creation_array['id'])) {
                 if(constant('DRAFT_ENABLED') && $use_draft) {
-                    // list ids of records having creation date older than DRAFT_VALIDITY
+                    // list ids of records having modification date older than DRAFT_VALIDITY
                     $ids = $this->search($class, [
                                 ['state', '=', 'draft'],
                                 // #todo - update search() so that we still use PHP timestamps at this stage
-                                ['created', '<', date("Y-m-d H:i:s", time()-(3600*24*constant('DRAFT_VALIDITY')))]
+                                ['modified', '<', date("Y-m-d H:i:s", time()-(3600*24*constant('DRAFT_VALIDITY')))]
                             ],
                             ['id' => 'asc']
                         );
@@ -1794,9 +2076,24 @@ class ObjectManager extends Service {
                 $this->load($class, (array) $id, array_keys($map_instant_fields), $lang);
             }
 
-            // 6) call 'oncreate' hook
+            // 6) call creation hooks (the object can still be a draft at this point)
+            // #memo - update() targets the instance state when `state` is omitted; creation hooks
+            // that must preserve a draft should use write(), or pass the current state explicitly.
             if(($this->enabled_events & self::EVENTS_CLASS_ONCREATE) === self::EVENTS_CLASS_ONCREATE) {
-                $this->callonce($class, 'oncreate', (array) $id, $creation_array, $lang);
+                if(method_exists($class, 'oncreate')) {
+                    $this->callonce($class, 'oncreate', (array) $id, $creation_array, $lang);
+                }
+                if(method_exists($class, 'onaftercreate')) {
+                    $this->callonce($class, 'onaftercreate', (array) $id, $creation_array, $lang);
+                }
+            }
+
+            // creation directly as an instance performs both creation and instantiation
+            $creation_state = array_key_exists('state', $fields) ? $fields['state'] : 'instance';
+            if($res > 0 && $creation_state === 'instance'
+                && ($this->enabled_events & self::EVENTS_CLASS_ONAFTERINSTANTIATE) === self::EVENTS_CLASS_ONAFTERINSTANTIATE
+                && method_exists($class, 'onafterinstantiate')) {
+                $this->callonce($class, 'onafterinstantiate', (array) $id, ['state' => 'instance'], $lang);
             }
         }
         catch(Exception $e) {
@@ -1808,11 +2105,196 @@ class ObjectManager extends Service {
     }
 
     /**
-     * Alias for update()
-     * @deprecated
+     * Creates a new draft object of given class and, if given, assigns values to targeted fields.
+     *
+     * This method creates a persistent ORM object that remains in draft state and triggers the same
+     * creation callbacks as create() with an explicit `state` set to `draft`.
+     *
+     * @param  string       $class        Class of the object to create.
+     * @param  array        $fields       Associative array mapping each field to its assigned value.
+     * @param  string       $lang         Language in which to store multilang fields.
+     *
+     * @return integer      Identifier of the newly created object, or a negative error code.
      */
-    public function write($class, $ids=null, $fields=null, $lang=null, $create=false) {
-        return $this->update($class, $ids, $fields, $lang, $create);
+    public function draft($class, $fields=[], $lang=null) {
+        if(!is_array($fields)) {
+            $fields = (array) $fields;
+        }
+
+        $fields['state'] = 'draft';
+
+        return $this->create($class, $fields, $lang);
+    }
+
+    /**
+     * Instantiates existing draft objects without replaying draft changes.
+     *
+     * This method performs the explicit `draft` to `instance` state transition. It does not
+     * rebuild the draft update history, does not trigger field `onupdate` callbacks, and only
+     * invokes `onafterinstantiate` after the state change.
+     *
+     * @param   string    $class        Class of the objects to instantiate.
+     * @param   mixed     $ids          Identifier(s) of the object(s) to instantiate.
+     * @param   string    $lang         Language under which fields have to be checked.
+     *
+     * @return  int|int[] Returns an array of instantiated ids, or an error identifier in case an error occurred.
+     */
+    public function instantiate($class, $ids=null, $lang=null) {
+        $res = [];
+        $lang = ($lang) ? $lang : constant('DEFAULT_LANG');
+
+        try {
+            // get DB handler (init DB connection if necessary)
+            $this->getDbHandler();
+
+            // get static instance (checks that given class exists)
+            $object = $this->getStaticInstance($class);
+            $schema = $object->getSchema();
+            $table_name = $this->getObjectTableName($class);
+
+            // ignore non-existing ids
+            $ids = $this->filterExistingIdentifiers($class, $ids);
+
+            if(empty($ids)) {
+                trigger_error("ORM::ignoring call with no existing ids", EQ_REPORT_INFO);
+                return [];
+            }
+
+            $objects = $this->read($class, $ids, ['state'], $lang);
+            if(!is_array($objects)) {
+                throw new Exception('unable_to_read_object_state', $objects);
+            }
+
+            foreach($ids as $oid) {
+                if(($objects[$oid]['state'] ?? null) !== 'draft') {
+                    throw new Exception('object_not_draft', EQ_ERROR_INVALID_PARAM);
+                }
+            }
+
+            $event_values = ['state' => 'instance'];
+
+            $this->assertRequiredFields($class, $ids, $event_values, $schema, $lang);
+
+            $errors = $this->validate($class, $ids, [], true);
+            if(count($errors)) {
+                $error_code = (int) array_key_first($errors);
+                throw new Exception(serialize($errors[$error_code]), $error_code);
+            }
+
+            /** @var \equal\auth\AuthenticationManager */
+            $auth = $this->container->get('auth');
+            $values = [
+                'state'    => 'instance',
+                'modified' => time(),
+                'modifier' => $auth->userId() ?: EQ_ROOT_USER_ID
+            ];
+
+            foreach($ids as $oid) {
+                foreach($values as $field => $value) {
+                    $this->cache[$table_name][$oid][constant('DEFAULT_LANG')][$field] = $value;
+                }
+            }
+
+            $this->store($class, $ids, array_keys($values), $lang);
+
+            $res = $ids;
+
+            if(($this->enabled_events & self::EVENTS_CLASS_ONAFTERINSTANTIATE) === self::EVENTS_CLASS_ONAFTERINSTANTIATE) {
+                if(method_exists($class, 'onafterinstantiate')) {
+                    $this->callonce($class, 'onafterinstantiate', $ids, $event_values, $lang);
+                }
+            }
+        }
+        catch(Exception $e) {
+            trigger_error("ORM::" . $e->getMessage(), EQ_REPORT_ERROR);
+            $this->last_error = $e->getMessage();
+            $res = $e->getCode();
+        }
+
+        return $res;
+    }
+
+    /**
+     * Persists the same field values on every selected object as a privileged technical write.
+     *
+     * This low-level method performs NO:
+     *   - capabilities, ACL or operation-policy checks
+     *   - data validation
+     *   - entity and field lifecycle callbacks
+     *   - dependent-field invalidation/recomputation
+     *   - automatic workflow transitions
+     *   - lifecycle changes on `state` field
+     *
+     * @param   string      $class   Class of the objects to write.
+     * @param   mixed       $ids     Identifier(s) of the object(s) to update.
+     * @param   mixed       $fields  Array mapping field names to values to assign.
+     * @param   string|null $lang    Language under which fields have to be stored.
+     *
+     * @return  int|int[]  Updated existing ids, an empty array when none exist, or a negative error code.
+     */
+    public function write($class, $ids=null, $fields=null, $lang=null) {
+        // init result
+        $res = [];
+        $lang = ($lang) ? $lang : constant('DEFAULT_LANG');
+
+        try {
+            // get DB handler (init DB connection if necessary)
+            $this->getDbHandler();
+
+            // cast fields to an array (passing a single field is accepted)
+            if(!is_array($fields)) {
+                $fields = (array) $fields;
+            }
+
+            // get static instance (checks that given class exists)
+            $object = $this->getStaticInstance($class);
+            // retrieve schema
+            $schema = $object->getSchema();
+            // retrieve name of the DB table associated with the class
+            $table_name = $this->getObjectTableName($class);
+
+            // ignore non-existing ids
+            $ids = $this->filterExistingIdentifiers($class, $ids);
+
+            if(empty($ids)) {
+                trigger_error("ORM::ignoring call with no existing ids", EQ_REPORT_INFO);
+                return [];
+            }
+
+            // ids that are left are the ones of the objects that will be written
+            $res = $ids;
+
+            // remove unknown fields and prevent updating reserved fields (id, model, creator, created, locked, lock, state)
+            $fields = array_filter(
+                $fields,
+                fn($name) => isset($schema[$name]) && !in_array($name, ['id', 'model', 'creator', 'created', 'locked', 'lock', 'state'], true),
+                ARRAY_FILTER_USE_KEY
+            );
+
+            /** @var \equal\auth\AuthenticationManager */
+            $auth = $this->container->get('auth');
+            $fields['modified'] = time();
+            $fields['modifier'] = $auth->userId() ?: EQ_ROOT_USER_ID;
+
+            // update internal buffer with given values
+            foreach($ids as $oid) {
+                foreach($fields as $field => $value) {
+                    // assign cache to object values
+                    $target_lang = $this->getCacheLang($lang, $schema[$field]['multilang'] ?? false);
+                    $this->cache[$table_name][$oid][$target_lang][$field] = $value;
+                }
+            }
+
+            // write selected fields to DB
+            $this->store($class, $ids, array_keys($fields), $lang);
+        }
+        catch(Exception $e) {
+            trigger_error("ORM::" . $e->getMessage(), EQ_REPORT_ERROR);
+            $this->last_error = $e->getMessage();
+            $res = $e->getCode();
+        }
+
+        return $res;
     }
 
     /**
@@ -1822,7 +2304,7 @@ class ObjectManager extends Service {
      * @param   mixed     $ids          Identifier(s) of the object(s) to update (accepted types: array, integer, numeric string).
      * @param   mixed     $fields       Array mapping fields names with the value (PHP) to which they must be set.
      * @param   string    $lang         Language under which fields have to be stored (only relevant for multilang fields).
-     * @param   bool      $create       System flag to force processing the update in a creation context (disables the canupdate and events hooks calls).
+     * @param   bool      $create       System flag to process the update in a creation context (uses field creation callbacks and suppresses update and instantiate hooks).
      * @param   bool      $touch        If set to false, the `modified` field is not updated with the current timestamp.
      *
      * @return  int|int[] Returns an array of updated ids, or an error identifier in case an error occurred.
@@ -1836,24 +2318,12 @@ class ObjectManager extends Service {
             // get DB handler (init DB connection if necessary)
             $db = $this->getDbHandler();
 
-            // 1) pre-processing - $ids sanitization
+            // 1) pre-processing - $fields and $ids sanitization
 
             // cast fields to an array (passing a single field is accepted)
             if(!is_array($fields)) {
                 $fields = (array) $fields;
             }
-            // keep only valid objects identifiers
-            $ids = $this->sanitizeIdentifiers($ids);
-            // if no ids were specified, the result is an empty list (array)
-            if(empty($ids)) {
-                trigger_error("ORM::ignoring call with empty ids", EQ_REPORT_INFO);
-                return $res;
-            }
-            // ids that are left are the ones of the objects that will be written
-            $res = $ids;
-
-
-            // 2) pre-processing - $fields sanitization
 
             // get static instance (checks that given class exists)
             $object = $this->getStaticInstance($class);
@@ -1861,39 +2331,100 @@ class ObjectManager extends Service {
             $schema = $object->getSchema();
             // retrieve name of the DB table associated with the class
             $table_name = $this->getObjectTableName($class);
-            // remove unknown fields and prevent updating reserved fields (id, creator, created)
+
+            // ignore non-existing ids
+            $ids = $this->filterExistingIdentifiers($class, $ids);
+
+            if(empty($ids)) {
+                trigger_error("ORM::ignoring call with no existing ids", EQ_REPORT_INFO);
+                return [];
+            }
+
+            // remaining ids are the ones of the objects that will be written
+            $res = $ids;
+
+            // remove unknown fields and prevent updating reserved fields (id, model, creator, created, locked, lock)
             $fields = array_filter($fields, function($field) use ($schema) {
-                        return isset($schema[$field]) && !in_array($field, ['id', 'creator', 'created']);
+                        return isset($schema[$field]) && !in_array($field, ['id', 'model', 'creator', 'created', 'locked', 'lock']);
                     },
                     ARRAY_FILTER_USE_KEY
                 );
 
-            // #memo - update operation sets state to 'instance', unless when explicitly set in $fields to a distinct value
-            if(!$create && !isset($fields['state'])) {
-                $fields['state'] = 'instance';
+            // determine the target state for this write cycle
+            // #memo - by convention, writing an object makes it an instance unless state is explicitly set
+            $target_state = array_key_exists('state', $fields) ? $fields['state'] : 'instance';
+
+            // #memo - once instantiated, an object cannot be set back to draft through `update()`
+            if(!$create && $target_state === 'draft') {
+                $objects = $this->read($class, $ids, ['state'], $lang);
+
+                if(is_array($objects) && count($objects)) {
+                    $ids = array_values(array_filter($ids, function($oid) use($objects) {
+                        return isset($objects[$oid]) && ($objects[$oid]['state'] ?? null) === 'draft';
+                    }));
+
+                    if(empty($ids)) {
+                        return [];
+                    }
+
+                    $res = $ids;
+                }
+            }
+
+            // ensure that implicit target state is actually stored (this also matters during create(), if state was not present in $fields)
+            if(!array_key_exists('state', $fields)) {
+                $fields['state'] = $target_state;
             }
 
             if($touch) {
                 $fields['modified'] = time();
             }
 
+            $instantiated_ids = [];
 
-            // 3) make sure objects in the collection can be updated
-            // #memo - moved to Collection
-
-
-            // 4) call 'onbeforeupdate' hook : notify objects that they're about to be updated with given values
-            if(!$create && ($this->enabled_events & self::EVENTS_CLASS_ONBEFOREUPDATE) === self::EVENTS_CLASS_ONBEFOREUPDATE) {
-                if(method_exists($class, 'onbeforeupdate')) {
-                    $this->callonce($class, 'onbeforeupdate', $ids, $fields, $lang);
+            if($target_state === 'instance') {
+                if($create) {
+                    // in creation context, the object becomes an instance as part of this cycle
+                    // if state=draft was explicitly provided, target_state is draft and this block is skipped
+                    $instantiated_ids = $ids;
                 }
                 else {
-                    $this->callonce($class, 'onupdate', $ids, $fields, $lang);
+                    // existing objects: only trigger when there is an actual transition to instance
+                    $objects = $this->read($class, $ids, ['state'], $lang);
+
+                    if(is_array($objects) && count($objects)) {
+                        foreach($ids as $oid) {
+                            if(isset($objects[$oid]) && ($objects[$oid]['state'] ?? null) !== 'instance') {
+                                $instantiated_ids[] = $oid;
+                            }
+                        }
+                    }
                 }
             }
 
 
-            // 5) update objects
+            $updated_ids = array_values(array_diff($ids, $instantiated_ids));
+
+            $this->assertRequiredFields($class, $instantiated_ids, $fields, $schema, $lang);
+
+
+            // 4) call 'onbeforeinstantiate' only for existing drafts about to become instances
+            if(!$create && count($instantiated_ids) && ($this->enabled_events & self::EVENTS_CLASS_ONBEFOREINSTANTIATE) === self::EVENTS_CLASS_ONBEFOREINSTANTIATE) {
+                if(method_exists($class, 'onbeforeinstantiate')) {
+                    $this->callonce($class, 'onbeforeinstantiate', $instantiated_ids, $fields, $lang);
+                }
+            }
+
+
+            // 5) call 'onbeforeupdate' hook : notify objects that they're about to be updated with given values
+            if(!$create && count($updated_ids) && ($this->enabled_events & self::EVENTS_CLASS_ONBEFOREUPDATE) === self::EVENTS_CLASS_ONBEFOREUPDATE) {
+                if(method_exists($class, 'onbeforeupdate')) {
+                    $this->callonce($class, 'onbeforeupdate', $updated_ids, $fields, $lang);
+                }
+            }
+
+
+            // 6) update objects
 
             // remember callbacks that are triggered by the update
             $oncreate_fields = [];
@@ -1930,22 +2461,18 @@ class ObjectManager extends Service {
                         }
                     }
                     // assign cache to object values
-                    $target_lang = $lang;
-                    if($lang != constant('DEFAULT_LANG') && (!isset($schema[$field]['multilang']) || !$schema[$field]['multilang'])) {
-                        // field is not multilang: make sure to assign the default lang
-                        $target_lang = constant('DEFAULT_LANG');
-                    }
+                    $target_lang = $this->getCacheLang($lang, $schema[$field]['multilang'] ?? false);
                     $this->cache[$table_name][$oid][$target_lang][$field] = $value;
                 }
             }
 
 
-            // 6) write selected fields to DB
+            // 7) write selected fields to DB
 
             $this->store($class, $ids, array_keys($fields), $lang);
 
 
-            // 7) handle the resetting of dependent computed fields
+            // 8) handle the resetting of dependent computed fields
 
             // #memo - upon creation computed fields are left to null, unless explicitly assigned (in $fields) or marked as `instant`
 
@@ -1986,15 +2513,16 @@ class ObjectManager extends Service {
                 $this->load($class, $ids, array_keys($dependents['related']), $lang);
 
                 foreach($dependents['related'] as $field => $subfields) {
+                    $target_lang = $this->getCacheLang($lang, $schema[$field]['multilang'] ?? false);
                     $values = [];
                     foreach($subfields as $subfield) {
                         $values[$subfield] = null;
                     }
                     foreach($ids as $oid) {
-                        if(!isset($this->cache[$table_name][$oid][$lang][$field])) {
+                        if(!isset($this->cache[$table_name][$oid][$target_lang][$field])) {
                             continue;
                         }
-                        $target_ids = (array) $this->cache[$table_name][$oid][$lang][$field];
+                        $target_ids = (array) $this->cache[$table_name][$oid][$target_lang][$field];
                         // allow cascade update (circular dependencies are checked in `core_test_package`)
                         $this->update($schema[$field]['foreign_object'], $target_ids, $values, $lang);
                     }
@@ -2023,9 +2551,10 @@ class ObjectManager extends Service {
             }
 
 
-            // 8) handle fields onupdate & onrevert events, if any
+            // 9) handle fields onupdate & onrevert events, if any
 
-            if(!$create || constant('ORM_EVENTS_FORCE_ONUPDATE_AT_CREATION')) {
+            // draft creation always uses field oncreate callbacks, never field onupdate callbacks
+            if(!$create || (constant('ORM_EVENTS_FORCE_ONUPDATE_AT_CREATION') && $target_state !== 'draft')) {
                 // #memo - this must be done after modifications otherwise object values might be outdated
                 if(count($onupdate_fields) && ($this->enabled_events & self::EVENTS_FIELD_ONUPDATE) === self::EVENTS_FIELD_ONUPDATE) {
                     // #memo - several onupdate callbacks can, in turn, trigger a same other callback, which must then be called as many times as necessary
@@ -2052,7 +2581,7 @@ class ObjectManager extends Service {
                 }
             }
 
-            // 9) handle automatic transitions
+            // 10) handle automatic transitions
 
             foreach($ids as $object_id) {
                 // for each object, we must retrieve the status field
@@ -2067,13 +2596,26 @@ class ObjectManager extends Service {
                 }
             }
 
-            if(!$create && ($this->enabled_events & self::EVENTS_CLASS_ONAFTERUPDATE) === self::EVENTS_CLASS_ONAFTERUPDATE) {
+            if(!$create && count($updated_ids) && ($this->enabled_events & self::EVENTS_CLASS_ONAFTERUPDATE) === self::EVENTS_CLASS_ONAFTERUPDATE) {
+                if(method_exists($class, 'onupdate')) {
+                    $this->callonce($class, 'onupdate', $updated_ids, $fields, $lang);
+                }
                 if(method_exists($class, 'onafterupdate')) {
-                    $this->callonce($class, 'onafterupdate', $ids, $fields, $lang);
+                    $this->callonce($class, 'onafterupdate', $updated_ids, $fields, $lang);
                 }
             }
 
-            // 10) upon state update (to 'archived' or 'deleted'), remove any pending alert related to the object
+            // creation directly as an instance is not a draft-to-instance transition
+            if(!$create && count($instantiated_ids) && ($this->enabled_events & self::EVENTS_CLASS_ONAFTERINSTANTIATE) === self::EVENTS_CLASS_ONAFTERINSTANTIATE) {
+                if(method_exists($class, 'oninstantiate')) {
+                    $this->callonce($class, 'oninstantiate', $instantiated_ids, $fields, $lang);
+                }
+                if(method_exists($class, 'onafterinstantiate')) {
+                    $this->callonce($class, 'onafterinstantiate', $instantiated_ids, $fields, $lang);
+                }
+            }
+
+            // 11) upon state update (to 'archived' or 'deleted'), remove any pending alert related to the object
             // #todo - move this to a dedicated controller for CRON
 
             if(isset($fields['state']) && !in_array($fields['state'], ['draft', 'instance'])) {
@@ -2127,7 +2669,7 @@ class ObjectManager extends Service {
             // retrieve name of the DB table associated with the class
             $table_name = $this->getObjectTableName($class);
             // keep only valid objects identifiers
-            $ids = $this->sanitizeIdentifiers($ids);
+            $ids = $this->filterExistingIdentifiers($class, $ids);
             // if no ids were specified, the result is an empty list (array)
             if(empty($ids)) {
                 return $res;
@@ -2193,10 +2735,7 @@ class ObjectManager extends Service {
                     // build the 'broadest' missing fields array (to load fields in bulk)
                     $fields_missing = [];
                     foreach($requested_fields as $key => $field) {
-                        $target_lang = constant('DEFAULT_LANG');
-                        if( ($schema[$field]['multilang'] ?? false) ) {
-                            $target_lang = $lang;
-                        }
+                        $target_lang = $this->getCacheLang($lang, $schema[$field]['multilang'] ?? false);
 
                         foreach($ids as $oid) {
                             if($schema[$field]['type'] === 'computed'
@@ -2235,13 +2774,14 @@ class ObjectManager extends Service {
                             $target_field = $schema[$target_field]['alias'];
                         }
 
-                        $target_lang = constant('DEFAULT_LANG');
-                        if( ($schema[$target_field]['multilang'] ?? false) ) {
-                            $target_lang = $lang;
-                        }
-
                         // use final notation
-                        $res[$oid][$field] = $this->cache[$table_name][$oid][$target_lang][$target_field] ?? null;
+                        $res[$oid][$field] = $this->getCachedValue(
+                            $table_name,
+                            $oid,
+                            $target_field,
+                            $lang,
+                            $schema[$target_field]['multilang'] ?? false
+                        );
                     }
                 }
             }
@@ -2279,19 +2819,20 @@ class ObjectManager extends Service {
                         // ignore non-relational fields
                         continue;
                     }
-                    $target_lang = constant('DEFAULT_LANG');
-                    if( ($schema[$field]['multilang'] ?? false) ) {
-                        $target_lang = $lang;
-                    }
-
                     // recursively read sub objects for each object
                     // #todo - this could be improved by loading all targeted objects for current collection at once
                     foreach($ids as $oid) {
                         // #memo - for unreachable values, m2o are always set to null, and m2m or o2m to an empty array
-                        $sub_ids = (array) ($this->cache[$table_name][$oid][$target_lang][$field] ?? []);
+                        $sub_ids = (array) $this->getCachedValue(
+                            $table_name,
+                            $oid,
+                            $field,
+                            $lang,
+                            $schema[$field]['multilang'] ?? false
+                        );
                         if(count($sub_ids)) {
                             $sub_values = $this->read($descriptor['foreign_object'], $sub_ids, (array) $sub_path, $lang);
-                            if($sub_values <= 0 || !count($sub_values)) {
+                            if(!is_array($sub_values) || !count($sub_values)) {
                                 continue;
                             }
                             if($field_type == 'many2one') {
@@ -2317,11 +2858,113 @@ class ObjectManager extends Service {
 
 
     /**
-     * Alias for delete()
-     * @deprecated
+     * Removes objects directly without lifecycle callbacks.
+     *
+     * This is the explicit technical variant of delete() and performs a hard deletion.
+     *
+     * @param   string  $class          Class of the object to remove.
+     * @param   array   $ids            Array of ids of the objects to remove.
+     *
+     * @return  integer|array   Returns a list of removed ids, or an error identifier in case an error occurred.
      */
-    public function remove($class, $ids, $permanent=false) {
-        return $this->delete($class, $ids, $permanent);
+    public function remove($class, $ids) {
+        $res = [];
+
+        try {
+            // get DB handler (init DB connection if necessary)
+            $db = $this->getDbHandler();
+
+            // keep only valid objects identifiers
+            $ids = $this->filterExistingIdentifiers($class, $ids);
+            if(empty($ids)) {
+                return $res;
+            }
+
+            $res = $ids;
+
+            // retrieve targeted Model
+            $model = $this->getStaticInstance($class);
+            $schema = $model->getSchema();
+            $table_name = $this->getObjectTableName($class);
+
+            // remove binaries and clean relations
+            foreach($schema as $field => $def) {
+                if(!in_array($def['type'], ['binary', 'one2many', 'many2many'])) {
+                    continue;
+                }
+                switch($def['type']) {
+                    case 'binary':
+                        if(constant('FILE_STORAGE_MODE') == 'FS') {
+                            // retrieve unique name  `package/class/field/oid.lang`
+                            $path = realpath(EQ_BASEDIR) . '/bin/' . sprintf("%s/%s", str_replace('_', '/', $table_name), $field);
+                            foreach($ids as $oid) {
+                                $filename = $path . '/' . FSManipulator::getSegmentedPath(sprintf("%011d", $oid));
+                                // remove binary for all langs
+                                foreach(glob("$filename.*") as $filename) {
+                                    if(!unlink($filename)) {
+                                        throw new \Exception("cannot_remove_file");
+                                    }
+                                }
+                            }
+                        }
+                        break;
+                    case 'one2many':
+                        if(isset($def['foreign_object']) && isset($def['foreign_field'])) {
+                            $rel_ids = [];
+                            $rel_res = $this->read($class, $ids, $field);
+                            if(!is_array($rel_res) || count($rel_res) <= 0) {
+                                break;
+                            }
+                            array_map(function ($item) use($field, &$rel_ids) { $rel_ids = array_merge($rel_ids, $item[$field]);}, $rel_res);
+
+                            $rel_schema = $this->getObjectSchema($def['foreign_object']);
+                            switch($rel_schema[$def['foreign_field']]['ondelete'] ?? null) {
+                                case 'cascade':
+                                    $this->remove($def['foreign_object'], $rel_ids);
+                                    break;
+                                case 'null':
+                                    $this->write($def['foreign_object'], $rel_ids, [$def['foreign_field'] => null]);
+                                    break;
+                            }
+                        }
+                        break;
+                    case 'many2many':
+                        // delete * from $def['rel_table'] where $def['rel_local_key'] in $ids
+                        $this->db->deleteRecords(
+                            $def['rel_table'],
+                            $ids,
+                            null,
+                            $schema[$field]['rel_local_key']
+                        );
+                        break;
+                }
+            }
+
+            // delete targeted objects
+            $db->deleteRecords($table_name, $ids);
+
+            // remove translations, if any
+            $this->db->deleteRecords(
+                    'core_translation',
+                    $ids, [
+                        [
+                            ['object_class', '=', self::getObjectRootClass($class)]
+                        ]
+                    ],
+                    'object_id'
+                );
+
+            // remove objects from cache
+            foreach($ids as $oid) {
+                unset($this->cache[$table_name][$oid]);
+            }
+        }
+        catch(Exception $e) {
+            trigger_error("ORM::" . $e->getMessage(), EQ_REPORT_ERROR);
+            $this->last_error = $e->getMessage();
+            $res = $e->getCode();
+        }
+        return $res;
     }
 
 
@@ -2344,7 +2987,7 @@ class ObjectManager extends Service {
             // 1) pre-processing
 
             // keep only valid objects identifiers
-            $ids = $this->sanitizeIdentifiers($ids);
+            $ids = $this->filterExistingIdentifiers($class, $ids);
             // if no ids were specified, the result is an empty list (array)
             if(empty($ids)) return $res;
             // ids that are left are the ones of the objects that will be (marked as) deleted
@@ -2370,7 +3013,7 @@ class ObjectManager extends Service {
                 if(method_exists($class, 'onbeforedelete')) {
                     $this->callonce($class, 'onbeforedelete', $ids);
                 }
-                else {
+                if(method_exists($class, 'ondelete')) {
                     $this->callonce($class, 'ondelete', $ids);
                 }
             }
@@ -2383,7 +3026,7 @@ class ObjectManager extends Service {
                 }
                 switch($def['type']) {
                     case 'binary':
-                        if(constant('FILE_STORAGE_MODE') == 'FS') {
+                        if($permanent && constant('FILE_STORAGE_MODE') == 'FS') {
                             // retrieve unique name  `package/class/field/oid.lang`
                             $path = realpath(EQ_BASEDIR) . '/bin/' . sprintf("%s/%s", str_replace('_', '/', $table_name), $field);
                             foreach($ids as $oid) {
@@ -2440,44 +3083,30 @@ class ObjectManager extends Service {
 
             }
 
-            // 5) remove object
+            // 5) soft or hard delete objects
+            if(!$permanent) {
+                /** @var \equal\data\adapt\DataAdapterProvider $dap */
+                $dap = $this->container->get('adapt');
+                /** @var \equal\data\adapt\DataAdapter $adapter */
+                $adapter = $dap->get('sql');
+                /** @var \equal\auth\AuthenticationManager */
+                $auth = $this->container->get('auth');
 
-            // soft deletion
-            if (!$permanent) {
-                $db->setRecords($table_name, $ids, ['deleted' => 1]);
-
-                // #todo - set modified as well
-                /*
-                // but we don't want to trigger any callback
-                $this->update($class, $ids, [
-                        'modified'  => time(),
-                        'deleted'   => 1
-                    ]);
-
-                $lang = constant('DEFAULT_LANG');
-                $fields = [
-                        'modified'  => time(),
-                        'deleted'   => 1
-                    ];
-                foreach($fields as $field => $value) {
-                    foreach($ids as $id) {
-                        $this->cache[$table_name][$id][$lang][$field] = $value;
-                    }
-                }
-                $this->store($class, $ids, array_keys($fields), $lang);
-                */
+                $db->setRecords($table_name, $ids, [
+                    'deleted'  => $adapter->adaptOut(true, 'boolean'),
+                    'modified' => $adapter->adaptOut(time(), 'datetime'),
+                    'modifier' => $auth->userId() ?: EQ_ROOT_USER_ID
+                ]);
             }
-            // hard deletion
             else {
-                // delete targeted objects
                 $db->deleteRecords($table_name, $ids);
 
                 // remove translations, if any
-                $this->db->deleteRecords(
+                $db->deleteRecords(
                         'core_translation',
                         $ids, [
                             [
-                                ['object_class', '=', $class]
+                                ['object_class', '=', self::getObjectRootClass($class)]
                             ]
                         ],
                         'object_id'
@@ -2497,7 +3126,7 @@ class ObjectManager extends Service {
             }
         }
         catch(Exception $e) {
-            trigger_error("ORM::".$e->getMessage(), EQ_REPORT_ERROR);
+            trigger_error("ORM::" . $e->getMessage(), EQ_REPORT_ERROR);
             $this->last_error = $e->getMessage();
             $res = $e->getCode();
         }
@@ -2506,6 +3135,7 @@ class ObjectManager extends Service {
 
     /**
      * Create a recursive copy of an object.
+     * Creation and modification timestamps are always reset to the clone creation time.
      * This method does not check unique constraints. If creation fails, it returns an error code.
      *
      * @param   string    $class            Class name of the object to clone.
@@ -2537,10 +3167,11 @@ class ObjectManager extends Service {
             $original = $res_r[$id];
             $new_values = [];
 
-            // unset relations + id and parent_field (needs to be updated + could be part of unique constraint)
+            // unset relations, identifiers, and audit timestamps that must reflect the clone creation
             foreach($original as $field => $value) {
                 $def = $schema[$field];
-                if(!in_array($def['type'], ['one2many', 'many2many']) && !in_array($field, ['id', $parent_field])) {
+                if(!in_array($def['type'], ['one2many', 'many2many'])
+                    && !in_array($field, ['id', $parent_field, 'created', 'modified'])) {
                     if(isset($values[$field])) {
                         $new_values[$field] = $values[$field];
                     }
@@ -2599,12 +3230,12 @@ class ObjectManager extends Service {
     /**
      * Increment the field of an object by a given increment (integer value).
      *
-     * note : We use this nomenclature because it has a recognized semantics and equivalence in many programming languages.
+     * note : This nomenclature is preferred because it has a recognized semantics and equivalence in many programming languages.
      *
-     * @param   string    $class            Class name of the object to clone.
-     * @param   array     $ids              Array of ids of the objects to update.
-     * @param   string    $field            Name of the field to increment (must have a numeric type).
-     * @param   integer   $increment        Value by witch increment the field (positive or negative).
+     * @param   string          $class            Class name of the object to clone.
+     * @param   array|integer   $ids              Array of ids of the objects to update.
+     * @param   string          $field            Name of the field to increment (must have a numeric type).
+     * @param   integer         $increment        Value by witch increment the field (positive or negative).
      *
      * @return  int|array Returns an array of updated ids, or an error identifier in case an error occurred.
      */
@@ -2627,6 +3258,10 @@ class ObjectManager extends Service {
                 throw new Exception('non_numeric_field', EQ_ERROR_INVALID_PARAM);
             }
             $table_name = $this->getObjectTableName($class);
+            $ids = $this->filterExistingIdentifiers($class, $ids);
+            if(empty($ids)) {
+                return $result;
+            }
             // increment the field as an atomic operation
             $res = $db->incRecords($table_name, (array) $ids, $field, $increment);
             while($row = $db->fetchArray($res)) {
@@ -2675,8 +3310,71 @@ class ObjectManager extends Service {
         return $res;
     }
 
+    /**
+     * Removes objects already matching the target status of a transition.
+     * Invalid candidates are preserved so that canTransition() can report the existing errors.
+     *
+     * @param   string  $class          Class name of the objects to filter.
+     * @param   int[]   $ids            Object identifiers to filter.
+     * @param   string  $transition     Name of the requested workflow transition.
+     *
+     * @return  int[]                   Identifiers of objects that still require a transition.
+     */
+    private function filterTransitionCandidateIds($class, $ids, $transition) {
+        $model = $this->getStaticInstance($class);
+        $schema = $model->getSchema();
+        if(!isset($schema['status'])) {
+            return $ids;
+        }
+
+        $workflow = $model->getWorkflow();
+        $objects = $this->read($class, $ids, ['status']);
+        $target_statuses = [];
+        foreach($workflow as $state) {
+            if(isset($state['transitions'][$transition]['status'])) {
+                $target_statuses[] = $state['transitions'][$transition]['status'];
+            }
+        }
+        $res = [];
+
+        foreach($ids as $id) {
+            if(!isset($objects[$id]) || !isset($objects[$id]['status'])) {
+                $res[] = $id;
+                continue;
+            }
+
+            $status = $objects[$id]['status'];
+            $transition_descriptor = $workflow[$status]['transitions'][$transition] ?? null;
+            $is_noop = isset($transition_descriptor)
+                ? (($transition_descriptor['status'] ?? null) === $status)
+                : in_array($status, $target_statuses, true);
+            if(!$is_noop) {
+                $res[] = $id;
+            }
+        }
+
+        return $res;
+    }
+
+    /**
+     * Checks whether a workflow transition can be applied to all targeted objects.
+     *
+     * This method is the preflight guard for ObjectManager::transition(): it validates
+     * that every object has a current status, that the requested transition exists from
+     * that status, and that the transition domain and policies are satisfied.
+     *
+     * Transition execution is expected to remain all-or-nothing after this check.
+     * Workflow policies must therefore cover the business preconditions required by
+     * onbefore/onafter hooks, so that hooks do not fail after the transition has started.
+     *
+     * @param   string  $class          Class name of the objects to test.
+     * @param   array   $ids            Array of object identifiers.
+     * @param   string  $transition     Name of the requested workflow transition.
+     *
+     * @return  array                   Empty array when the transition can be applied;
+     *                                  otherwise a map of blocking errors.
+     */
     public function canTransition($class, $ids, $transition) {
-        /** @var array */
         $res = [];
         $model = $this->getStaticInstance($class);
         $schema = $model->getSchema();
@@ -2703,7 +3401,7 @@ class ObjectManager extends Service {
                             $fields = $domain->extractFields();
                             $data = $this->read($class, $id, $fields);
                             $object = reset($data);
-                            if(!$domain->evaluate($object)) {
+                            if(!$domain->evaluate($object->toArray())) {
                                 $res = ['broken_constraint' => "Object state does not comply with the constraints of transition '$transition'."];
                                 break 2;
                             }
@@ -2735,18 +3433,27 @@ class ObjectManager extends Service {
      * If no workflow is defined, the call is ignored (no action is taken).
      * If there is no match or if there are some conditions on the transition that are not met, it returns an error code.
      *
-     * @param   string      $class            Class name of the object to clone.
-     * @param   array       $ids              Array of ids of the objects to delete.
+     * @param   string      $class            Class name of the objects to transition.
+     * @param   array       $ids              Array of ids of the objects to transition.
      * @param   string      $transition       Name of the requested workflow transition (signal).
+     * @param   boolean     $strict           Whether objects already matching the target status must preserve the existing error behavior.
      *
      * @return  mixed       Returns an associative array containing invalid fields with their associated error_message_id.
      *                          An empty array means all fields are valid. In case of error, the method returns a negative integer.
      */
-    public function transition($class, $ids, $transition) {
+    public function transition($class, $ids, $transition, $strict=false) {
+        if(!$strict) {
+            $ids = $this->filterTransitionCandidateIds($class, $ids, $transition);
+            if(!count($ids)) {
+                return [];
+            }
+        }
         /** @var array */
         $res = $this->canTransition($class, $ids, $transition);
-        // stop upon errors (all-or-nothing behavior)
+        // Transition policies must cover every condition required by onbefore/onafter hooks
+        // so that, once the transition starts, no business inconsistency can interrupt it.
         if(count($res)) {
+            // stop upon errors (all-or-nothing behavior)
             return $res;
         }
         $res = [];
@@ -2766,17 +3473,15 @@ class ObjectManager extends Service {
                 }
                 // status field is always writeable and non-multilang
                 $this->cache[$table_name][$id][$lang]['status'] = $t_descr['status'];
+                // commit status change (do not call `update()` to prevent any check)
+                $this->store($class, (array) $id, ['status'], $lang);
                 // if a 'onafter' method is defined for applied transition, call it
                 if(isset($t_descr['onafter'])) {
                     $this->callonce($class, $t_descr['onafter'], $id);
                 }
-                // commit status change (do not call `update()` to prevent any check)
-                $this->store($class, (array) $id, ['status'], $lang);
             }
         }
         catch(\Exception $e) {
-            // rollback
-            unset($this->cache[$table_name][$id][$lang]['status']);
             trigger_error("ORM::".$e->getMessage(), EQ_REPORT_WARNING);
             $this->last_error = $e->getMessage();
             $res = $e->getCode();
@@ -2797,7 +3502,7 @@ class ObjectManager extends Service {
      * @param   string     $class       Class of the objects to search for.
      * @param   array      $domain      Domain (disjunction of conjunctions) defining the criteria the objects have to match.
      * @param   array      $sort        Associative array mapping fields and orders on which result have to be sorted.
-     * @param   integer    $start       The offset at which to start the segment of the list of matching objects.
+     * @param   string     $start       The offset at which to start the segment of the list of matching objects.
      * @param   string     $limit       The maximum number of results/identifiers to return.
      *
      * @return  integer|array   Returns an array of matching objects ids sorted according to the $sort param, or a negative integer in case of error.
@@ -2837,8 +3542,8 @@ class ObjectManager extends Service {
             $table_name = $this->getObjectTableName($class);
 
             // use nested closure to store original table names and return corresponding aliases
-            $add_table = function ($table_name) use (&$tables) {
-                if(in_array($table_name, $tables)) {
+            $add_table = function ($table_name, $force_new=false) use (&$tables) {
+                if(!$force_new && in_array($table_name, $tables)) {
                     return array_search($table_name, $tables);
                 }
                 $table_alias = 't'.count($tables);
@@ -2913,6 +3618,15 @@ class ObjectManager extends Service {
                             throw new Exception('invalid_domain_unknown_operator', EQ_ERROR_INVALID_PARAM);
                         }
 
+                        if(isset($schema[$field]['usage'])) {
+                            $field_usage = (new Field($schema[$field], $field))->getUsage();
+                            $is_null_check = in_array($operator, ['is', 'is not'], true)
+                                && (is_null($value) || $value === 'null');
+                            if($field_usage->getType() === 'secret' && !$is_null_check) {
+                                throw new Exception('secret_field_search_not_supported', EQ_ERROR_INVALID_PARAM);
+                            }
+                        }
+
                         // remember special fields involved in the domain (by removing them from the special_fields list)
                         if(isset($special_fields[$field])) {
                             unset($special_fields[$field]);
@@ -2929,9 +3643,15 @@ class ObjectManager extends Service {
                                 break;
                             case 'one2many':
                                 // add foreign table to sql query
-                                $foreign_table_alias = $add_table($this->getObjectTableName($schema[$field]['foreign_object']));
+                                $foreign_class = $schema[$field]['foreign_object'];
+                                $foreign_table_name = $this->getObjectTableName($foreign_class);
+                                $foreign_table_alias = $add_table($foreign_table_name, $foreign_table_name === $table_name);
                                 // add the join condition
                                 $join_conditions[] = array($foreign_table_alias.'.'.$schema[$field]['foreign_field'], '=', '`'.$table_alias.'`.`id`');
+                                $foreign_model_scope = $this->getObjectModelScope($foreign_class);
+                                if(!is_null($foreign_model_scope)) {
+                                    $join_conditions[] = [$foreign_table_alias.'.model', '=', $foreign_model_scope];
+                                }
                                 // as comparison field, use foreign table's 'foreign_key' if any, 'id' otherwise
                                 if(isset($schema[$field]['foreign_key'])) {
                                     $field = $foreign_table_alias.'.'.$schema[$field]['foreign_key'];
@@ -2985,9 +3705,10 @@ class ObjectManager extends Service {
                                 if($lang != constant('DEFAULT_LANG') && isset($schema[$field]['multilang']) && $schema[$field]['multilang']) {
                                     $translation_table_alias = $add_table('core_translation');
                                     // add join conditions
-                                    $conditions[$j][] = array($table_alias.'.id', '=', '`'.$translation_table_alias.'.object_id`');
-                                    $conditions[$j][] = array($translation_table_alias.'.object_class', '=', $class);
-                                    $conditions[$j][] = array($translation_table_alias.'.object_field', '=', $field);
+                                    $conditions[$j][] = [$table_alias.'.id', '=', '`'.$translation_table_alias.'.object_id`'];
+                                    $conditions[$j][] = [$translation_table_alias.'.object_class', '=', self::getObjectRootClass($class)];
+                                    $conditions[$j][] = [$translation_table_alias.'.object_field', '=', $field];
+                                    $conditions[$j][] = [$translation_table_alias.'.language', '=', $lang];
                                     $field = $translation_table_alias.'.value';
                                 }
                                 // simple fields always match table fields
@@ -3013,10 +3734,10 @@ class ObjectManager extends Service {
                     // search only among non-draft and non-deleted records
                     // (unless at least one clause was related to those fields - and consequently corresponding key in array $special_fields has been unset in the code above)
                     if(isset($special_fields['state'])) {
-                        $conditions[$j][] = array($table_alias.'.state', '=', 'instance');
+                        $conditions[$j][] = [$table_alias.'.state', '=', 'instance'];
                     }
                     if(isset($special_fields['deleted'])) {
-                        $conditions[$j][] = array($table_alias.'.deleted', '=', '0');
+                        $conditions[$j][] = [$table_alias.'.deleted', '=', '0'];
                     }
                     // add join conditions to current clause
                     foreach($join_conditions as $join_condition) {
@@ -3036,8 +3757,21 @@ class ObjectManager extends Service {
             }
             else { // no domain is specified
                 // search only amongst non-draft and non-deleted records
-                $conditions[0][] = array($table_alias.'.state', '=', 'instance');
-                $conditions[0][] = array($table_alias.'.deleted', '=', '0');
+                $conditions[0][] = [$table_alias.'.state', '=', 'instance'];
+                $conditions[0][] = [$table_alias.'.deleted', '=', '0'];
+            }
+
+            // Model discrimination is structural: apply it to every OR branch so
+            // no caller-provided domain can widen the logical model scope.
+            $model_scope = $this->getObjectModelScope($class);
+            if(!is_null($model_scope)) {
+                $model_condition = [$table_alias.'.model', '=', $model_scope];
+                foreach($conditions as &$condition_clause) {
+                    if(!in_array($model_condition, $condition_clause, true)) {
+                        $condition_clause[] = $model_condition;
+                    }
+                }
+                unset($condition_clause);
             }
 
             // second pass : fetch the ids of matching objects
@@ -3051,6 +3785,10 @@ class ObjectManager extends Service {
 
             // if invalid order field is given, fallback to 'id'
             foreach($sort as $sort_field => $sort_order) {
+                $sort_order = strtolower(trim((string) $sort_order));
+                if(!in_array($sort_order, ['asc', 'desc'], true)) {
+                    $sort_order = 'asc';
+                }
                 if(!isset($schema[$sort_field]) || ( $schema[$sort_field]['type'] == 'computed' && (!isset($schema[$sort_field]['store']) || !$schema[$sort_field]['store']) )) {
                     trigger_error("ORM::invalid order field '$sort_field' for class '$class'", EQ_REPORT_WARNING);
                     // $order = 'id';
@@ -3062,8 +3800,14 @@ class ObjectManager extends Service {
                 }
                 // we might need to request more than the id field (for example, for sorting purpose)
                 if($lang != constant('DEFAULT_LANG') && isset($schema[$sort_field]['multilang']) && $schema[$sort_field]['multilang']) {
-                    // #todo : validate this code (we should probably add join conditions in some cases)
-                    $translation_table_alias = $add_table('core_translation');
+                    $translation_table_alias = $add_table('core_translation', true);
+                    foreach($conditions as &$condition_clause) {
+                        $condition_clause[] = [$table_alias.'.id', '=', '`'.$translation_table_alias.'.object_id`'];
+                        $condition_clause[] = [$translation_table_alias.'.object_class', '=', self::getObjectRootClass($class)];
+                        $condition_clause[] = [$translation_table_alias.'.object_field', '=', $sort_field];
+                        $condition_clause[] = [$translation_table_alias.'.language', '=', $lang];
+                    }
+                    unset($condition_clause);
                     $select_fields[] = $translation_table_alias.'.value';
                     $order_table_alias = $translation_table_alias;
                     $sort_field = 'value';

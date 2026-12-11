@@ -1,46 +1,44 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cedric FRANCOYS
     License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
-use equal\db\DBConnector;
 use equal\fs\FSManipulator as FS;
 
 // get listing of existing packages
 $packages = eQual::run('get', 'config_packages');
 
-list($params, $providers) = eQual::announce([
+[$params, $providers] = eQual::announce([
     'description'   => 'Install a specific App from a given package by exporting the related archive to the `/public` folder.',
     'params'        => [
         'package' => [
-            'description'   => 'Package holding the App to be initialized.',
             'type'          => 'string',
             'usage'         => 'orm/package',
+            'description'   => 'Package holding the App to be initialized.',
             'required'      => true
         ],
         'app' => [
-            'description'   => 'App to be initialized (installed).',
             'type'          => 'string',
+            'description'   => 'App to be initialized (installed).',
             'required'      => true
         ],
         'force' => [
-            'description'   => 'Force initialization even if target folder is already present in `/public`.',
             'type'          => 'boolean',
+            'description'   => 'Force initialization even if target folder is already present in `/public`.',
             'default'       => false
         ]
-
     ],
-    'providers'     => ['context'],
     'access'        => [
         'visibility'    => 'protected',
         'groups'        => ['admins']
-    ]
+    ],
+    'providers'     => ['context']
 ]);
 
 /**
- * @var \equal\php\Context          $context
+ * @var \equal\php\Context $context
  */
 ['context' => $context] = $providers;
 
@@ -68,9 +66,10 @@ if(file_exists("$app_path/manifest.json")) {
     }
 }
 
-// checks wether the folder exists or not
-if(file_exists("public/$app")) {
+$is_app_initialized = file_exists("public/$app");
 
+// checks whether the folder exists or not
+if($is_app_initialized) {
     if(!$params['force']) {
         // ignore existing apps unless forced
         throw new Exception('existing_target_directory', EQ_ERROR_INVALID_PARAM);
@@ -87,14 +86,8 @@ if(!mkdir("public/$app")) {
     throw new Exception('fs_moving_file_failure', EQ_ERROR_UNKNOWN);
 }
 
-// verify the checksum
+// compute checksum
 $version_md5 = md5_file("$app_path/web.app");
-if(isset($app_manifest['checksum'])) {
-    if($version_md5 != $app_manifest['checksum']) {
-        // #todo - not required for now, nice to have: would increase version identification
-        // throw new Exception("Invalid checksum for app {$app}: ".json_last_error_msg().'.', EQ_ERROR_UNKNOWN);
-    }
-}
 
 // extract the app archive
 $zip = new ZipArchive;
@@ -106,11 +99,22 @@ if (!$zip->open("$app_path/web.app")) {
 $zip->extractTo("public/$app/");
 $zip->close();
 
-// add a version file (holding md5 of the web.app archive)
+// add package information to the app manifest, if missing
+if(!isset($app_manifest['package'])) {
+    $app_manifest['package'] = $params['package'];
+}
+
+// add a manifest and a version file (holding md5 of the web.app archive)
 if(file_exists("public/$app")) {
+    file_put_contents("public/$app/manifest.json", json_encode($app_manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     file_put_contents("public/$app/version", $version_md5);
 }
 
-$context->httpResponse()
-        ->status(201)
-        ->send();
+$result = [
+    "{$params['package']}.{$params['app']}" => $is_app_initialized && $params['force'] ? 'updated' : 'initialized'
+];
+
+$context
+    ->httpResponse()
+    ->body($result)
+    ->send();

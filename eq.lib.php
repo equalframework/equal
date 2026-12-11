@@ -3,7 +3,7 @@
 *    This file is part of the eQual framework.
 *    https://github.com/equalframework/equal
 *
-*    Some Rights Reserved, The eQual Framework, 2010-2024
+*    Some Rights Reserved, The eQual Framework, 2010-2026
 *    Original Author(s): Cedric Francoys
 *    License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 *
@@ -14,11 +14,11 @@
 *
 *    This program is distributed in the hope that it will be useful,
 *    but WITHOUT ANY WARRANTY; without even the implied warranty of
-*    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+*    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 *    GNU General Public License for more details.
 *
 *    You should have received a copy of the GNU Lesser General Public License
-*    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*    along with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 namespace {
     global $last_context;
@@ -38,7 +38,7 @@ namespace {
     /**
      * Current version of eQual
      */
-    define('EQ_VERSION', '2.0.0');
+    define('EQ_VERSION', '2');
 
     /**
      * Root directory of current install
@@ -47,6 +47,17 @@ namespace {
     // equivalence for constant names migration
     // #deprecated
     define('QN_BASEDIR', EQ_BASEDIR);
+
+
+    /**
+     * Entity structural flags.
+     * Flags define transversal characteristics of a Model and alter
+     * framework behaviors such as CRUD exposure, API visibility,
+     * or auditing.
+     */
+    define('EQ_FLAG_SYSTEM',   1);  // entity is part of the framework core or security model and should not be modified by users
+    define('EQ_FLAG_PRIVATE',  2);  // entity must not be exposed publicly through generic APIs or external integrations
+    define('EQ_FLAG_AUDIT',    8);  // entity changes should be tracked and historized through Log & Change entries
 
     /**
      * Error codes
@@ -238,7 +249,7 @@ namespace {
         switch($error_id) {
             case 0:                         return 200;
             case QN_ERROR_MISSING_PARAM:    return 400;     // 'Bad Request'            missing data or invalid format for mandatory parameter
-            case QN_ERROR_INVALID_PARAM:    return 400;
+            case QN_ERROR_INVALID_PARAM:    return 400;     // (idem)
             case QN_ERROR_SQL:              return 456;     // 'Unrecoverable Error'    an unhandled scenario append and operation could not be performed
             case QN_ERROR_NOT_ALLOWED:      return 403;     // 'Forbidden'              user has not enough privilege to perform requested operation (includes method not allowed-
             case QN_ERROR_UNKNOWN_OBJECT:   return 404;     // 'Not Found'              object or route does not exist
@@ -254,7 +265,7 @@ namespace {
         return 500;
     }
 
-    function qn_debug_code_name($code) {
+    function eq_debug_code_name($code) {
         switch($code) {
             case QN_REPORT_DEBUG:    return 'DEBUG';
             case QN_REPORT_INFO:     return 'INFO';
@@ -266,7 +277,7 @@ namespace {
         return 'UNKNOWN';
     }
 
-    function qn_debug_mode_name($mode) {
+    function eq_debug_mode_name($mode) {
         switch($mode) {
             case QN_MODE_PHP:    return 'PHP';
             case QN_MODE_SQL:    return 'SQL';
@@ -343,27 +354,51 @@ namespace config {
      */
 
 
-    function encrypt($string) {
+    function encrypt($string, $legacy=false) {
         $output = false;
         if(\defined('CIPHER_KEY')) {
-            $cipher_algo = "AES-256-CBC";
             $secret_key = \constant('CIPHER_KEY');
-            $key = hash('sha256', $secret_key);
-            $iv = substr(implode('', range(0, 12)), 0, openssl_cipher_iv_length($cipher_algo));
-            $output = openssl_encrypt($string, $cipher_algo, $key, 0, $iv);
-            $output = base64_encode($output);
+            if(!is_string($secret_key) || strlen($secret_key) !== 64 || !ctype_xdigit($secret_key)) {
+                return false;
+            }
+            if($legacy) {
+                $cipher_algo = "AES-256-CBC";
+                $key = hash('sha256', $secret_key);
+                $iv = substr(implode('', range(0, 12)), 0, openssl_cipher_iv_length($cipher_algo));
+                $output = openssl_encrypt($string, $cipher_algo, $key, 0, $iv);
+                $output = base64_encode($output);
+            }
+            else {
+                $key = hex2bin($secret_key);
+                $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+                $output = base64_encode($nonce . sodium_crypto_secretbox($string, $nonce, $key));
+            }
         }
         return $output;
     }
 
-    function decrypt($string) {
+    function decrypt($string, $legacy=false) {
         $output = false;
         if(\defined('CIPHER_KEY')) {
-            $cipher_algo = "AES-256-CBC";
             $secret_key = \constant('CIPHER_KEY');
-            $key = hash('sha256', $secret_key);
-            $iv = substr(implode('', range(0, 12)), 0, openssl_cipher_iv_length($cipher_algo));
-            $output = openssl_decrypt(base64_decode($string), $cipher_algo, $key, 0, $iv);
+            if(!is_string($secret_key) || strlen($secret_key) !== 64 || !ctype_xdigit($secret_key)) {
+                return false;
+            }
+            if($legacy) {
+                $cipher_algo = "AES-256-CBC";
+                $key = hash('sha256', $secret_key);
+                $iv = substr(implode('', range(0, 12)), 0, openssl_cipher_iv_length($cipher_algo));
+                $output = openssl_decrypt(base64_decode($string), $cipher_algo, $key, 0, $iv);
+            }
+            else {
+                $payload = base64_decode($string, true);
+                if($payload !== false && strlen($payload) >= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
+                    $key = hex2bin($secret_key);
+                    $nonce = substr($payload, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+                    $ciphertext = substr($payload, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+                    $output = sodium_crypto_secretbox_open($ciphertext, $nonce, $key);
+                }
+            }
         }
         return $output;
     }
@@ -527,6 +562,7 @@ namespace config {
                 'orm'       => constant('SERVICE_ORM_OBJECTMANAGER', 'equal\orm\ObjectManager'),
                 'report'    => 'equal\error\Reporter',
                 'route'     => 'equal\route\Router',
+                'setting'   => constant('SERVICE_SETTING_SETTINGMANAGER', 'equal\setting\SettingManager'),
                 'validate'  => 'equal\data\DataValidator'
             ]);
 
@@ -592,7 +628,7 @@ namespace config {
              * @var \equal\auth\AuthenticationManager   $auth
              * @var \equal\error\Reporter               $reporter
              */
-            list($context, $auth, $reporter) = $container->get(['context', 'auth', 'report']);
+            [$context, $auth, $reporter] = $container->get(['context', 'auth', 'report']);
             // fetch body and method from HTTP request
             $request = $context->httpRequest();
             $body = (array) $request->body();
@@ -606,8 +642,40 @@ namespace config {
             if(!isset($announcement['params'])) {
                 $announcement['params'] = [];
             }
+            if(!is_array($announcement['params'])) {
+                throw new \Exception('invalid_params_type', EQ_ERROR_INVALID_CONFIG);
+            }
 
             $operation = $context->get('operation');
+            $self_provider_requested = false;
+            if(isset($announcement['providers']) && count($announcement['providers'])) {
+                foreach($announcement['providers'] as $key => $name) {
+                    if($name == 'self') {
+                        if(!is_numeric($key)) {
+                            throw new \Exception("Provider 'self' does not support custom name mapping", EQ_ERROR_INVALID_CONFIG);
+                        }
+                        $self_provider_requested = true;
+                    }
+                }
+            }
+
+            if($self_provider_requested) {
+                if(!isset($operation['class_name']) || is_null($operation['class_name'])) {
+                    throw new \Exception("Controller is not bound to an ORM class", EQ_ERROR_INVALID_CONFIG);
+                }
+                if(!isset($announcement['params']['id'])) {
+                    $announcement['params']['id'] = [
+                        'type'           => 'many2one',
+                        'foreign_object' => $operation['class_name']
+                    ];
+                }
+                if(!isset($announcement['params']['ids'])) {
+                    $announcement['params']['ids'] = [
+                        'type'           => 'one2many',
+                        'foreign_object' => $operation['class_name']
+                    ];
+                }
+            }
 
             // handle controller inheritance
             if(isset($announcement['extends']))  {
@@ -706,7 +774,7 @@ namespace config {
                 if( $method === 'GET'
                     && isset($announcement['response']['cacheable'])
                     && $announcement['response']['cacheable']
-                    && (!isset($body['announce']) || $body['announce']) ) {
+                    && !isset($body['announce']) ) {
                     // compute the cache ID
                     // remove 'cache' param from URI, if present
                     $request_id = trim(preg_replace('/&cache=[^&]*&/', '&', $request->uri().'&'), '&');
@@ -861,24 +929,12 @@ namespace config {
                         }
                     }
                 }
-                // check auth level (1: AAL1, 2: AAL2, 3: AAL3)
-                if(isset($announcement['access']['auth_level'])) {
-                    $jwt = $auth->retrieveAccessToken();
-                    if(!isset($jwt['amr'])) {
-                        throw new \Exception('insufficient_auth_level', EQ_ERROR_NOT_ALLOWED);
-                    }
-
-                    $allowed = false;
-                    foreach($jwt['amr'] as $amr) {
-                        if($amr['auth_level'] >= $announcement['access']['auth_level']) {
-                            $allowed = true;
-                            break;
-                        }
-                    }
-
-                    if(!$allowed) {
-                        throw new \Exception('insufficient_auth_level', EQ_ERROR_NOT_ALLOWED);
-                    }
+                // Check the effective eQual assurance level calculated from active proofs.
+                // Levels 0 to 2 are currently produced; level 3 is reserved.
+                // #memo - `auth_level` is kept as a legacy alias for controller announcements
+                $required_auth_level = $announcement['access']['level'] ?? $announcement['access']['auth_level'] ?? null;
+                if(!is_null($required_auth_level) && $auth->getAuthLevel() < (int) $required_auth_level) {
+                    throw new \Exception('insufficient_auth_level', EQ_ERROR_NOT_ALLOWED);
                 }
             }
 
@@ -902,7 +958,8 @@ namespace config {
             if( count($missing_params) || isset($body['announce']) || $method === 'OPTIONS' ) {
                 // #memo - we don't remove anything from the schema, so it can be returned as is for the UI
                 // (for public and protected controllers this might be considered as security issue as it may reveal a part of the configuration)
-                // if 'help' is amongst the params and request was made through CLI
+
+                // text/plain output if 'help' is amongst the params and request was made through CLI
                 if(php_sapi_name() == 'cli' && isset($body['help'])) {
                     $help = 'Help about ';
                     $help .= strtoupper($operation['type']).' '.$operation['operation']." :\n\n";
@@ -941,6 +998,7 @@ namespace config {
                         ->send();
                     throw new \Exception('', 0);
                 }
+
                 // add announcement to response body
                 if(isset($announcement['params'])) {
                     // default values must be retrieved and adapted to JSON
@@ -999,6 +1057,11 @@ namespace config {
                 throw new \Exception(implode(',', $missing_params), EQ_ERROR_MISSING_PARAM);
             }
 
+            if($self_provider_requested && !array_key_exists('id', $body) && !array_key_exists('ids', $body)) {
+                $response->body(['announcement' => $announcement]);
+                throw new \Exception('no_id_nor_ids', EQ_ERROR_MISSING_PARAM);
+            }
+
             // 2) find any missing parameters
 
             $allowed_params = array_keys($announcement['params']);
@@ -1028,8 +1091,14 @@ namespace config {
                             $f_args = [];
                             foreach($functionParams as $functionParam) {
                                 $f_param = $functionParam->getName();
-                                if(isset($body[$f_param])) {
+                                if(array_key_exists($f_param, $body)) {
                                     $f_args[] = $body[$f_param];
+                                }
+                                elseif($functionParam->isDefaultValueAvailable()) {
+                                    $f_args[] = $functionParam->getDefaultValue();
+                                }
+                                else {
+                                    $f_args[] = null;
                                 }
                             }
                             $default_value = $default_value(...$f_args);
@@ -1110,6 +1179,24 @@ namespace config {
                 $providers = [];
                 // inject dependencies
                 foreach($announcement['providers'] as $key => $name) {
+                    if($name == 'self') {
+                        /** @var \equal\orm\ObjectManager */
+                        $orm = $container->get('orm');
+                        $model = $orm->getModel($operation['class_name']);
+                        if($model === false) {
+                            throw new \Exception("Unknown ORM class {$operation['class_name']}", EQ_ERROR_INVALID_CONFIG);
+                        }
+
+                        $ids = [];
+                        if(!empty($result['ids'])) {
+                            $ids = $result['ids'];
+                        }
+                        elseif(isset($result['id']) && $result['id'] > 0) {
+                            $ids = [$result['id']];
+                        }
+                        $providers['self'] = $operation['class_name']::ids($ids);
+                        continue;
+                    }
                     // handle custom name mapping
                     if(!is_numeric($key)) {
                         $container->register($key, $name);
@@ -1181,7 +1268,8 @@ namespace config {
                 'operation'  => null,        // {package}_{script-path}
                 'visibility' => 'public',    // 'public', 'protected', or 'private'
                 'package'    => null,        // {package}
-                'script'     => null         // {path/to/script.php}
+                'script'     => null,        // {path/to/script.php}
+                'class_name' => null         // ORM class name inferred from controller path, if any
             ];
             // define valid operations specifications
             $operations = [
@@ -1216,39 +1304,10 @@ namespace config {
                         throw $e;
                     }
                 }
-                return ob_get_clean();
-
-                // #todo - is this necessary ? the same is performed in run.php
-                // if a controller does not want to be interrupted when an exception arises, it can use a try/catch block
-                try {
-                    include($script);
+                finally {
+                    $output = ob_get_clean();
                 }
-                catch(\Throwable $e) {
-                    $error_code = $e->getCode();
-                    if($e instanceof \Error) {
-                        $error_code = QN_ERROR_UNKNOWN;
-                    }
-                    // an exception with code 0 is an explicit process halt with no error
-                    if($error_code != 0) {
-                        $msg = $e->getMessage();
-                        // handle serialized objects as message
-                        $data = @unserialize($msg);
-                        if ($data !== false) {
-                            $msg = $data;
-                        }
-                        // retrieve current HTTP response
-                        $response = $context->httpResponse();
-                        // build response with error details
-                        $response
-                            // set status and body according to raised exception
-                            ->status(qn_error_http($error_code))
-                            ->header('Content-Type', 'application/json')
-                            ->extendBody( [ 'errors' => [ qn_error_name($error_code) => $msg ] ] )
-                            // send HTTP response
-                            ->send();
-                    }
-                }
-                return ob_get_clean();
+                return $output;
             };
 
             /** @var \equal\http\HttpRequest */
@@ -1304,6 +1363,16 @@ namespace config {
             // include resolved script, if any
             if(isset($operations[$resolved['type']])) {
                 $operation_conf = $operations[$resolved['type']];
+                if(in_array($resolved['type'], ['do', 'get']) && !empty($resolved['script'])) {
+                    $script_dir = dirname(str_replace('\\', '/', $resolved['script']));
+                    if($script_dir != '.') {
+                        $class_parts = explode('/', $script_dir);
+                        $class = end($class_parts);
+                        if(strlen($class) && ctype_upper(substr($class, 0, 1))) {
+                            $resolved['class_name'] = $resolved['package'].'\\'.implode('\\', $class_parts);
+                        }
+                    }
+                }
                 // normalize: remove operation parameter from request body, if any
                 if($request->get($resolved['type']) == $resolved['operation']) {
                     $request->del($resolved['type']);
@@ -1338,7 +1407,19 @@ namespace config {
                 else {
                     // handle output buffering
                     ob_start();
-                    include($filename);
+                    try {
+                        include($filename);
+                    }
+                    catch(\Throwable $e) {
+                        if($e instanceof \Exception && $e->getCode() == 0) {
+                            // Forward the response already sent by the controller.
+                            ob_end_flush();
+                        }
+                        else {
+                            ob_end_clean();
+                        }
+                        throw $e;
+                    }
                     $result = ob_get_clean();
                     // cache output result, if requested (@see announce() method)
                     if($context->get('cache')) {

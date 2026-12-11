@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -14,10 +14,10 @@ class UsagePassword extends Usage {
         parent::__construct($usage_str);
         // force allowing enough bytes for `password_hash()` result (depends on `PASSWORD_DEFAULT`)
         $this->length = 255;
-        if($this->min == 0) {
+        if(is_null($this->min)) {
             $this->min = 8;
         }
-        if($this->max > 70) {
+        if(!is_null($this->max) && $this->max > 70) {
             $this->max = 70;
         }
     }

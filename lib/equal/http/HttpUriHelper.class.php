@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -11,9 +11,12 @@ use equal\http\HttpUri;
 
 
 /**
- *
  * Utility class for URI manipulations
  * can be invoked either in a static context
+ *
+ * @method static string getHost(string $uri)
+ * @method static string getPath(string $uri)
+ * @method static string|int getPort(string $uri)
  */
 class HttpUriHelper {
 

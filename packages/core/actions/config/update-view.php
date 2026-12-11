@@ -1,74 +1,148 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
-list($params, $providers) = eQual::announce([
+
+[$params, $providers] = eQual::announce([
     'description'   => "save a representation of a view to a json file",
+    'params'        => [
+        'entity' => [
+            'type'          => 'string',
+            'description'   => 'Name of the entity.',
+            'required'      => true
+        ],
+        'view_id' => [
+            'type'          => 'string',
+            'description'   => 'Identifier of the view.',
+            'required'      => true
+        ],
+        'payload' => [
+            'type'          => 'text',
+            'description'   => 'View definition (JSON).',
+            'required'      => true
+        ]
+    ],
+    'access'        => [
+        'visibility'    => 'protected',
+        'groups'        => ['admins']
+    ],
     'response'      => [
         'content-type'  => 'text/plain',
         'charset'       => 'UTF-8',
         'accept-origin' => '*'
     ],
-    'params' => [
-        'entity' => [
-            'description' => 'Name of the entity.',
-            'type' => 'string',
-            'required' => true
-        ],
-        'view_id' => [
-            'description' => 'Identifier of the view.',
-            'type' => 'string',
-            'required' => true
-        ],
-        'payload' =>  [
-            'description'   => 'View definition (JSON).',
-            'type'          => 'text',
-            'required'      => true
-        ]
-    ],
-    'providers'     => ['context', 'orm']
+    'providers'     => ['context']
 ]);
 
-list($context, $orm) = [$providers['context'], $providers['orm']];
+/**
+ * @var \equal\php\Context $context
+ */
+['context' => $context] = $providers;
 
-$parts = explode("\\",$params['entity']);
+$entity = $params['entity'];
+$view_id = $params['view_id'];
 
+// Entity names are namespace identifiers, not filesystem paths.
+if(!preg_match('/\A[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)+\z/', $entity)) {
+    throw new Exception('invalid_entity', EQ_ERROR_INVALID_PARAM);
+}
+
+$schema_ids = [
+    'form'      => 'urn:equal:json-schema:core:view.form',
+    'list'      => 'urn:equal:json-schema:core:view.list',
+    'search'    => 'urn:equal:json-schema:core:view.search',
+    'chart'     => 'urn:equal:json-schema:core:view.chart',
+    'dashboard' => 'urn:equal:json-schema:core:view.dashboard'
+];
+
+if(!preg_match('/\A(form|list|search|chart|dashboard)\.([A-Za-z_][A-Za-z0-9_-]*)\z/', $view_id, $matches)) {
+    throw new Exception('invalid_view_id', EQ_ERROR_INVALID_PARAM);
+}
+
+$view_type = $matches[1];
+$parts = explode('\\', $entity);
 $package = array_shift($parts);
-$entity = implode("/", $parts);
+$entity_name = array_pop($parts);
 
-// Checking if package exists
-if(!file_exists("packages/{$package}")) {
-    throw new Exception('missing_package_dir', QN_ERROR_INVALID_CONFIG);
-}
-if(!file_exists("packages/{$package}/views")) {
-    throw new Exception('missing_views_dir', QN_ERROR_INVALID_CONFIG);
+$package_dir = realpath(EQ_BASEDIR . "/packages/{$package}");
+if($package_dir === false || !is_dir($package_dir)) {
+    throw new Exception('missing_package_dir', EQ_ERROR_INVALID_CONFIG);
 }
 
-$file = QN_BASEDIR."/packages/{$package}/views/{$entity}.{$params['view_id']}.json";
-
-// Check if the view exists
-if(!file_exists($file)){
-    throw new Exception('missing_view_file', QN_ERROR_UNKNOWN);
+$views_dir = realpath($package_dir . '/views');
+if($views_dir === false || !is_dir($views_dir)) {
+    throw new Exception('missing_views_dir', EQ_ERROR_INVALID_CONFIG);
 }
 
-// Checking if json is conform
-if( ($payload_decoded = json_decode($params['payload'], true)) === null) {
-    throw new Exception("malformed_view_schema", QN_ERROR_INVALID_CONFIG);
+$entity_dir = $views_dir;
+foreach($parts as $part) {
+    $entity_dir .= DIRECTORY_SEPARATOR . $part;
+    if(is_link($entity_dir)) {
+        throw new Exception('invalid_view_file', EQ_ERROR_INVALID_CONFIG);
+    }
 }
 
-$json = json_encode($payload_decoded, JSON_PRETTY_PRINT);
+$candidate = $entity_dir . DIRECTORY_SEPARATOR . "{$entity_name}.{$view_id}.json";
 
-$result = file_put_contents($file, $json);
-
-if(!$result){
-    throw new Exception("file_update_denied", QN_ERROR_INVALID_CONFIG);
+if(is_link($candidate)) {
+    throw new Exception('invalid_view_file', EQ_ERROR_INVALID_CONFIG);
 }
 
-$result = file_get_contents($file);
+$file = realpath($candidate);
+if($file === false) {
+    throw new Exception('missing_view_file', EQ_ERROR_UNKNOWN);
+}
 
-$context->httpResponse()
-        ->status(204)
-        ->send();
+$views_prefix = rtrim(str_replace('\\', '/', $views_dir), '/') . '/';
+$file_path = str_replace('\\', '/', $file);
+$is_inside_views = PHP_OS_FAMILY === 'Windows'
+    ? strncasecmp($file_path, $views_prefix, strlen($views_prefix)) === 0
+    : strncmp($file_path, $views_prefix, strlen($views_prefix)) === 0;
+
+if(!$is_inside_views) {
+    throw new Exception('invalid_view_path', EQ_ERROR_INVALID_CONFIG);
+}
+
+if(!is_file($file)) {
+    throw new Exception('invalid_view_file', EQ_ERROR_INVALID_CONFIG);
+}
+
+try {
+    $payload_decoded = json_decode($params['payload'], false, 512, JSON_THROW_ON_ERROR);
+}
+catch(JsonException $e) {
+    throw new Exception('malformed_view_schema', EQ_ERROR_INVALID_CONFIG);
+}
+
+$validation = eQual::run('get', 'core_json-validate', [
+    'json'      => $params['payload'],
+    'schema_id' => $schema_ids[$view_type]
+]);
+
+if(!($validation['result'] ?? false)) {
+    throw new Exception('invalid_view_schema', EQ_ERROR_INVALID_CONFIG);
+}
+
+try {
+    $json = json_encode(
+        $payload_decoded,
+        JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+    );
+}
+catch(JsonException $e) {
+    throw new Exception('view_encoding_failed', EQ_ERROR_INVALID_CONFIG);
+}
+
+$result = file_put_contents($file, $json, LOCK_EX);
+
+if($result === false) {
+    throw new Exception('file_update_denied', EQ_ERROR_INVALID_CONFIG);
+}
+
+$context
+    ->httpResponse()
+    ->status(204)
+    ->send();

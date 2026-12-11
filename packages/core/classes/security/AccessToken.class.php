@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -64,6 +64,12 @@ class AccessToken extends Model {
             'use_limit' => [
                 'type'              => 'integer',
                 'description'       => 'Max amount of time the token can be used before revoked.'
+            ],
+
+            'description' => [
+                'type'              => 'string',
+                'usage'             => 'text/plain',
+                'description'       => "Description of the token usage and who is using it."
             ]
 
         ];

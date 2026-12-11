@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Lucas LAURENT
     License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -15,8 +15,8 @@ use core\import\EntityMapping;
             'type'              => 'many2one',
             'foreign_object'    => 'core\import\EntityMapping',
             'description'       => 'The entity mapping to use to adapt given data to eQual entities.',
-            'required'          => true,
-            'domain'            => ['mapping_type', '=', 'name']
+            'domain'            => ['mapping_type', '=', 'name'],
+            'required'          => true
         ],
         'data' => [
             'type'              => 'string',
@@ -32,6 +32,9 @@ use core\import\EntityMapping;
     'providers'     => ['context']
 ]);
 
+/**
+ * @var \equal\php\Context $context
+ */
 ['context' => $context] = $providers;
 
 $entity_mapping = EntityMapping::id($params['entity_mapping_id'])
@@ -51,6 +54,7 @@ eQual::run('do', 'core_model_import-mapped', [
     'data'              => json_decode($params['data'], true)
 ]);
 
-$context->httpResponse()
-        ->status(204)
-        ->send();
+$context
+    ->httpResponse()
+    ->status(204)
+    ->send();

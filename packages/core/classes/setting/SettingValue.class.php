@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -32,13 +32,23 @@ class SettingValue extends Model {
                 'instant'           => true
             ],
 
+            'is_deprecated' => [
+                'type'              => 'computed',
+                'result_type'       => 'boolean',
+                'description'       => 'Marks the value as belonging to a deprecated setting.',
+                'relation'          => ['setting_id' => 'is_deprecated'],
+                'store'             => true,
+                'readonly'          => true,
+                'instant'           => true
+            ],
+
             'setting_id' => [
                 'type'              => 'many2one',
                 'foreign_object'    => 'core\setting\Setting',
                 'description'       => 'Setting the value relates to.',
                 'ondelete'          => 'cascade',
                 'required'          => true,
-                'dependents'        => ['name']
+                'dependents'        => ['name', 'is_deprecated']
             ],
 
             'user_id' => [
@@ -50,8 +60,8 @@ class SettingValue extends Model {
 
             'value' => [
                 'type'              => 'string',
-                'usage'             => 'text/json',
-                'description'       => 'JSON value of the parameter.',
+                'usage'             => 'text/plain',
+                'description'       => 'Value of the parameter (JSON is expected).',
                 'help'              => 'For settings not having the is_multilang field set, translations are ignored.',
                 'multilang'         => true
             ]
@@ -59,7 +69,7 @@ class SettingValue extends Model {
         ];
     }
 
-    public function getUnique() {
+    public function getUniques(): array {
         return [
             ['setting_id', 'user_id']
         ];

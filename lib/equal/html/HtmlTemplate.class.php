@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -42,7 +42,9 @@ class HtmlTemplate {
                     $array = $array[$key];
                     $key = $remain;
                 }
-                $result = $array[$key];
+                if(isset($array[$key])) {
+                    $result = $array[$key];
+                }
             }
         }
         else {
@@ -71,11 +73,9 @@ class HtmlTemplate {
 
 
 	/**
-	 * Replaces 'var' tags with content specified by the decorator method.
+	 * Render the stored template by replacing `<var>` tags with the output of `decorator()`.
 	 *
-	 *
-	 * @param  string $template	Some HTML to parse
-	 * @return string        	HTML resulting from the processed template
+	 * @return string The rendered HTML.
 	 */
 	public function getHtml() {
 		$previous_pos = 0;

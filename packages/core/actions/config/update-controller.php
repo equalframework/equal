@@ -1,55 +1,54 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
+
 use PhpParser\{Node, NodeTraverser, NodeVisitorAbstract, ParserFactory, NodeFinder, PrettyPrinter};
-use PhpParser\PhpVersion;
 
 
 [$params, $providers] = eQual::announce([
     'description'   => "Translate an entity definition to a PHP file and store it in related package dir.",
     'help'          => "This controller rely on the PHP binary. In order to make them work, sure the PHP binary is present in the PATH.",
-    'response'      => [
-        'content-type'  => 'text/plain',
-        'charset'       => 'UTF-8',
-        'accept-origin' => '*'
-    ],
     'params'        => [
-        'controller'	=> [
-            'description'   => 'Name of the controller.',
+        'controller' => [
             'type'          => 'string',
-            'usage'         => 'orm/entity'
-//            'required'      => true
+            'usage'         => 'orm/entity',
+            'description'   => 'Name of the controller.'
+            //            'required'      => true
         ],
-        'operation'	=> [
-            'description'   => 'Operation the controller relates to.',
+        'operation' => [
             'type'          => 'string',
+            'description'   => 'Operation the controller relates to.',
             'selection'     => [
                 'do',
                 'get',
                 'show'
             ]
         ],
-        'payload' =>  [
-            'description'   => 'Controller `announce` descriptor.',
+        'payload' => [
             'type'          => 'array',
-//            'required'      => true
+            'description'   => 'Controller `announce` descriptor.',
+            //            'required'      => true
         ]
     ],
-    'providers'     => ['context', 'orm']
+    'response'      => [
+        'content-type'  => 'text/plain',
+        'charset'       => 'UTF-8',
+        'accept-origin' => '*'
+    ],
+    'providers'     => ['context']
 ]);
 
 /**
- * @var \equal\php\Context          $context
- * @var \equal\orm\ObjectManager    $orm
+ * @var \equal\php\Context $context
  */
-list($context, $orm) = [$providers['context'], $providers['orm']];
+['context' => $context] = $providers;
 
 // Create all the object to use for using PhpParser
-$parser = (new ParserFactory)->createForVersion(PhpVersion::getHostVersion());
+$parser = (new ParserFactory)->create(ParserFactory::PREFER_PHP7);
 $nodeFinder = new NodeFinder;
 $traverser = new NodeTraverser;
 $prettyPrinter = new PhpParser\PrettyPrinter\Standard;
@@ -70,39 +69,38 @@ $code_string = str_replace("\\\\", "\\", var_export( $params['payload'], true));
 $ast_temp = $parser->parse("<?php \nlist(\$params, \$providers) = eQual::announce($code_string);");
 
 
-/** @var Node $node */
-$node = $nodeFinder->findFirst($ast_temp, function(Node $node) {
-    // support for `announce`
-    if(get_class($node) == 'PhpParser\Node\Expr\FuncCall' && property_exists($node, 'name') && get_class($node->name) == 'PhpParser\Node\Name' && $node->name->getFirst() == 'announce') {
-        return true;
-    }
-    // support for `eQual::announce`
-    if(get_class($node) == 'PhpParser\Node\Expr\StaticCall' && property_exists($node, 'class') && get_class($node->class) == 'PhpParser\Node\Name' && $node->class->getFirst() == 'eQual') {
-        return property_exists($node, 'name') && get_class($node->name) == 'PhpParser\Node\Identifier' && $node->name->name == 'announce';
-    }
-    return false;
-});
+$announcement = $nodeFinder->findFirstInstanceOf($ast_temp ?? [], Node\Expr\StaticCall::class);
+if(!$announcement instanceof Node\Expr\StaticCall) {
+    throw new Exception('invalid_controller_announcement', EQ_ERROR_INVALID_PARAM);
+}
 
-// Add a visitor to the traverse in order to consider the getColumns method and update its content with new schema
+// Replace the controller announcement with the generated call.
 $traverser->addVisitor(
-        new class($node) extends NodeVisitorAbstract {
-            private $node;
+        new class($announcement) extends NodeVisitorAbstract {
+            private Node\Expr\StaticCall $announcement;
 
-            public function __construct($node) {
-                $this->node = $node;
+            public function __construct(Node\Expr\StaticCall $announcement) {
+                $this->announcement = $announcement;
             }
 
-            public function leaveNode(Node $node) {
-                if ($node->name->name === 'announce') {
-                    return $this->node;
+            public function leaveNode(Node $node): ?Node\Expr\StaticCall {
+                if ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name
+                    && strcasecmp($node->name->toString(), 'announce') === 0) {
+                    return $this->announcement;
                 }
+                if ($node instanceof Node\Expr\StaticCall && $node->class instanceof Node\Name
+                    && strcasecmp($node->class->toString(), 'eQual') === 0 && $node->name instanceof Node\Identifier
+                    && strcasecmp($node->name->toString(), 'announce') === 0) {
+                    return $this->announcement;
+                }
+                return null;
             }
         }
     );
 
 // Get the full path of the file
 $dir = ['do' => 'actions', 'get' => 'data', 'show' => 'apps'][$params['operation']];
-$file = QN_BASEDIR."/packages/{$package}/{$dir}/{$class_path}/{$filename}.php";
+$file = EQ_BASEDIR."/packages/{$package}/{$dir}/{$class_path}/{$filename}.php";
 
 $file = str_replace("//","/",$file);
 // Get the code from the original file ...
@@ -123,15 +121,16 @@ try {
     $command = 'php ./vendor/bin/ecs check "' . str_replace('\\', '/', $file) . '" --fix';
 
     if(exec($command) === false) {
-        throw new Exception('command_failed', QN_ERROR_UNKNOWN);
+        throw new Exception('command_failed', EQ_ERROR_UNKNOWN);
     }
 }
 catch(Exception $e) {
-    throw new Exception('unable to beautfy the file', QN_ERROR_UNKNOWN);
+    throw new Exception('unable to beautfy the file', EQ_ERROR_UNKNOWN);
     //trigger_error("PHP::unable to beautify rendered file ($file): ".$e->getMessage(), QN_REPORT_INFO);
 }
 
 $result = file_get_contents($file);
 
-$context->httpResponse()
-        ->send();
+$context
+    ->httpResponse()
+    ->send();

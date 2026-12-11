@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -56,7 +56,7 @@ class Container extends Service {
     }
 
     // this is the only place where services are instantiated
-    private function inject($dependency) {
+    private function instantiate($dependency) {
         $instance = null;
         $unresolved_dependencies = [];
         try {
@@ -71,7 +71,6 @@ class Container extends Service {
             if(count($parameters)) {
                 foreach($parameters as $parameter) {
                     // #memo - ReflectionType::__toString has been deprecated PHP 7.4 and undeprecated in 8.0
-                    /** @var ReflectionType */
                     $type_name = @ (string) $parameter->getType();
                     // ignore scalar types
                     if(empty($type_name) || in_array($type_name, ['array', 'bool', 'callable', 'float', 'int', 'null', 'object', 'string', 'false', 'iterable', 'mixed', 'never', 'true', 'void'])) {
@@ -82,7 +81,7 @@ class Container extends Service {
                     }
                     else {
                         // #todo - add support for cyclic dependency detection
-                        $res = $this->inject($type_name);
+                        $res = $this->instantiate($type_name);
                         if(count($res[1])) {
                             $unresolved_dependencies = array_merge($unresolved_dependencies, $res[1]);
                             continue;
@@ -136,7 +135,7 @@ class Container extends Service {
      *
      * @param  mixed    $name (string | array) name(s) of services to retrieve
      * @return mixed    (object | array)
-     * @throws Exception
+     * @throws \Exception
      */
     public function get($name) {
         $instances = [];
@@ -154,7 +153,7 @@ class Container extends Service {
                 $instance = $this->instances[$name];
             }
             else {
-                $res = $this->inject($name);
+                $res = $this->instantiate($name);
                 if(!count($res[1])) {
                     $instance = $res[0];
                     $this->set($name, $instance);

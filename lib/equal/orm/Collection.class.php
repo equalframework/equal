@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -24,7 +24,7 @@ class Collection implements \Iterator, \Countable {
     /** @var \equal\data\adapt\DataAdapterProvider */
     protected $dap;
 
-    /** @var \equal\data\adapt\DataAdapter */
+    /** @var \equal\data\adapt\DataAdapter|null */
     protected $adapter;
 
     /** @var string */
@@ -64,8 +64,8 @@ class Collection implements \Iterator, \Countable {
      * Collections service is a factory that creates Collection instances when requested.
      * (i.e. when a magic method is called on a class that derives from namespace `equal\orm\Model`)
      *
-     * @var string                                  $class
-     * @var \equal\service\Container                $container      Service container relayed from Collections service.
+     * @param string                       $class
+     * @param \equal\services\Container    $container      Service container relayed from Collections service.
      */
     public function __construct($class, $container) {
         // init objects map
@@ -325,9 +325,9 @@ class Collection implements \Iterator, \Countable {
      * Setter - initialize the Collection with a list of identifiers (that are mapped with empty objects).
      * Note: neither ids validity not user rights are checked at this point (will be within subsequent CRUD calls).
      *
-     * @param array optional if given, sets current objects array, if not returns current ids
+     * The optional first positional argument supplies the identifiers for the setter.
      *
-     * @return Collection|array  The setter version returns the Collection as a map of identifiers with empty object. The getter version returns an array with all objects identifiers in the Collection.
+     * @return Collection|array  The current identifiers for the getter, or this collection for the setter.
      */
     public function ids() {
         $args = func_get_args();
@@ -357,7 +357,7 @@ class Collection implements \Iterator, \Countable {
 
                 // Ignore null / false / empty string
                 if($item === null || $item === false || $item === '') {
-                    trigger_error("ORM::Ignored empty value received in Collection.", EQ_REPORT_WARNING);
+                    trigger_error("ORM::ignoring empty value received in Collection.", EQ_REPORT_DEBUG);
                     continue;
                 }
 
@@ -405,7 +405,7 @@ class Collection implements \Iterator, \Countable {
      *   - fields unknown to the given class.
      *
      * @param   array   $fields         Associative array mapping field names with their values.
-     * @param   string  $operation      Targeted CRUD operation. If set to 'create', system fields are discarded.
+     * @param   string  $operation      Targeted operation ('create', 'draft', 'write', or 'update').
      *
      * @return  array   Filtered array containing known fields names only.
      */
@@ -417,24 +417,262 @@ class Collection implements \Iterator, \Countable {
             $allowed_fields = array_keys($schema);
             if($operation == 'create') {
                 // discard special fields (except `id` and `state`)
-                $allowed_fields = array_diff($allowed_fields, ['creator','created','modifier','modified','deleted']);
+                $allowed_fields = array_diff($allowed_fields, ['creator','created','modifier','modified','locked','lock','deleted']);
                 // #memo - all fields are allowed at creation (do not drop readonly)
+            }
+            elseif($operation == 'draft') {
+                // discard special fields (except `id`); state is forced to `draft`
+                $allowed_fields = array_diff($allowed_fields, ['creator','created','modifier','modified','locked','lock','deleted','state']);
+                // #memo - all fields are allowed at draft creation (do not drop readonly)
+            }
+            elseif($operation == 'write') {
+                // discard fields that cannot be written through ObjectManager::write()
+                $allowed_fields = array_diff($allowed_fields, ['id','creator','created','locked','lock','state']);
             }
             elseif($operation == 'update') {
                 // discard readonly fields
-                $readonly_fields = array_filter($allowed_fields, function ($field) use($schema) {
-                        return (isset($schema[$field]['readonly'])) ? ($schema[$field]['readonly'] && $schema[$field]['type'] != 'computed') : false;
+                $readonly_fields = array_filter(array_keys($fields), function ($field) use($schema) {
+                        return isset($schema[$field])
+                            && ($schema[$field]['readonly'] ?? false)
+                            && $schema[$field]['type'] != 'computed';
                     });
                 $allowed_fields = array_diff($allowed_fields, $readonly_fields);
                 // discard special fields (except `state`)
-                $allowed_fields = array_diff($allowed_fields, ['id','creator','created','modifier','modified','deleted']);
-                // log a notice about discarded readonly fields
-                trigger_error("ORM::discarding readonly fields ".implode(', ', $readonly_fields), EQ_REPORT_INFO);
+                $allowed_fields = array_diff($allowed_fields, ['id','creator','created','modifier','modified','locked','lock','deleted']);
+                if(count($readonly_fields)) {
+                    trigger_error("ORM::discarding readonly fields " . implode(', ', $readonly_fields), EQ_REPORT_WARNING);
+                }
             }
             // filter $fields argument
             $result = array_intersect_key($fields, array_flip($allowed_fields));
         }
         return $result;
+    }
+
+    private function assertCapabilities(int $operation, array $fields=[], array $ids=[]): self {
+        $user_id = $this->am->userId();
+
+        $capabilities = $this->class::getCapabilities();
+        $rule = $capabilities[$operation] ?? true;
+
+        if($rule === true) {
+            return $this;
+        }
+
+        if($rule === false) {
+            throw new \Exception('capability_denied', EQ_ERROR_NOT_ALLOWED);
+        }
+
+        if(!is_array($rule) || array_values($rule) === $rule) {
+            throw new \Exception('invalid_capability_rule', EQ_ERROR_INVALID_CONFIG);
+        }
+
+        $allowed_fields = ['state', 'modified'];
+
+        foreach($rule as $context => $context_rule) {
+            if(!$this->ac->hasContext($context, $this->class, $ids)) {
+                continue;
+            }
+
+            if($context_rule === false || is_null($context_rule)) {
+                continue;
+            }
+
+            if($context_rule === true) {
+                return $this;
+            }
+
+            if($operation !== EQ_R_UPDATE) {
+                throw new \Exception('inconsistent_capability_rule', EQ_ERROR_INVALID_CONFIG);
+            }
+
+            if(!is_array($context_rule) || array_values($context_rule) !== $context_rule) {
+                throw new \Exception('invalid_capability_rule', EQ_ERROR_INVALID_CONFIG);
+            }
+
+            $allowed_fields = array_merge($allowed_fields, $context_rule);
+        }
+
+        if($operation !== EQ_R_UPDATE) {
+            throw new \Exception('capability_denied', EQ_ERROR_NOT_ALLOWED);
+        }
+
+        $allowed_fields = array_values(array_unique($allowed_fields));
+
+        foreach($fields as $field) {
+            if(!in_array($field, $allowed_fields, true)) {
+                trigger_error(
+                    "ORM::Forbidden field: User[{$user_id}], operation {$operation}, class {$this->class}, field [{$field}], ids [" . implode(',', $ids) . ']',
+                    EQ_REPORT_WARNING
+                );
+
+                throw new \Exception('forbidden_field', EQ_ERROR_NOT_ALLOWED);
+            }
+        }
+        return $this;
+    }
+
+    /**
+     * Assert that the lifecycle hook associated with an operation allows it.
+     *
+     * The lifecycle hook is resolved from the CRUD operation:
+     * - EQ_R_CREATE => cancreate
+     * - EQ_R_READ => canread
+     * - EQ_R_UPDATE => canupdate
+     * - EQ_R_DELETE => candelete
+     *
+     * If no lifecycle hook is mapped for the given operation, the assertion fails.
+     *
+     * @deprecated Compatibility bridge for legacy can...() guards. Declare new operation rules through
+     *             Model::getOperationPolicies() and named policies through Model::getPolicies().
+     *
+     * @param int   $operation Operation being checked.
+     * @param array $values    Associative array mapping fields names with values, to provide to the lifecycle hook.
+     *
+     * @return self
+     *
+     * @throws \Exception
+     */
+    private function assertOperationGuards(int $operation, array $values=[]): self {
+        static $map_hooks = [
+            EQ_R_CREATE => 'cancreate',
+            EQ_R_READ   => 'canread',
+            EQ_R_UPDATE => 'canupdate',
+            EQ_R_DELETE => 'candelete'
+        ];
+
+        if(!isset($map_hooks[$operation])) {
+            return $this;
+        }
+
+        $result = $this->call($map_hooks[$operation], $values);
+
+        if(!empty($result)) {
+            throw new \Exception(serialize($result), EQ_ERROR_NOT_ALLOWED);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Assert that the current user has the required access rights for an operation
+     * on the current collection.
+     *
+     * @param int   $operation Operation being checked.
+     * @param array $fields    Fields involved in the operation, when applicable.
+     * @param array $ids       Object identifiers involved in the operation, when applicable.
+     *
+     * @return self
+     *
+     * @throws \Exception
+     */
+    private function assertAccessControl(int $operation, array $fields=[], array $ids=[]): self {
+        $user_id = $this->am->userId();
+
+        if(!$this->ac->isAllowed($operation, $this->class, $fields, $ids)) {
+            trigger_error(
+                "ORM::Access denied: User[{$user_id}], operation {$operation}, class {$this->class}, fields [" . implode(',', $fields) . '], ids [' . implode(',', $ids) . ']',
+                EQ_REPORT_WARNING
+            );
+
+            throw new \Exception('access_denied', EQ_ERROR_NOT_ALLOWED);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Assert that the current collection complies with the operation policies
+     * declared by the target Model class.
+     *
+     * @param int        $operation Operation being checked.
+     * @param array      $fields    Fields involved in the operation, when applicable.
+     * @param array      $ids       Object identifiers involved in the operation, when applicable.
+     * @param array|null $values    Values relayed to policy callbacks. Defaults to fields for backward compatibility.
+     */
+    private function assertOperationPolicies(int $operation, array $fields=[], array $ids=[], ?array $values=null): self {
+        if(!in_array($operation, [EQ_R_CREATE, EQ_R_READ, EQ_R_UPDATE, EQ_R_DELETE], true)) {
+            return $this;
+        }
+
+        $operation_policies = $this->class::getOperationPolicies();
+
+        if(!is_array($operation_policies)) {
+            throw new \Exception('invalid_operation_policy_rule', EQ_ERROR_INVALID_CONFIG);
+        }
+
+        if(!isset($operation_policies[$operation])) {
+            return $this;
+        }
+
+        $operation_rule = $operation_policies[$operation];
+
+        if($operation_rule === true) {
+            return $this;
+        }
+
+        if($operation_rule === false) {
+            throw new \Exception('operation_policy_denied', EQ_ERROR_NOT_ALLOWED);
+        }
+
+        if(!is_array($operation_rule)) {
+            throw new \Exception('invalid_operation_policy_rule', EQ_ERROR_INVALID_CONFIG);
+        }
+
+        $policy_rules = [];
+
+        if(array_values($operation_rule) === $operation_rule) {
+            $policy_rules[] = $operation_rule;
+        }
+        elseif(in_array($operation, [EQ_R_READ, EQ_R_UPDATE], true)) {
+            $default_rule = $operation_rule['*'] ?? true;
+
+            foreach($fields as $field) {
+                $policy_rules[] = $operation_rule[$field] ?? $default_rule;
+            }
+        }
+        else {
+            if(!array_key_exists('*', $operation_rule)) {
+                return $this;
+            }
+
+            $policy_rules[] = $operation_rule['*'];
+        }
+
+        $user_id = $this->am->userId();
+
+        foreach($policy_rules as $rule) {
+            if($rule === true) {
+                continue;
+            }
+
+            if($rule === false) {
+                throw new \Exception('operation_policy_denied', EQ_ERROR_NOT_ALLOWED);
+            }
+
+            if(!is_array($rule) || array_values($rule) !== $rule) {
+                throw new \Exception('invalid_operation_policy_rule', EQ_ERROR_INVALID_CONFIG);
+            }
+
+            foreach($rule as $policy) {
+                if(!is_string($policy) || $policy === '') {
+                    throw new \Exception('invalid_operation_policy_rule', EQ_ERROR_INVALID_CONFIG);
+                }
+
+                $inconsistencies = (array) $this->ac->isCompliant(
+                    $policy,
+                    $this->class,
+                    $ids,
+                    $user_id,
+                    $values ?? $fields
+                );
+                if(count($inconsistencies)) {
+                    throw new \Exception(serialize([$policy => $inconsistencies]), EQ_ERROR_NOT_ALLOWED);
+                }
+            }
+        }
+
+        return $this;
     }
 
     /**
@@ -468,7 +706,7 @@ class Collection implements \Iterator, \Countable {
     /**
      *
      * @param $fields   array   associative array holding values and their related fields as keys
-     * @throws  Exception   if some value could not be validated against class constraints (see {class}::getConstraints method)
+     * @throws  \Exception   if some value could not be validated against class constraints (see {class}::getConstraints method)
      */
     private function validate(array $fields, $ids=[], $check_unique=false, $check_required=false) {
         $errors = $this->orm->validate($this->class, $ids, $fields, $check_unique, $check_required);
@@ -481,6 +719,28 @@ class Collection implements \Iterator, \Countable {
                 throw new \Exception($description, (int) $error_id);
             }
         }
+    }
+
+    private function areDrafts(array $ids): bool {
+        if(!count($ids)) {
+            return false;
+        }
+
+        $objects = $this->orm->read($this->class, $ids, ['state']);
+        if(!is_array($objects)) {
+            return false;
+        }
+
+        foreach($ids as $id) {
+            $state = $objects[$id]['state'] ?? null;
+            $this->objects[$id]['state'] = $state;
+
+            if($state !== 'draft') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -541,39 +801,13 @@ class Collection implements \Iterator, \Countable {
             }
         }
 
-        // 2) adapt domain according to access control type : either with ACL (permission) or Role (assignment)
+        // 2) restrict the domain to objects readable through a role assignment or an object permission
 
-        if($this->orm->hasObjectRoles($this->class)) {
-            $roles = [];
-            // find all roles for which a READ right is granted
-            foreach($this->class::getRoles() as $role => $descriptor) {
-                if(isset($descriptor['rights'])) {
-                    if($descriptor['rights'] & EQ_R_READ) {
-                        $roles[] = $role;
-                    }
-                }
-            }
-            // find the objects for which the user is explicitly assigned to one of these roles
-            $assignments_ids = $this->orm->search('core\Assignment', [ ['user_id', '=', $user_id], ['role', 'in', $roles], ['object_class', '=', $this->class] ]);
-            if($assignments_ids > 0 && count($assignments_ids)) {
-                $assignments = $this->orm->read('core\Assignment', $assignments_ids, ['object_id']);
-                $objects_ids = array_map(function ($a) {return $a['object_id'];}, array_values($assignments));
-                // limit search amongst those objects
-                $domain = Domain::conditionAdd($domain, ['id', 'in', $objects_ids]);
-            }
-        }
-        else {
-            // if user is not granted for READ on full class (nor parent class), neither directly nor indirectly (groups)
-            if(!$this->ac->hasRight(EQ_R_READ, $this->class)) {
-                // find the objects for which the user is explicitly granted for READ
-                $permissions_ids = $this->orm->search('core\Permission', [ ['user_id', '=', $user_id], ['rights', '>=', EQ_R_READ], ['object_class', '=', $this->class] ]);
-                if($permissions_ids > 0 && count($permissions_ids)) {
-                    $permissions = $this->orm->read('core\Permission', $permissions_ids, ['object_id']);
-                    $objects_ids = array_map(function ($a) {return $a['object_id'];}, array_values($permissions));
-                    // limit search amongst those objects
-                    $domain = Domain::conditionAdd($domain, ['id', 'in', $objects_ids]);
-                }
-            }
+        // A class-level READ right, including inherited and group rights, grants access to the full search domain.
+        if(!$this->ac->hasRight(EQ_R_READ, $this->class)) {
+            $objects_ids = $this->ac->getUserObjectIdsWithRight($user_id, EQ_R_READ, $this->class);
+            // An empty list intentionally denies access to every object.
+            $domain = Domain::conditionAdd($domain, ['id', 'in', $objects_ids]);
         }
 
         // 3) perform search
@@ -600,6 +834,9 @@ class Collection implements \Iterator, \Countable {
     /**
      * Create new instances by cloning the ones present in current Collection.
      *
+     * Cloning requires READ on the source objects, and CREATE and UPDATE on the
+     * target class.
+     *
      * @return  Collection  Returns the current Collection.
      * @example $newObject = MyClass::id(5)->clone()->first();
      */
@@ -612,18 +849,19 @@ class Collection implements \Iterator, \Countable {
         $schema = $this->model->getSchema();
         $fields = array_keys($schema);
 
-        // 2) check that current user has enough privilege to perform CREATE operation
-        if(!$this->ac->isAllowed(EQ_R_CREATE, $this->class, $fields)) {
-            throw new \Exception('CREATE,'.$this->class.',['.implode(',', $fields).']', EQ_ERROR_NOT_ALLOWED);
-        }
-
-        $canclone = $this->call('canclone');
-        if(!empty($canclone)) {
-            throw new \Exception(serialize($canclone), EQ_ERROR_NOT_ALLOWED);
-        }
-
         // retrieve targeted identifiers
         $ids = $this->ids();
+
+        $this
+            ->assertCapabilities(EQ_R_READ, $fields, $ids)
+            ->assertAccessControl(EQ_R_READ, $fields, $ids)
+            ->assertOperationPolicies(EQ_R_READ, $fields, $ids)
+            ->assertCapabilities(EQ_R_CREATE)
+            ->assertAccessControl(EQ_R_CREATE, $fields)
+            ->assertOperationPolicies(EQ_R_CREATE, $fields)
+            ->assertCapabilities(EQ_R_UPDATE, $fields)
+            ->assertAccessControl(EQ_R_UPDATE, $fields)
+            ->assertOperationPolicies(EQ_R_UPDATE, $fields);
 
         $res = $this->orm->read($this->class, $ids, $fields, ($lang)?$lang:$this->lang);
 
@@ -672,10 +910,7 @@ class Collection implements \Iterator, \Countable {
             // validate : check unique keys
             $this->validate($values, [], true);
 
-            $cancreate = $this->call('cancreate', $values);
-            if(!empty($cancreate)) {
-                throw new \Exception(serialize($cancreate), EQ_ERROR_NOT_ALLOWED);
-            }
+            $this->assertOperationGuards(EQ_R_CREATE, $values);
 
             // create the clone
             $new_id = $this->orm->clone($this->class, $id, $values, $lang);
@@ -704,7 +939,7 @@ class Collection implements \Iterator, \Countable {
      * @return  Collection  Returns the current Collection.
      * @example $newObject = MyClass::create(['name'=>'test','code'=>3])->first();
      */
-    public function create(array $values=null, $lang=null) {
+    public function create(?array $values=null, $lang=null) {
 
         $user_id = $this->am->userId();
 
@@ -725,13 +960,10 @@ class Collection implements \Iterator, \Countable {
         // retrieve targeted fields names
         $fields = array_keys($values);
 
-        // 2) check that current user has enough privilege to perform CREATE operation
-        if(!$this->ac->isAllowed(EQ_R_CREATE, $this->class, $fields)) {
-            throw new \Exception('CREATE,'.$this->class.',['.implode(',', $fields).']', EQ_ERROR_NOT_ALLOWED);
-        }
-
-        // if state is forced to draft, do not check required fields (to allow creation of empty/draft objects)
-        $is_draft = (isset($values['state']) && $values['state'] == 'draft');
+        $this
+            ->assertCapabilities(EQ_R_CREATE)
+            ->assertAccessControl(EQ_R_CREATE, $fields)
+            ->assertOperationPolicies(EQ_R_CREATE, $fields, [], $values);
 
         // set current user as creator and modifier
         $values['creator'] = $user_id;
@@ -739,17 +971,68 @@ class Collection implements \Iterator, \Countable {
 
         // 3) validate : check required fields accordingly
         // #memo - we must check unique constraints at creation, but allow unique fields left to null (not set yet) in order to be able to create several draft objects
-        $this->validate($values, [], true, !$is_draft);
+        $this->validate($values, [], true);
 
-        $cancreate = $this->call('cancreate', $values);
-        if(!empty($cancreate)) {
-            throw new \Exception(serialize($cancreate), EQ_ERROR_NOT_ALLOWED);
-        }
+        $this->assertOperationGuards(EQ_R_CREATE, $values);
 
         // 4) create the new object
         $id = $this->orm->create($this->class, $values, ($lang) ? $lang : $this->lang);
         if($id <= 0) {
             throw new \Exception('creation_failed', EQ_ERROR_UNKNOWN);
+        }
+
+        // log action (if enabled)
+        $this->logger->log($user_id, 'create', $this->class, $id, $values);
+
+        // put new object in current collection
+        $this->id($id)->read(['id']);
+
+        return $this;
+    }
+
+    /**
+     * Creates a new draft Object.
+     *
+     * This method delegates to ObjectManager::draft(), which creates a persistent
+     * draft and triggers the same creation callbacks as create(['state' => 'draft']).
+     *
+     * @param   array   $values   Associative array mapping fields and values.
+     * @param   string  $lang     Language for multilang fields.
+     *
+     * @return  Collection  Returns the current Collection.
+     */
+    public function draft(?array $values=null, $lang=null) {
+        $user_id = $this->am->userId();
+
+        // 1) sanitize and retrieve necessary values
+        if($values === null) {
+            $values = [];
+        }
+
+        array_walk($values, function ($_, $key) {
+            if(!is_string($key) || $key === '') {
+                throw new \Exception('invalid_creation_map', EQ_ERROR_INVALID_PARAM);
+            }
+        });
+
+        $values = $this->sanitizeFields($values, 'draft');
+
+        // retrieve targeted fields names
+        $fields = array_keys($values);
+
+        $this
+            ->assertCapabilities(EQ_R_CREATE)
+            ->assertAccessControl(EQ_R_CREATE, $fields);
+
+        // set current user as creator and modifier
+        $values['creator'] = $user_id;
+        $values['modifier'] = $user_id;
+
+        $id = $this->orm->draft($this->class, $values, ($lang) ? $lang : $this->lang);
+
+        if($id <= 0) {
+            trigger_error("ORM::unexpected error when drafting {$this->class} object:" . $this->orm->getLastError(), EQ_REPORT_INFO);
+            throw new \Exception('draft_failed', $id);
         }
 
         // log action (if enabled)
@@ -841,182 +1124,238 @@ class Collection implements \Iterator, \Countable {
      * @return Collection   Returns the current collection.
      */
     public function read($fields, $lang=null) {
+        if(count($this->objects) <= 0) {
+            return $this;
+        }
 
-        if(count($this->objects)) {
-            // retrieve current user id
-            $user_id = $this->am->userId();
+        if(!is_array($fields)) {
+            trigger_error("ORM::received non-array `\$fields` when reading `{$this->class}`: casting to array", EQ_REPORT_WARNING);
+            // force argument into an array (single field name is accepted; if empty array is given: load all fields)
+            $fields = (array) $fields;
+        }
 
-            if(!is_array($fields)) {
-                trigger_error("ORM::received non-array `\$fields` when reading `{$this->class}`: casting to array", EQ_REPORT_WARNING);
-                // force argument into an array (single field name is accepted; if empty array is given: load all fields)
-                $fields = (array) $fields;
+        $schema = $this->model->getSchema();
+
+        // 1) drop invalid fields and build sub-request array
+        $allowed_fields = array_keys($schema);
+
+        // build a list of direct field to load (i.e. "object attributes")
+        $requested_fields = [];
+
+        // 'id'         : we might access an object directly by giving its `id`.
+        // 'state'      : the state of the object is provided for concurrency control (check that a draft object is not instantiated twice).
+        // 'deleted'    : since some objects might have been soft-deleted, we need to load the `deleted` state in order to know if object needs to be in the result set or not.
+        // 'modified'   : the last update timestamp is always provided. At update, if `modified` is provided, it is compared to the current timestamp to detect concurrent changes.
+        // #memo - we cannot add 'name' by default since it might be (an alias to) a computed field (that could lead to a circular dependency)
+        $mandatory_fields = ['id', /*'name',*/ 'state', 'deleted', 'modified'];
+
+        foreach($fields as $key => $val ) {
+            // handle array notation
+            $field = (!is_numeric($key)) ? $key : $val;
+            // check fields validity (and silently drop invalid fields)
+            if(!in_array($field, $allowed_fields)) {
+                unset($fields[$key]);
+                continue;
             }
+            else {
+                $requested_fields[] = $field;
+            }
+        }
 
-            $schema = $this->model->getSchema();
+        foreach($mandatory_fields as $field) {
+            if(!in_array($field, $requested_fields)) {
+                $requested_fields[] = $field;
+            }
+        }
 
-            // 1) drop invalid fields and build sub-request array
-            $allowed_fields = array_keys($schema);
+        // retrieve targeted identifiers (remove null entries)
+        $ids = $this->ids();
 
-            // build a list of direct field to load (i.e. "object attributes")
-            $requested_fields = [];
+        $this
+            ->assertCapabilities(EQ_R_READ, $requested_fields, $ids)
+            ->assertAccessControl(EQ_R_READ, $requested_fields, $ids)
+            ->assertOperationPolicies(EQ_R_READ, $requested_fields, $ids)
+            ->assertOperationGuards(EQ_R_READ, $requested_fields);
 
-            // 'id'         : we might access an object directly by giving its `id`.
-            // 'state'      : the state of the object is provided for concurrency control (check that a draft object is not instantiated twice).
-            // 'deleted'    : since some objects might have been soft-deleted, we need to load the `deleted` state in order to know if object needs to be in the result set or not.
-            // 'modified'   : the last update timestamp is always provided. At update, if `modified` is provided, it is compared to the current timestamp to detect concurrent changes.
-            // #memo - we cannot add 'name' by default since it might be (an alias to) a computed field (that could lead to a circular dependency)
-            $mandatory_fields = ['id', /*'name',*/ 'state', 'deleted', 'modified'];
+        // 3) read values
+        $res = $this->orm->read($this->class, $ids, $requested_fields, $lang ?? $this->lang);
+        // $res is an error code, something prevented to fetch requested fields
+        if($res < 0) {
+            throw new \Exception($this->class.'::'.implode(',', $fields), $res);
+        }
 
-            foreach($fields as $key => $val ) {
-                // handle array notation
-                $field = (!is_numeric($key)) ? $key : $val;
-                // check fields validity (and silently drop invalid fields)
-                if(!in_array($field, $allowed_fields)) {
-                    unset($fields[$key]);
-                    continue;
+        // 4) remove deleted items, if `deleted` field was not explicitly requested
+        if(!in_array('deleted', $fields)) {
+            foreach($res as $id => $object) {
+                if($object['deleted']) {
+                    // remove the object from the result set
+                    // when read operation is performed after a search, this situation should not occur
+                    unset($res[$id]);
                 }
                 else {
-                    $requested_fields[] = $field;
-                }
-            }
-
-            foreach($mandatory_fields as $field) {
-                if(!in_array($field, $requested_fields)) {
-                    $requested_fields[] = $field;
-                }
-            }
-
-            // retrieve targeted identifiers (remove null entries)
-            $ids = $this->ids();
-
-            // 2) check that current user has enough privilege to perform READ operation
-            if(!$this->ac->isAllowed(EQ_R_READ, $this->class, $requested_fields, $ids)) {
-                throw new \Exception($user_id.';READ;'.$this->class.';'.implode(',',$ids), EQ_ERROR_NOT_ALLOWED);
-            }
-
-            // #memo - this is necessary when non-ACL policies are set, otherwise it is redundant with access::isAllowed(R_READ)
-            $canread = $this->call('canread', $requested_fields);
-            if(!empty($canread)) {
-                throw new \Exception(serialize($canread), EQ_ERROR_NOT_ALLOWED);
-            }
-
-            // 3) read values
-            $res = $this->orm->read($this->class, $ids, $requested_fields, $lang ?? $this->lang);
-            // $res is an error code, something prevented to fetch requested fields
-            if($res < 0) {
-                throw new \Exception($this->class.'::'.implode(',', $fields), $res);
-            }
-
-            // 4) remove deleted items, if `deleted` field was not explicitly requested
-            if(!in_array('deleted', $fields)) {
-                foreach($res as $id => $object) {
-                    if($object['deleted']) {
-                        // remove the object from the result set
-                        // when read operation is performed after a search, this situation should not occur
-                        unset($res[$id]);
-                    }
-                    else {
-                        unset($res[$id]['deleted']);
-                    }
-                }
-            }
-
-            // withdraw invalid objects from collection (id not matching an actual object)
-            foreach(array_diff(array_keys($this->objects), array_keys($res)) as $invalid_id) {
-                unset($this->objects[$invalid_id]);
-            }
-
-            // merge retrieved values with current collection (overwrite if already present)
-            foreach($res as $id => $object) {
-                foreach($object as $field => $value) {
-                    $this->objects[$id][$field] = $value;
-                }
-            }
-
-            // 5) recursively load sub-fields, if any
-            foreach($fields as $field => $subfields) {
-                // discard direct fields
-                if(is_numeric($field)) {
-                    continue;
-                }
-                // accept both array or single value as subfields
-                $subfields = (array) $subfields;
-                // #memo - using Field object guarantees support for `alias` and `computed` fields
-                $targetField = $this->model->getField($field);
-                if(!$targetField) {
-                    continue;
-                }
-                $target = $targetField->getDescriptor();
-
-                if(!in_array($target['result_type'], ['one2many', 'many2one', 'many2many'])) {
-                    continue;
-                }
-
-                $subdomain = [];
-                $subparams = [];
-
-                if(isset($target['order'])) {
-                    $subparams['sort'] = [$target['order'] => (isset($target['sort'])) ? $target['sort'] : 'asc'];
-                }
-
-                foreach($subfields as $key => $val) {
-                    if($key === '@domain') {
-                        $subdomain = (array) $val;
-                        unset($subfields[$key]);
-                        continue;
-                    }
-                    if(in_array($key, ['@sort', '@limit', '@start'], true)) {
-                        $subparams[substr($key, 1)] = $val;
-                        unset($subfields[$key]);
-                        continue;
-                    }
-                }
-
-                if(!count($subfields)) {
-                    if($target['result_type'] !== 'many2one') {
-                        foreach($this->objects as $id => $object) {
-                            $searchDomain = new Domain($subdomain);
-                            $searchDomain->merge(new Domain([ 'id', 'in', $this->objects[$id][$field] ?? [] ]));
-                            $this->objects[$id][$field] = $this->orm->search($target['foreign_object'], $searchDomain->toArray());
-                        }
-                    }
-                    continue;
-                }
-
-                // recursively load and assign retrieved values to the objects they relate to
-                foreach($this->objects as $id => $object) {
-                    $searchDomain = new Domain($subdomain);
-                    $searchDomain->merge(new Domain([ 'id', 'in', $this->objects[$id][$field] ?? [] ]));
-
-                    /** @var Collection */
-                    $children = $target['foreign_object']::search($searchDomain->toArray(), $subparams)->read($subfields, $lang ?? $this->lang);
-
-                    if($target['result_type'] === 'many2one') {
-                        // many2one might be either null or a Model object (which might contain sub-collections)
-                        $this->objects[$id][$field] = $children->first();
-                    }
-                    else {
-                        // one2many & many2many are Collection objects
-                        $this->objects[$id][$field] = $children;
-                    }
+                    unset($res[$id]['deleted']);
                 }
             }
         }
+
+        // withdraw invalid objects from collection (id not matching an actual object)
+        foreach(array_diff(array_keys($this->objects), array_keys($res)) as $invalid_id) {
+            unset($this->objects[$invalid_id]);
+        }
+
+        // merge retrieved values with current collection (overwrite if already present)
+        foreach($res as $id => $object) {
+            foreach($object as $field => $value) {
+                $this->objects[$id][$field] = $value;
+            }
+        }
+
+        // 5) recursively load sub-fields, if any
+        foreach($fields as $field => $subfields) {
+            // discard direct fields
+            if(is_numeric($field)) {
+                continue;
+            }
+            // accept both array or single value as subfields
+            $subfields = (array) $subfields;
+            // #memo - using Field object guarantees support for `alias` and `computed` fields
+            $targetField = $this->model->getField($field);
+            if(!$targetField) {
+                continue;
+            }
+            $target = $targetField->getDescriptor();
+
+            if(!in_array($target['result_type'], ['one2many', 'many2one', 'many2many'])) {
+                continue;
+            }
+
+            $subdomain = [];
+            $subparams = [];
+
+            if(isset($target['order'])) {
+                $subparams['sort'] = [$target['order'] => (isset($target['sort'])) ? $target['sort'] : 'asc'];
+            }
+
+            foreach($subfields as $key => $val) {
+                if($key === '@domain') {
+                    $subdomain = (array) $val;
+                    unset($subfields[$key]);
+                    continue;
+                }
+                if(in_array($key, ['@sort', '@limit', '@start'], true)) {
+                    $subparams[substr($key, 1)] = $val;
+                    unset($subfields[$key]);
+                    continue;
+                }
+            }
+
+            if(!count($subfields)) {
+                if($target['result_type'] !== 'many2one') {
+                    foreach($this->objects as $id => $object) {
+                        $searchDomain = new Domain($subdomain);
+                        $searchDomain->merge(new Domain([ 'id', 'in', $this->objects[$id][$field] ?? [] ]));
+                        $this->objects[$id][$field] = $this->orm->search($target['foreign_object'], $searchDomain->toArray());
+                    }
+                }
+                continue;
+            }
+
+            // recursively load and assign retrieved values to the objects they relate to
+            foreach($this->objects as $id => $object) {
+                $searchDomain = new Domain($subdomain);
+                $searchDomain->merge(new Domain([ 'id', 'in', $this->objects[$id][$field] ?? [] ]));
+
+                /** @var Collection */
+                $children = $target['foreign_object']::search($searchDomain->toArray(), $subparams)->read($subfields, $lang ?? $this->lang);
+
+                if($target['result_type'] === 'many2one') {
+                    // many2one might be either null or a Model object (which might contain sub-collections)
+                    $this->objects[$id][$field] = $children->first();
+                }
+                else {
+                    // one2many & many2many are Collection objects
+                    $this->objects[$id][$field] = $children;
+                }
+            }
+        }
+
         return $this;
     }
 
 
     /**
+     * Instantiates the draft objects present in the current Collection.
      *
-     * @param   array       $values   associative array mapping fields and values
-     * @param   string      $lang     Language for multilang fields.
+     * This method delegates to ObjectManager::instantiate(), which performs the
+     * explicit draft-to-instance state transition without replaying draft writes.
+     *
+     * @param   string      $lang     Language under which fields have to be checked.
      *
      * @return  Collection  returns the current instance (allowing calls chaining)
-     * @throws  Exception   if some value could not be validated against class constraints (see {class}::getConstraints method)
      */
-    public function update(array $values, $lang=null) {
-        if(count($this->objects) <= 0)  {
+    public function instantiate($lang=null) {
+        if(count($this->objects) <= 0) {
             return $this;
+        }
+
+        $user_id = $this->am->userId();
+
+        $this
+            ->assertCapabilities(EQ_R_CREATE)
+            ->assertAccessControl(EQ_R_CREATE);
+
+        $ids = $this->ids();
+
+        $res = $this->orm->instantiate($this->class, $ids, ($lang) ? $lang : $this->lang);
+
+        if(is_int($res) && $res < 0) {
+            $last_error = $this->orm->getLastError();
+            trigger_error("ORM::unexpected error when instantiating {$this->class} objects:" . $last_error, EQ_REPORT_INFO);
+
+            $error_data = @unserialize($last_error);
+            throw new \Exception(is_array($error_data) ? $last_error : 'instantiate_failed', $res);
+        }
+
+        foreach($ids as $id) {
+            // log action (if enabled)
+            $this->logger->log($user_id, 'instantiate', $this->class, $id, []);
+        }
+
+        // put new object in current collection
+        $this->ids($ids)->read(['id']);
+
+        return $this;
+    }
+
+
+    /**
+     * Persists the same values on every selected object through the secured technical-write path.
+     *
+     * Unlike update(), write() enforces UPDATE capabilities, ACLs, operation policies, and the legacy
+     * `canupdate()` guard, but skips ORM validation and lifecycle processing.
+     *
+     * Consequences:
+     *   - `readonly` are writable, `required` can be set to null, and `unique` are not checked;
+     *   - entity and field callbacks are not invoked (onupdate..., onbefore..., onafter...);
+     *   - dependent fields are neither invalidated nor recomputed;
+     *   - `state` values are ignored and no workflow transition is triggered.
+     *
+     * Database constraints still apply.
+     *
+     * @param   array       $values   Associative array mapping fields and values.
+     * @param   string|null $lang     Language for multilang fields.
+     *
+     * @return  Collection  Returns the current instance (allowing call chaining).
+     *
+     * @see self::update()
+     */
+    public function write(array $values, $lang=null) {
+        if(count($this->objects) <= 0) {
+            return $this;
+        }
+
+        if($values === null) {
+            $values = [];
         }
 
         if(count($values) <= 0)  {
@@ -1026,9 +1365,6 @@ class Collection implements \Iterator, \Countable {
         $user_id = $this->am->userId();
 
         // 1) sanitize and retrieve necessary values
-        if($values === null) {
-            $values = [];
-        }
 
         array_walk($values, function ($_, $key) {
             if(!is_string($key) || $key === '') {
@@ -1036,7 +1372,94 @@ class Collection implements \Iterator, \Countable {
             }
         });
 
-        $is_draft = (isset($values['state']) && $values['state'] == 'draft');
+        // retrieve targeted identifiers
+        $ids = $this->ids();
+        // drop invalid fields
+        $values = $this->sanitizeFields($values, 'write');
+
+        // retrieve targeted fields names
+        $fields = array_keys($values);
+
+        if(!count($fields)) {
+            return $this;
+        }
+
+        // 2) assert update permissions and operation rules
+        $this
+            ->assertCapabilities(EQ_R_UPDATE, $fields, $ids)
+            ->assertAccessControl(EQ_R_UPDATE, $fields, $ids)
+            ->assertOperationPolicies(EQ_R_UPDATE, $fields, $ids, $values)
+            ->assertOperationGuards(EQ_R_UPDATE, array_diff_key($values, Model::getSpecialColumns()));
+
+        // by convention, update operation sets modifier as current user
+        $values['modifier'] = $user_id;
+
+        // 3) update objects
+        $res = $this->orm->write($this->class, $ids, $values, ($lang) ? $lang : $this->lang);
+
+        if(is_int($res) && $res < 0) {
+            $last_error = $this->orm->getLastError();
+            trigger_error("ORM::unexpected error when writing {$this->class} objects:".$last_error, EQ_REPORT_INFO);
+            $error_data = @unserialize($last_error);
+            throw new \Exception(is_array($error_data) ? $last_error : 'write_failed', $res);
+        }
+
+        foreach($ids as $id) {
+            // log action (if enabled)
+            $this->logger->log($user_id, 'write', $this->class, $id, $values);
+            // store updated objects in current collection
+            $this->objects[$id]['id'] = $id;
+            foreach($values as $field => $value) {
+                $this->objects[$id][$field] = $value;
+            }
+        }
+
+        return $this;
+    }
+
+
+    /**
+     * Updates the selected objects and targets the `instance` state when `state` is omitted.
+     *
+     * In particular, calling update() without an explicit `state` from an oncreate hook can
+     * unintentionally instantiate a newly created draft. Use write() for a technical write
+     * that must preserve the state, or read and pass the current state explicitly to update().
+     *
+     * @param   array       $values   associative array mapping fields and values
+     * @param   string      $lang     Language for multilang fields.
+     *
+     * @return  Collection  returns the current instance (allowing calls chaining)
+     * @throws  \Exception   if some value could not be validated against class constraints (see {class}::getConstraints method)
+     */
+    public function update(array $values, $lang=null) {
+        if(count($this->objects) <= 0)  {
+            return $this;
+        }
+
+        if($values === null) {
+            $values = [];
+        }
+
+        if(count($values) <= 0)  {
+            return $this;
+        }
+
+        $user_id = $this->am->userId();
+
+        // 1) sanitize and retrieve necessary values
+
+        array_walk($values, function ($_, $key) {
+            if(!is_string($key) || $key === '') {
+                throw new \Exception('invalid_update_map', EQ_ERROR_INVALID_PARAM);
+            }
+        });
+
+        // retrieve targeted identifiers
+        $ids = $this->ids();
+
+        $target_state = array_key_exists('state', $values) ? $values['state'] : 'instance';
+        $is_draft = ($target_state === 'draft')
+            || ($target_state === 'instance' && $this->areDrafts($ids));
 
         // drop invalid fields
         $values = $this->sanitizeFields($values, $is_draft ? 'create' : 'update');
@@ -1044,61 +1467,71 @@ class Collection implements \Iterator, \Countable {
         // retrieve targeted fields names
         $fields = array_keys($values);
 
-        // retrieve targeted identifiers
-        $ids = $this->ids();
+        if(!count($fields)) {
+            return $this;
+        }
+
+        // 2) assert Capabilities & ACL
+        $this
+            ->assertCapabilities(EQ_R_UPDATE, $fields, $ids)
+            ->assertAccessControl(EQ_R_UPDATE, $fields, $ids)
+            ->assertOperationPolicies(EQ_R_UPDATE, $fields, $ids, $values);
 
         // by convention, update operation sets modifier as current user
         $values['modifier'] = $user_id;
 
-        // unless explicitly assigned to another value than 'draft', update operation sets state to 'instance'
-        // #memo - moved to ObjectManager::update()
-        /*
-        if(!isset($values['state']) || $values['state'] == 'draft') {
-            $values['state'] = 'instance';
-        }
-        */
-
-        // 2) check that current user has enough privilege to perform the operation
-        if(!$this->ac->isAllowed(EQ_R_UPDATE, $this->class, $fields, $ids)) {
-            throw new \Exception($user_id.';UPDATE;'.$this->class.';['.implode(',', $fields).'];['.implode(',', $ids).']', EQ_ERROR_NOT_ALLOWED);
-        }
-
         // 3) validate : check unique keys and required fields
         // if object is about to become an instance (still draft), check required fields (otherwise, partial update is allowed)
-        $this->validate($values, $ids, true, $is_draft);
+        $this->validate($values, $ids, true);
 
-        // #memo - moved back from ObjectManager::update() (see above)
-        // by convention, `update()` forces a 'draft' to an 'instance'
-        if($is_draft) {
-            $values['state'] = 'instance';
-            // #todo - here we must check that all required fields (scalar types) have been provided, either at create() or during update()
-            // this should probably rather be done in ORM + making a distinction between partial validation & full validation
-        }
-
-        // check if fields (other than special columns) can be updated
-        $can_update = $this->call('canupdate', array_diff_key($values, Model::getSpecialColumns()));
-        if(!empty($can_update)) {
-            throw new \Exception(serialize($can_update), QN_ERROR_NOT_ALLOWED);
-        }
+        $this->assertOperationGuards(EQ_R_UPDATE, array_diff_key($values, Model::getSpecialColumns()));
 
         // 4) update objects
-        $res = $this->orm->update($this->class, $ids, $values, ($lang)?$lang:$this->lang);
+        // #memo - unless explicitly assigned to another value than 'draft', update operation sets state to 'instance'
+        $res = $this->orm->update($this->class, $ids, $values, ($lang) ? $lang : $this->lang);
         if($res <= 0) {
-            trigger_error("ORM::unexpected error when updating {$this->class} objects:".$this->orm->getLastError(), EQ_REPORT_INFO);
-            throw new \Exception('update_failed', $res);
+            $last_error = $this->orm->getLastError();
+            trigger_error("ORM::unexpected error when updating {$this->class} objects:".$last_error, EQ_REPORT_INFO);
+            $error_data = @unserialize($last_error);
+            throw new \Exception(is_array($error_data) ? $last_error : 'update_failed', $res);
         }
 
-        foreach($ids as $oid) {
+        // by convention, `orm::update()` forces a 'draft' to an 'instance' - keep collection value accurate
+        if(!array_key_exists('state', $values)) {
+            $values['state'] = 'instance';
+        }
+
+        foreach($ids as $id) {
             // log action (if enabled)
-            $this->logger->log($user_id, 'update', $this->class, $oid, $values);
+            $this->logger->log($user_id, 'update', $this->class, $id, $values);
             // store updated objects in current collection
-            $this->objects[$oid]['id'] = $oid;
+            $this->objects[$id]['id'] = $id;
             foreach($values as $field => $value) {
-                $this->objects[$oid][$field] = $value;
+                $this->objects[$id][$field] = $value;
             }
         }
 
         return $this;
+    }
+
+
+    /**
+     * Archive all objects in the collection by setting their state to 'archive'.
+     *
+     * @return  Collection  returns the current instance (allowing calls chaining)
+     */
+    public function archive() {
+        return $this->update(['state' => 'archive']);
+    }
+
+
+    /**
+     * Restore all objects in the collection by setting their state to 'instance'.
+     *
+     * @return  Collection  returns the current instance (allowing calls chaining)
+     */
+    public function restore() {
+        return $this->update(['state' => 'instance']);
     }
 
 
@@ -1113,15 +1546,11 @@ class Collection implements \Iterator, \Countable {
             // retrieve targeted identifiers
             $ids = $this->ids();
 
-            // 2) check that current user has enough privilege to perform WRITE operation
-            if(!$this->ac->isAllowed(EQ_R_DELETE, $this->class, [], $ids)) {
-                throw new \Exception($user_id.';DELETE,'.$this->class.'['.implode(',', $ids).']', EQ_ERROR_NOT_ALLOWED);
-            }
-
-            $candelete = $this->call('candelete');
-            if(!empty($candelete)) {
-                throw new \Exception(serialize($candelete), EQ_ERROR_NOT_ALLOWED);
-            }
+            $this
+                ->assertCapabilities(EQ_R_DELETE, [], $ids)
+                ->assertAccessControl(EQ_R_DELETE, [], $ids)
+                ->assertOperationPolicies(EQ_R_DELETE, [], $ids)
+                ->assertOperationGuards(EQ_R_DELETE);
 
             // 3) delete objects
             $res = $this->orm->delete($this->class, $ids, $permanent);
@@ -1150,15 +1579,18 @@ class Collection implements \Iterator, \Countable {
      * If no workflow is defined, the call is ignored (no action is taken).
      * If there is no match or if there are some conditions on the transition that are not met, it returns an error code.
      *
+     * @param   string      $transition     Name of the requested workflow transition.
+     * @param   boolean     $strict         Whether objects already matching the target status must preserve the existing error behavior.
+     *
      * @return  Collection  returns the current instance (allowing calls chaining)
      */
-    public function transition($transition) {
+    public function transition($transition, $strict=false) {
         trigger_error("ORM::performing transition '{$transition}' on '{$this->class}'", EQ_REPORT_DEBUG);
         // retrieve targeted identifiers
         $ids = $this->ids();
         if(count($ids)) {
             // attempt to perform transition
-            $can_transition = $this->orm->transition($this->class, $ids, $transition);
+            $can_transition = $this->orm->transition($this->class, $ids, $transition, $strict);
             if($can_transition < 0) {
                 trigger_error("ORM::unexpected error for transition '{$transition}' on '{$this->class}' objects:".$this->orm->getLastError(), EQ_REPORT_WARNING);
                 throw new \Exception('transition_failed', $can_transition);
@@ -1173,12 +1605,12 @@ class Collection implements \Iterator, \Countable {
 
     /**
      * Attempts to perform a specific action to a series of objects.
-     * If no workflow is defined, the call is ignored (no action is taken).
-     * If there is no match or if there are some conditions on the transition that are not met, it returns an error code.
+     * The action must be declared by the model and define a handler function.
      *
      * @param   string      $action       Name of the requested action.
      * @param   array       $values       Associative array mapping arbitrary keys with their values, that can be used to relay arguments.
      * @return  Collection  returns the current instance (allowing calls chaining)
+     * @throws  \Exception  If the action is unknown, invalid, or forbidden by its policies.
      */
     public function do($action, $values=[]) {
         trigger_error("ORM::performing action '{$action}' on '{$this->class}'", EQ_REPORT_DEBUG);
@@ -1186,7 +1618,7 @@ class Collection implements \Iterator, \Countable {
         $ids = $this->ids();
         if(count($ids)) {
             // check if action can be performed
-            $res = $this->ac->canPerform($action, $this->class, $ids);
+            $res = $this->ac->canPerform($action, $this->class, $ids, null, $values);
 
             if(count($res)) {
                 throw new \Exception(serialize($res), EQ_ERROR_INVALID_PARAM);
@@ -1201,11 +1633,18 @@ class Collection implements \Iterator, \Countable {
             }
             else {
                 trigger_error("ORM::unknown or missing function for action `$action` requested on `{$this->class}`", EQ_REPORT_WARNING);
+                throw new \Exception(serialize(['invalid_action' => 'unknown_action']), EQ_ERROR_INVALID_PARAM);
             }
         }
         return $this;
     }
 
+    /**
+     * @deprecated  use assertPolicies()
+     */
+    public function assert($policies): self {
+        return $this->assertPolicies($policies);
+    }
 
     /**
      * Asserts that the collection complies with one or several policies.
@@ -1215,7 +1654,7 @@ class Collection implements \Iterator, \Countable {
      * @return Collection
      * @throws \Exception
      */
-    public function assert($policies) {
+    public function assertPolicies($policies): self {
         trigger_error("ORM::performing assert on '{$this->class}' for policies " . implode(',', (array) $policies), EQ_REPORT_DEBUG);
 
         $ids = $this->ids();
@@ -1244,6 +1683,44 @@ class Collection implements \Iterator, \Countable {
         return $this;
     }
 
+    /**
+     * Assert that an operation can be performed on the current collection.
+     *
+     * This assertion checks structural capabilities and ACL access control.
+     *
+     * The $fields argument accepts either:
+     * - a list of field names: ['name', 'status']
+     * - a map of values: ['name' => 'Test', 'status' => 'draft']
+     *
+     * When a value map is provided, field names are extracted from its keys.
+     * Lifecycle hooks are checked only when $with_lifecycle is true.
+     *
+     * @param int      $operation       Operation being checked.
+     * @param array    $fields          Field names or associative field-value map.
+     *
+     * @return self
+     *
+     * @throws \Exception
+     */
+    public function assertOperation(int $operation, array $fields=[]): self {
+        $is_value_map = count($fields) > 0 && array_keys($fields) !== range(0, count($fields) - 1);
+
+        $values = $is_value_map ? $fields : [];
+        $field_names = $is_value_map ? array_keys($fields) : $fields;
+
+        $ids = $this->ids();
+
+        $this
+            ->assertCapabilities($operation, $field_names, $ids)
+            ->assertAccessControl($operation, $field_names, $ids)
+            ->assertOperationPolicies($operation, $field_names, $ids);
+
+        if($is_value_map) {
+            $this->assertOperationGuards($operation, $values);
+        }
+
+        return $this;
+    }
 
     /**
      * Apply a callback to each object of the collection.
@@ -1268,23 +1745,20 @@ class Collection implements \Iterator, \Countable {
     */
 
     /**
-     * Check wether an object can be read by current user.
-     * This method can be overridden to define a custom set of tests (based on roles and/or policies).
+     * Legacy READ operation guard.
      *
-     * Accepts variable list of arguments, based on their names (@see \equal\orm\Model class for list of available).
-     * @return array            Returns an associative array mapping ids and fields with their error messages. An empty array means that object has been successfully processed and can be read.
+     * @deprecated Declare the EQ_R_READ rule in Model::getOperationPolicies() instead.
+     * @return array Associative array of errors; an empty array allows the operation.
      */
     public static function canread(...$params) {
         return [];
     }
 
     /**
-     * Check wether an object can be created.
-     * These tests come in addition to the unique constraints return by method `getUnique()`.
-     * This method can be overridden to define a custom set of tests.
+     * Legacy CREATE operation guard.
      *
-     * Accepts variable list of arguments, based on their names (@see \equal\orm\Model class for list of available).
-     * @return array            Returns an associative array mapping fields with their error messages. An empty array means that object has been successfully processed and can be created.
+     * @deprecated Declare the EQ_R_CREATE rule in Model::getOperationPolicies() instead.
+     * @return array Associative array of errors; an empty array allows the operation.
      */
     public static function cancreate(...$params) {
         return [];
@@ -1294,35 +1768,30 @@ class Collection implements \Iterator, \Countable {
     // make distinction with an additionnal caninstantiate()
 
     /**
-     * Check wether an object can be updated.
-     * These tests come in addition to the unique constraints return by method `getUnique()`.
-     * This method can be overridden to define a custom set of tests.
+     * Legacy UPDATE operation guard.
      *
-     * Accepts variable list of arguments, based on their names (@see \equal\orm\Model class for list of available).
-     * @return array            Returns an associative array mapping fields with their error messages. An empty array means that object has been successfully processed and can be updated.
+     * @deprecated Declare the EQ_R_UPDATE rule in Model::getOperationPolicies() instead.
+     * @return array Associative array of errors; an empty array allows the operation.
      */
     public static function canupdate(...$params) {
         return [];
     }
 
     /**
-     * Check wether an object can be cloned.
-     * These tests come in addition to the unique constraints return by method `getUnique()`.
-     * This method can be overridden to define a custom set of tests.
+     * Legacy clone operation guard.
      *
-     * Accepts variable list of arguments, based on their names (@see \equal\orm\Model class for list of available).
-     * @return array            Returns an associative array mapping ids with their error messages. An empty array means that object has been successfully processed and can be updated.
+     * @deprecated Declare EQ_R_READ for the source objects, and EQ_R_CREATE plus EQ_R_UPDATE for the target class, in Model::getOperationPolicies().
+     * @return array Associative array of errors; an empty array allows the operation.
      */
     public static function canclone(...$params) {
         return [];
     }
 
     /**
-     * Check wether an object can be deleted.
-     * This method can be overridden to define a custom set of tests.
+     * Legacy DELETE operation guard.
      *
-     * Accepts variable list of arguments, based on their names (@see \equal\orm\Model class for list of available).
-     * @return array            Returns an associative array mapping ids with their error messages. An empty array means that object has been successfully processed and can be deleted.
+     * @deprecated Declare the EQ_R_DELETE rule in Model::getOperationPolicies() instead.
+     * @return array Associative array of errors; an empty array allows the operation.
      */
     public static function candelete(...$params) {
         return [];
@@ -1330,6 +1799,10 @@ class Collection implements \Iterator, \Countable {
 
     /**
      * Hook invoked after object creation for performing object-specific additional operations.
+     *
+     * The created object can still be a draft. Calling update() without an explicit `state`
+     * targets the `instance` state; use write() to preserve the state without update callbacks,
+     * or read and pass the current state explicitly when update callbacks are required.
      *
      * Accepts variable list of arguments, based on their names (@see \equal\orm\Model class for list of available).
      * @return void
@@ -1402,7 +1875,7 @@ class Collection implements \Iterator, \Countable {
      * This method does not imply an actual update of the model, but a potential one (not made yet) and is intended for front-end only.
      *
      * Accepts variable list of arguments, based on their names (@see \equal\orm\Model class for list of available).
-     * @return void
+     * @return array
      */
     public static function onchange(...$params) {
         return [];

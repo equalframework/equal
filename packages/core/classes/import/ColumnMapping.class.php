@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -65,13 +65,13 @@ class ColumnMapping extends Model {
                 'type'              => 'one2many',
                 'foreign_object'    => 'core\import\DataTransformer',
                 'foreign_field'     => 'column_mapping_id',
-                'description'       => 'Mapping configurations defining how to import data to eQual entity.'
+                'description'       => 'Transformations applied when importing the target field.'
             ]
 
         ];
     }
 
-    public static function calcMappingType($self): array {
+    protected static function calcMappingType($self): array {
         $result = [];
         $self->read(['entity_mapping_id' => ['mapping_type']]);
 
@@ -82,7 +82,7 @@ class ColumnMapping extends Model {
         return $result;
     }
 
-    public static function calcOrigin($self): array {
+    protected static function calcOrigin($self): array {
         $result = [];
         $self->read(['mapping_type', 'origin_name', 'origin_index']);
 

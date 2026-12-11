@@ -5,6 +5,34 @@
             "operation": "?do=core_user_auth_pwd"
         }
     },
+    "/auth/totp": {
+        "POST": {
+            "description": "Attempt to authenticate user with authentication code, at this point the credentials have already been validated.",
+            "operation": "?do=core_user_auth_totp"
+        }
+    },
+    "/auth/emailotp": {
+        "POST": {
+            "description": "Attempt to authenticate user with authentication code received by email, at this point the credentials have already been validated.",
+            "operation": "?do=core_user_auth_emailotp"
+        }
+    },
+    "/auth/passkey": {
+        "POST": {
+            "description": "Attempt to authenticate user with passkey.",
+            "operation": "?do=core_user_auth_passkey"
+        }
+    },
+    "/cache/clear": {
+        "GET": {
+            "description": "Request the browser to clear its cache.",
+            "operation": "?do=core_cache_clear"
+        },
+        "POST": {
+            "description": "Request the browser to clear its cache.",
+            "operation": "?do=core_cache_clear"
+        }
+    },
     "/users": {
         "GET": {
             "description": "Search Users",

@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -33,7 +33,7 @@ class Task extends Model {
                     'running'
                 ],
                 'default'           => 'idle',
-                'description'       => 'Current status of the processing (to avoid concurrent executions).'
+                'description'       => 'Current task processing status.'
             ],
 
             'pid' => [
@@ -77,6 +77,38 @@ class Task extends Model {
                 'visible'           => ['is_recurring', '=', false]
             ],
 
+            'after_failure' => [
+                'type'              => 'string',
+                'selection'         => [
+                    'retry',
+                    'skip',
+                    'disable',
+                    'delete'
+                ],
+                'description'       => 'How to handle the task after an execution failure.',
+                'default'           => 'disable'
+            ],
+
+            'retry_delay' => [
+                'type'              => 'integer',
+                'description'       => 'Delay in seconds before retrying a failed task.',
+                'default'           => 300,
+                'visible'           => ['after_failure', '=', 'retry']
+            ],
+
+            'max_retries' => [
+                'type'              => 'integer',
+                'description'       => 'Maximum number of retries after an execution failure.',
+                'default'           => 3,
+                'visible'           => ['after_failure', '=', 'retry']
+            ],
+
+            'failure_count' => [
+                'type'              => 'integer',
+                'description'       => 'Number of consecutive execution failures.',
+                'default'           => 0
+            ],
+
             'repeat_axis' => [
                 'type'              => 'string',
                 'selection'         => [
@@ -108,7 +140,7 @@ class Task extends Model {
 
             'controller' => [
                 'type'              => 'string',
-                'description'       => "Full notation of the action controller to invoke (ex. core_example_action)."
+                'description'       => 'Action controller invoked by the task.'
             ],
 
             'params' => [

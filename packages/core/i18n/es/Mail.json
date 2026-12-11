@@ -3,15 +3,45 @@
     "plural": "Correos",
     "description": "Correos electrónicos enviados.",
     "model": {
-        "modified":{
-            "label":"Mandato",
-            "description": "La fetcha de envio del correo electrónico.",
-            "help":""
+        "locked": {
+            "label": "Bloqueado el",
+            "description": "Fecha y hora del bloqueo exclusivo del objeto.",
+            "help": "Este valor se establece al bloquear el objeto."
+        },
+        "lock": {
+            "label": "Token de bloqueo",
+            "description": "Token del bloqueo exclusivo del objeto.",
+            "help": "Este valor identifica el bloqueo exclusivo actual."
+        },
+        "message_id": {
+            "label": "Identificador del mensaje",
+            "description": "Identificador único del mensaje según RFC 5322.",
+            "help": "Este valor identifica el mensaje de correo según RFC 5322."
+        },
+        "date": {
+            "label": "Fecha",
+            "description": "Fecha y hora del mensaje de correo electrónico.",
+            "help": "Este valor se establece inicialmente con la fecha y hora actuales."
+        },
+        "direction": {
+            "label": "Dirección",
+            "description": "Dirección de circulación del mensaje de correo.",
+            "help": "Seleccione si el mensaje es saliente o entrante.",
+            "selection": {
+                "outgoing": "Saliente",
+                "incoming": "Entrante"
+            }
         },
         "status": {
             "label": "Estado",
-            "description": "",
-            "help": ""
+            "description": "Estado de envío del correo electrónico.",
+            "help": "Este valor indica si el correo está pendiente, procesado, enviado o en error.",
+            "selection": {
+                "pending": "Pendiente",
+                "failing": "En error",
+                "processed": "Procesado",
+                "sent": "Enviado"
+            }
         },
         "to": {
             "label": "Para",
@@ -23,30 +53,50 @@
             "description": "Dirección de respuesta.",
             "help": "Dirección en el campo `reply-to` a la que deben enviarse los correos electrónicos de respuesta."
         },
+        "cc": {
+            "label": "Copia",
+            "description": "Destinatarios que reciben una copia del mensaje.",
+            "help": "Indique las direcciones de copia separadas por comas."
+        },
+        "bcc": {
+            "label": "Copia oculta",
+            "description": "Destinatarios que reciben una copia oculta del mensaje.",
+            "help": "Indique las direcciones de copia oculta separadas por comas."
+        },
         "subject": {
             "label": "Asunto",
             "description": "Asunto del mensaje.",
-            "help": ""
+            "help": "Indique el asunto que verá el destinatario."
         },
         "body": {
             "label": "Contenido",
             "description": "Contenido del mensaje.",
-            "help": ""
+            "help": "Introduzca el contenido HTML del mensaje."
         },
         "attachments": {
             "label": "Archivos adjuntos",
             "description": "Lista de nombres de los documentos adjuntos al mensaje.",
-            "help": ""
+            "help": "Indique los nombres de los documentos adjuntos, separados por comas."
+        },
+        "object_class": {
+            "label": "Clase del objeto",
+            "description": "Clase del objeto asociado al mensaje.",
+            "help": "Indique la clase del objeto de origen cuando el mensaje esté asociado a un objeto."
+        },
+        "object_id": {
+            "label": "Objeto",
+            "description": "Identificador del objeto asociado al mensaje.",
+            "help": "Indique el identificador del objeto de origen cuando el mensaje esté asociado a un objeto."
         },
         "response_status": {
             "label": "Repuesta",
             "description": "Código de estado de la respuesta SMTP.",
-            "help": ""
+            "help": "Este código se completa con la respuesta del servidor SMTP."
         },
         "response": {
             "label": "Repuesta",
             "description": "Mensaje de respuesta del servidor SMTP.",
-            "help": ""
+            "help": "Este mensaje se completa con la respuesta del servidor SMTP."
         }
     },
     "view": {

@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Lucas LAURENT
     License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -19,21 +19,21 @@ use core\import\EntityMapping;
         ],
         'csv_separator_character' => [
             'type'              => 'string',
-            'default'           => ',',
             'min'               => 1,
-            'max'               => 1
+            'max'               => 1,
+            'default'           => ','
         ],
         'csv_enclosure_character' => [
             'type'              => 'string',
-            'default'           => '"',
             'min'               => 1,
-            'max'               => 1
+            'max'               => 1,
+            'default'           => '"'
         ],
         'csv_escape_character' => [
             'type'              => 'string',
-            'default'           => '\\',
             'min'               => 1,
-            'max'               => 1
+            'max'               => 1,
+            'default'           => '\\'
         ],
         'data' => [
             'type'              => 'binary',
@@ -50,6 +50,9 @@ use core\import\EntityMapping;
     'providers'     => ['context']
 ]);
 
+/**
+ * @var \equal\php\Context $context
+ */
 ['context' => $context] = $providers;
 
 $entity_mapping = EntityMapping::id($params['entity_mapping_id'])
@@ -96,6 +99,7 @@ eQual::run('do', 'core_model_import-mapped', [
     'data'              => $data
 ]);
 
-$context->httpResponse()
-        ->status(204)
-        ->send();
+$context
+    ->httpResponse()
+    ->status(204)
+    ->send();

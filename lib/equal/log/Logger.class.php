@@ -1,28 +1,16 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
 namespace equal\log;
 
 use equal\organic\Service;
-use equal\orm\ObjectManager;
 
 
 class Logger extends Service {
-
-    // Object Manager instance
-    private $orm;
-
-    /**
-     * Constructor defines which methods have to be called when errors and uncaught exceptions occur
-     *
-     */
-    public function __construct(ObjectManager $orm) {
-        $this->orm = $orm;
-    }
 
     /**
      * Static list of constants required by current provider
@@ -30,6 +18,26 @@ class Logger extends Service {
      */
     public static function constants() {
         return ['LOGGING_ENABLED'];
+    }
+
+    public static function getServiceDependencies(): array {
+        return [
+            'orm'
+        ];
+    }
+
+    public static function getModelDependencies(): array {
+        return [
+            'log'    => \core\Log::class,
+            'change' => \core\Change::class
+        ];
+    }
+
+    /**
+     * @return class-string<\equal\orm\Model>
+     */
+    protected function getModel(string $name): string {
+        return $this->resolveModelDependency($name);
     }
 
     /**
@@ -52,13 +60,15 @@ class Logger extends Service {
         }
 
         // prevent infinite loops
-        if($object_class === 'core\Log' || $object_class === 'core\Change') {
+        if($object_class === $this->getModel('log') || $object_class === $this->getModel('change')) {
             return;
         }
 
-        // when using CLI, actions are performed using QN_ROOT_USER_ID, unless otherwise specified
+        $orm = $this->inject('orm');
+
+        // when using CLI, actions are performed using EQ_ROOT_USER_ID, unless otherwise specified
         if($user_id == 0 && php_sapi_name() === 'cli') {
-            $user_id = QN_ROOT_USER_ID;
+            $user_id = EQ_ROOT_USER_ID;
         }
 
         $values = [
@@ -69,7 +79,7 @@ class Logger extends Service {
         ];
 
         // logs are system objects (no permissions must be applied)
-        $log_id = $this->orm->create('core\Log', $values, null, false);
+        $log_id = $orm->create($this->getModel('log'), $values, null, false);
 
         // Create a m2o link to a Change object that contains optional data representing the event's payload.
         // #memo - this is done to prevent core_log table growing big over time, by storing only essential (meta) data
@@ -86,7 +96,7 @@ class Logger extends Service {
             $json = '{"ignored": "resulting JSON too large"}';
         }
         // logs are system objects (no permissions must be applied)
-        $this->orm->create('core\Change', [
+        $orm->create($this->getModel('change'), [
                 'log_id'       => $log_id,
                 'object_class' => $object_class,
                 'object_id'    => $object_id,

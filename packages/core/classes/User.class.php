@@ -1,12 +1,13 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
 namespace core;
 
+use equal\orm\Collection;
 use equal\orm\Model;
 
 class User extends Model {
@@ -21,6 +22,10 @@ class User extends Model {
 
     public static function getDescription() {
         return 'A User object holds information and contact details about a specific user account.';
+    }
+
+    public static function getFlags(): int {
+        return EQ_FLAG_SYSTEM;
     }
 
     public static function getColumns() {
@@ -119,8 +124,9 @@ class User extends Model {
 
             'passkeys_ids' => [
                 'type'              => 'one2many',
-                'foreign_object'    => 'core\Passkey',
+                'foreign_object'    => 'core\security\factor\Passkey',
                 'foreign_field'     => 'user_id',
+                'domain'            => ['type', '=', 'passkey'],
                 'description'       => 'List of passkeys owned by the user.'
             ],
 
@@ -140,7 +146,7 @@ class User extends Model {
 
             'allow_auth' => [
                 'type'              => 'boolean',
-                'description'       => "Mark user as allowed to authenticate using a password, passkey or email.",
+                'description'       => 'Allows authentication by password, passkey, or email.',
                 'help'              => "Defaults to true. If set to false, the user will only be able to access using manually generated access tokens.
                     This feature can be used to create Apps that can use the API but cannot authenticate from the UI.",
                 'default'           => true
@@ -238,18 +244,18 @@ class User extends Model {
     /**
      * Force marking the validated flag as true, this might trigger the update of the status.
      */
-    public static function doValidate($self) {
+    protected static function doValidate($self) {
         $self->update(['validated' => true]);
     }
 
     /**
      * Force a reset of the validated flag, which will prevent login, whatever the status.
      */
-    public static function doSuspend($self) {
+    protected static function doSuspend($self) {
         $self->update(['validated' => false]);
     }
 
-    public static function calcName($self) {
+    protected static function calcName($self) {
         $result = [];
         $mask = constant('USER_ACCOUNT_DISPLAYNAME');
         $self->read(['id', 'login', 'nickname', 'firstname', 'lastname', 'fullname']);
@@ -265,7 +271,14 @@ class User extends Model {
 
     public static function oncreate($self, $values) {
         if(isset($values['password'])) {
-            $self->update(['password' => self::computePasswordHash($values['password'])]);
+            $self->read(['state']);
+            foreach($self as $id => $user) {
+                $state = isset($values['state']) ? $values['state'] : $user['state'];
+                $self->update([
+                    'state'     => $state,
+                    'password'  => self::computePasswordHash($values['password'])
+                ]);
+            }
         }
     }
 
@@ -275,15 +288,14 @@ class User extends Model {
      * If not encrypted yet, password is hashed using CRYPT_BLOWFISH algorithm.
      * (This has to be done after password assign, in order to be able to validate the constraints set on password field.)
      *
-     * @param   $om     Object  Instance of the ObjectManager Service
+     * @param   $orm    Object  Instance of the ObjectManager Service
      * @param   $ids    array   List of User objects identifiers
-     * @param   $lang   string  Language for multilang fields
      */
-    public static function onupdatePassword($om, $ids, $values, $lang) {
-        $values = $om->read(self::getType(), $ids, ['password']);
+    protected static function onupdatePassword($orm, $ids) {
+        $values = $orm->read(self::getType(), $ids, ['password']);
         foreach($values as $id => $user) {
             if(substr($user['password'], 0, 4) != '$2y$') {
-                $om->update(self::getType(), $id, ['password' => self::computePasswordHash($user['password'])]);
+                $orm->update(self::getType(), $id, ['password' => self::computePasswordHash($user['password'])]);
             }
         }
     }
@@ -291,10 +303,11 @@ class User extends Model {
     /**
      * Compute the value of the fullname of the user (concatenate firstname and lastname).
      *
-     * @param \equal\orm\Collection $self  An instance of a User collection.
-     *
+     * @param Collection $self An instance of a User collection.
+     * @return array
+     * @throws \Exception
      */
-    public static function calcFullname($self) {
+    protected static function calcFullname($self) {
         $result = [];
         $self->read(['firstname', 'lastname']);
         foreach($self as $id => $user) {
@@ -368,19 +381,49 @@ class User extends Model {
         ];
     }
 
+    public function getIndexes(): array {
+        return [
+            ['login'],
+            ['username']
+        ];
+    }
+
+    /**
+     * Defines structural capabilities for User entities.
+     *
+     * User is a system entity: generic CRUD operations must remain restricted
+     * because user records are part of the authentication and authorization model.
+     *
+     * The generic update operation is intentionally limited:
+     * - root can update all technically modifiable fields;
+     * - self can update only basic profile fields;
+     * - sensitive fields such as groups, permissions, passkeys, validation state
+     *   or status must be changed through dedicated controllers.
+     *
+     * Delete and manage operations are restricted to root.
+     *
+     * @return array<int, bool|array>
+     */
     public static function getCapabilities(): array {
         return [
-            EQ_R_UPDATE => [
-                'accept' => [
-                    'root'      => true,
-                    'manager'   => ['firstname', 'lastname', 'language']
-                ],
-                'reject' => ['groups_ids', 'permissions_ids', 'passkeys_ids', 'validated', 'status']
+            EQ_R_CREATE => [
+                'root' => true
             ],
+
+            EQ_R_READ   => true,
+
+            EQ_R_UPDATE => [
+                'root'      => true,
+                'creator'   => ['name', 'firstname', 'lastname', 'fullname', 'language', 'password', 'groups_ids'],
+                'self'      => ['name', 'firstname', 'lastname', 'fullname', 'language', 'password']
+            ],
+
             EQ_R_DELETE => [
-                'accept' => [
-                    'root' => true
-                ]
+                'root' => true
+            ],
+
+            EQ_R_MANAGE => [
+                'root' => true
             ]
         ];
     }

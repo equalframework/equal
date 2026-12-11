@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -54,6 +54,7 @@ class Field {
 
     /**
      * @param array $descriptor Associative array mapping field properties and their values.
+     * @phpstan-ignore constructor.unusedParameter (kept for service-container compatibility)
      */
     public function __construct(array $descriptor, string $field_name='', string $class_name='', string $package_name='') {
         if(isset($descriptor['type'])) {

@@ -1,13 +1,14 @@
 <?php
 /*
     This file is part of the eQual framework <https://github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
 namespace equal\data\adapt\adapters\txt;
 
 use equal\data\adapt\DataAdapter;
+use equal\data\DataFormatter;
 use equal\orm\UsageFactory;
 use equal\orm\usages\Usage;
 use equal\html\HTMLToText;
@@ -39,6 +40,17 @@ class DataAdapterTxtText implements DataAdapter {
         $result = null;
         if(!is_null($value)) {
             $result = (string) $value;
+            if(!($usage instanceof Usage)) {
+                $usage = UsageFactory::create($usage);
+            }
+            switch($usage->getType()) {
+                case 'phone':
+                    $result = str_replace([' ', "\t", '(', ')', '.', '-', '/'], '', $result);
+                    break;
+                case 'email':
+                    $result = trim($result);
+                    break;
+            }
         }
         return $result;
     }
@@ -56,7 +68,13 @@ class DataAdapterTxtText implements DataAdapter {
         $result = null;
         if(!is_null($value)) {
             if(!($usage instanceof Usage)) {
-                $usage = UsageFactory::create($usage);
+                $usage = UsageFactory::create((string) $usage);
+            }
+            if($usage->getType() === 'secret') {
+                return '[redacted]';
+            }
+            if($usage->getType() === 'phone') {
+                return DataFormatter::format((string) $value, 'phone');
             }
             $subtype = $usage->getSubtype();
             switch($subtype) {

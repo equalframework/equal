@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -9,58 +9,68 @@
 [$params, $providers] = eQual::announce([
     'description'   => "Update (fully or partially) the given object.",
     'params'        => [
-        'entity' =>  [
-            'description'   => 'Full name (including namespace) of the class to return (e.g. \'core\\User\').',
+        'entity' => [
             'type'          => 'string',
+            'description'   => 'Full name (including namespace) of the class to return (e.g. \'core\\User\').',
             'required'      => true
         ],
-        'id' =>  [
-            'description'   => 'Unique identifier of the object to update.',
+        'id' => [
             'type'          => 'integer',
+            'description'   => 'Unique identifier of the object to update.',
             'default'       => 0
         ],
-        'ids' =>  [
+        'ids' => [
+            'type'          => 'array',
             'description'   => 'List of Unique identifiers of the objects to update.',
-            'type'          => 'array',
             'default'       => []
         ],
-        'fields' =>  [
+        'fields' => [
+            'type'          => 'array',
             'description'   => 'Associative array mapping fields to be updated with their related values.',
-            'type'          => 'array',
             'default'       => []
         ],
-        'force' =>  [
-            'description'   => 'Flag for forcing update in case a concurrent change is detected.',
+        'force' => [
             'type'          => 'boolean',
+            'description'   => 'Flag for forcing update in case a concurrent change is detected.',
             'default'       => false
         ],
-        'lang' => [
-            'description '  => 'Specific language for multilang field.',
+        'previous_state' => [
             'type'          => 'string',
+            'description'   => 'State of the object when it was loaded by the client.',
+            'default'       => ''
+        ],
+        'previous_modified' => [
+            'type'          => 'string',
+            'description'   => 'Modification timestamp of the object when it was loaded by the client.',
+            'default'       => ''
+        ],
+        'lang' => [
+            'type'          => 'string',
+            'description'   => 'Specific language for multilang field.',
             'default'       => constant('DEFAULT_LANG')
         ]
     ],
-    'constants'     => ['DEFAULT_LANG'],
+    'access'        => [
+        'visibility'    => 'protected'
+    ],
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'UTF-8',
         'accept-origin' => '*'
     ],
-    'access' => [
-        'visibility'        => 'protected'
-    ],
+    'constants'     => ['DEFAULT_LANG'],
     'providers'     => ['context', 'orm', 'adapt', 'auth']
 ]);
 
 /**
- * @var \equal\php\Context                $context
- * @var \equal\orm\ObjectManager          $orm
- * @var \equal\data\DataAdapterProvider   $dap
- * @var \equal\auth\AuthenticationManager $auth
+ * @var \equal\php\Context                      $context
+ * @var \equal\orm\ObjectManager                $orm
+ * @var \equal\data\adapt\DataAdapterProvider   $dap
+ * @var \equal\auth\AuthenticationManager       $auth
  */
 ['context' => $context, 'orm' => $orm, 'adapt' => $dap, 'auth' => $auth] = $providers;
 
-/** @var \equal\data\adapt\DataAdapter */
+/** @var \equal\data\adapt\DataAdapter $adapter */
 $adapter = $dap->get('json');
 
 $result = [];
@@ -120,24 +130,36 @@ foreach($fields as $field => $value) {
 if(count($fields)) {
     // when updating a single object, enforce Optimistic Concurrency Control (https://en.wikipedia.org/wiki/Optimistic_concurrency_control)
     if(count($params['ids']) == 1) {
-        // handle draft edition
-        if(isset($fields['state']) && $fields['state'] == 'draft') {
-            $object = $params['entity']::ids($params['ids'])->read(['state', 'modifier'])->first(true);
-            // if state has changed by another user, then we need to create a new object
+        // handle clients that provide the state and modification date of the loaded object
+        if($params['previous_state'] !== '' && $params['previous_modified'] !== '') {
+            $previous_modified = $adapter->adaptIn($params['previous_modified'], 'date/time');
+            $object = $params['entity']::ids($params['ids'])->read(['state', 'modified'])->first();
+
+            $changed = ($object['state'] !== $params['previous_state']) || ($object['modified'] !== $previous_modified);
+
+            if($params['previous_state'] === 'draft' && $changed) {
+                // use a new draft when the original draft was modified
+                $instance = $params['entity']::create(['state' => 'draft'])->first();
+                $params['ids'] = [$instance['id']];
+            }
+            elseif($changed && !$params['force']) {
+                throw new Exception("concurrent_change", EQ_ERROR_CONFLICT_OBJECT);
+            }
+        }
+        // handle draft edition for backward compatibility
+        elseif(isset($fields['state']) && $fields['state'] === 'draft') {
+            $object = $params['entity']::ids($params['ids'])->read(['state', 'modifier'])->first();
+            // if draft has been changed by another user, then create a new object
             $user_id = $auth->userId();
-            if($object['state'] != 'draft' && $object['modifier'] != $user_id) {
-                // create object as draft to avoid a missing_mandatory error, and then update it
-                $instance = $params['entity']::create(['state' => 'draft'])
-                    ->update($fields, $params['lang'])
-                    ->read(['id'])
-                    ->adapt('json')
-                    ->first(true);
+            if($object['state'] !== 'draft' && $object['modifier'] != $user_id) {
+                // #memo - create as draft to avoid a missing_mandatory error; fields are updated below
+                $instance = $params['entity']::create(['state' => 'draft'])->first();
                 $params['ids'] = [$instance['id']];
             }
         }
         // handle instances edition
         elseif(isset($fields['modified'])) {
-            $object = $params['entity']::ids($params['ids'])->read(['modified'])->first(true);
+            $object = $params['entity']::ids($params['ids'])->read(['modified'])->first();
             // a changed occurred in the meantime
             if($object['modified'] != $fields['modified'] && !$params['force']) {
                 throw new Exception("concurrent_change", EQ_ERROR_CONFLICT_OBJECT);
@@ -145,23 +167,20 @@ if(count($fields)) {
         }
     }
 
-    // an object can never be set back to 'draft'
-    // #memo - moved back to Collection
-    /*
-    if(isset($fields['state']) && $fields['state'] == 'draft') {
-        $fields['state'] = 'instance';
-    }
-    */
+    // #memo - an object can never be updated / set back to 'draft'
+
+    // update with received values (with validation)
+    $params['entity']::ids($params['ids'])
+        ->update($fields, $params['lang']);
 
     $result = $params['entity']::ids($params['ids'])
-        // update with received values (with validation)
-        ->update($fields, $params['lang'])
         ->read(['id', 'state', 'name', 'modified'])
         ->adapt('json')
         ->get(true);
 }
 
-$context->httpResponse()
+$context
+    ->httpResponse()
     ->status(200)
     ->body($result)
     ->send();

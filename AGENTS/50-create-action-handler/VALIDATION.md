@@ -14,23 +14,35 @@
 - [ ] No duplicate logic was added when reusable services already exist.
 - [ ] No unrelated action or data-provider files were modified.
 
-## JSON Schema Validation
+## Inline ORM Action Validation
 
-Validate the action handler definition using the controller action schema:
+- [ ] Every foreseeable business precondition is checked by a declared policy.
+- [ ] Policies cover the current state, required values, required relations, related-object compatibility, and all targeted objects.
+- [ ] Policies do not create, update, or delete business objects.
+- [ ] The complete collection is validated before the first mutation.
+- [ ] The `do*` method contains only the expected success path.
+- [ ] The `do*` method does not perform functional rejection already belonging to a policy.
+- [ ] The `do*` method contains no `try/catch`.
+- [ ] The `do*` method does not start, commit, roll back, or otherwise manage an SQL transaction.
+- [ ] Predictable failures use stable policy error keys.
+
+## Announcement Metadata Validation
+
+Validate the action handler definition through eQual's `announce` mechanism. Package-wide announcement validation is available through `core_test_package_controllers-consistency`; direct `core_json-validate` remains available for a focused single-controller check.
 
 - [ ] **Action schema validation**: Use schema `urn:equal:json-schema:core:controller.action`
 
 **Validation procedure**:
-1. Extract the `eQual::announce()` metadata array from the PHP file through `php run.php --do={package}_{path}_{action} --announce=true` to get the JSON representation of the action handler definition.
-2. Convert the metadata to JSON representation
-3. Run `php run.php --get=core_json-validate` with:
+1. Build the controller name from the file path: `packages/{package}/actions/{path}/{action}.php` becomes `{package}_{path_with_underscores}_{action}`; omit the path segment when the file is directly under `actions/`.
+2. Do not parse the PHP action file manually.
+3. Ask eQual for the `eQual::announce()` metadata through `./equal.run --do={controller} --announce=true`; this returns the action contract without executing the business logic after `eQual::announce()`.
+4. Use the returned `announcement` metadata as JSON representation.
+5. Validate the returned metadata with `core_json-validate`:
    - `--json` parameter: the metadata as JSON string
    - `--schema_id` parameter: `urn:equal:json-schema:core:controller.action`
    - Confirm: no validation errors returned
-4. See `AGENTS/00-general/VALIDATION-SCHEMAS.md` for detailed procedures
+   - Avoid embedding the JSON representation directly in a shell command; see `AGENTS/00-general/POWERSHELL.md` for PowerShell-safe handling
+6. See `AGENTS/00-general/VALIDATION-SCHEMAS.md` for detailed procedures
 
-**Required fields in metadata**:
-- `type`: "get" or "do" indicating retriever vs action
-- `name`: Name of the action handler
-- `package_name`: Package the action belongs to
+**Expected metadata**:
 - `description`: Clear description of what the action does

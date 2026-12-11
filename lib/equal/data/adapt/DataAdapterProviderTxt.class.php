@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <https://github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -23,6 +23,15 @@ class DataAdapterProviderTxt implements AdapterProvider {
             'default'       => 'equal\data\adapt\adapters\txt\DataAdapterTxtReal'
         ],
         'text'      => [
+            'default'       => 'equal\data\adapt\adapters\txt\DataAdapterTxtText'
+        ],
+        'phone' => [
+            'default'       => 'equal\data\adapt\adapters\txt\DataAdapterTxtText'
+        ],
+        'email' => [
+            'default'       => 'equal\data\adapt\adapters\txt\DataAdapterTxtText'
+        ],
+        'secret' => [
             'default'       => 'equal\data\adapt\adapters\txt\DataAdapterTxtText'
         ],
         'time' => [

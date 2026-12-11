@@ -7,21 +7,139 @@
     License:  GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
 error_reporting(0);
-define('MAX_FILESIZE', 100 * 1000 * 1000);
-define('MAX_DISPLAY_LINES', 5000);
+
+define('MAX_LOG_READ_BYTES', 100 * 1000 * 1000);
+define('DEFAULT_THREAD_LIMIT', 100);
+define('MAX_THREAD_LIMIT', 1000);
+define('DEFAULT_LINE_LIMIT', 250);
+define('MAX_LINE_LIMIT', 1000);
+define('LOG_REVERSE_READ_BLOCK_BYTES', 1024 * 1024);
+define('LOGS_STORAGE_DIR', __DIR__ . '/../log');
+
+$csp_nonce = base64_encode(random_bytes(16));
+
+header('Cache-Control: no-store');
+header("Content-Security-Policy: default-src 'self'; script-src 'nonce-{$csp_nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+header('X-Content-Type-Options: nosniff');
+
+function console_resolve_log_file(?string $log_storage_dir, string $filename): ?string {
+    if($log_storage_dir === null || !preg_match('/^equal\.log(?:\.\d+)?$/', $filename)) {
+        return null;
+    }
+
+    $candidate = $log_storage_dir . '/' . $filename;
+    if(is_link($candidate)) {
+        return null;
+    }
+
+    $resolved_file = realpath($candidate);
+    if($resolved_file === false || !is_file($resolved_file)) {
+        return null;
+    }
+
+    $normalized_file = str_replace('\\', '/', $resolved_file);
+    $normalized_storage_dir = rtrim(str_replace('\\', '/', $log_storage_dir), '/');
+    if(strpos($normalized_file, $normalized_storage_dir . '/') !== 0) {
+        return null;
+    }
+
+    return $resolved_file;
+}
+
+function console_require_basic_auth(): void {
+    $config_candidate = __DIR__ . '/../config/config.json';
+    $config_file = is_link($config_candidate) ? false : realpath($config_candidate);
+
+    $env_mode = 'production';
+
+    if($config_file !== false && is_file($config_file)) {
+        $config = json_decode(file_get_contents($config_file), true);
+        $env_mode = is_array($config) ? ($config['ENV_MODE'] ?? 'production') : 'production';
+    }
+
+    if($env_mode === 'development') {
+        return;
+    }
+
+    $expected_pass = getenv('EQ_HOST_PASS');
+    if($expected_pass === false || $expected_pass === '') {
+        $expected_pass = getenv('EQ_DB_PASS');
+    }
+    if($expected_pass === false || $expected_pass === '') {
+        $expected_pass = $config['DB_PASSWORD'];
+    }
+
+    $user = $_SERVER['PHP_AUTH_USER'] ?? null;
+    $pass = $_SERVER['PHP_AUTH_PW'] ?? null;
+
+    if($user === null) {
+        $auth_header = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+        if(stripos($auth_header, 'Basic ') === 0) {
+            $decoded = base64_decode(substr($auth_header, 6), true);
+            if($decoded !== false && strpos($decoded, ':') !== false) {
+                [$user, $pass] = explode(':', $decoded, 2);
+            }
+        }
+    }
+
+    if($expected_pass !== false
+        && $user === 'root'
+        && is_string($pass)
+        && hash_equals($expected_pass, $pass)
+    ) {
+        return;
+    }
+
+    header('WWW-Authenticate: Basic realm="eQual console", charset="UTF-8"');
+    header('HTTP/1.0 401 Unauthorized');
+    exit;
+}
+
+// enforce minimalist HTTP Basic auth (failures will increase fail2ban eq-login filter)
+console_require_basic_auth();
+
+$log_storage_dir = null;
+if(!is_link(LOGS_STORAGE_DIR)) {
+    $resolved_log_storage_dir = realpath(LOGS_STORAGE_DIR);
+    if($resolved_log_storage_dir !== false && is_dir($resolved_log_storage_dir)) {
+        $log_storage_dir = $resolved_log_storage_dir;
+    }
+}
 
 // get log file, using variation from URL, if any
-$log_file = (isset($_GET['f']) && strlen($_GET['f'])) ? $_GET['f'] : 'equal.log';
+$log_file = isset($_GET['f']) && is_string($_GET['f']) && $_GET['f'] !== '' ? $_GET['f'] : 'equal.log';
+if(!preg_match('/^equal\.log(?:\.\d+)?$/', $log_file)) {
+    $log_file = 'equal.log';
+}
 
 // retrieve logs history (variations on filename)
 $log_variations = [];
-foreach(glob('../log/*.log') as $file) {
-    $log_variations[] = pathinfo($file, PATHINFO_EXTENSION);
+foreach(($log_storage_dir === null ? [] : glob($log_storage_dir . '/' . 'equal.log*')) ?: [] as $file) {
+    $file = basename($file);
+    if(console_resolve_log_file($log_storage_dir, $file) !== null) {
+        $log_variations[] = $file;
+    }
 }
+$log_variations = array_values(array_unique($log_variations));
+usort($log_variations, function($a, $b) {
+    $rank = function($file) {
+        return ($file === 'equal.log') ? 0 : (int) substr($file, strlen('equal.log.'));
+    };
+    return $rank($a) <=> $rank($b);
+});
+if(!in_array($log_file, $log_variations, true)) {
+    array_unshift($log_variations, $log_file);
+}
+$log_options = implode(PHP_EOL, array_map(function($file) use($log_file) {
+    $escaped_file = htmlspecialchars($file, ENT_QUOTES, 'UTF-8');
+    return '<option value="'.$escaped_file.'" '.(($log_file === $file)?'selected':'').'>'.$escaped_file.'</option>';
+}, $log_variations));
+$log_path = console_resolve_log_file($log_storage_dir, $log_file);
 
 
 // no param given: frond-end App provider
-if(!count($_GET)) {
+$is_data_request = isset($_GET['api']) || isset($_GET['thread_id']);
+if(!$is_data_request) {
     echo '
         <!DOCTYPE html>
         <html>
@@ -34,6 +152,10 @@ if(!count($_GET)) {
                 padding:0;
                 margin:0;
                 height:100%;
+            }
+
+            a:focus {
+                outline: none !important;
             }
 
             .equal-logo {
@@ -67,6 +189,8 @@ if(!count($_GET)) {
                 position: relative;
                 background: white;
                 font-family: \'Roboto\', sans-serif;
+                border-top-left-radius: 10px;
+                border-top-right-radius: 10px;
             }
 
             .material-input input,
@@ -159,7 +283,7 @@ if(!count($_GET)) {
                 color: #fff;
                 background-color: #3f51b5;
                 border: none;
-                border-radius: 5px;
+                border-radius: 25px;
                 cursor: pointer;
                 transition: background-color 0.3s ease;
             }
@@ -170,12 +294,15 @@ if(!count($_GET)) {
 
             .material-icon-button {
                 display: flex;
+                justify-content: center;
                 border-radius: 50%;
                 width: 34px;
                 height: 34px;
                 background-color: #f5f5f5;
                 align-items: center;
+                border: none;
                 cursor: pointer;
+                padding: 0;
                 text-decoration: none !important;
             }
 
@@ -214,37 +341,141 @@ if(!count($_GET)) {
                 width: 50%;
             }
 
+            .checkbox-select {
+                position: relative;
+                width: 130px;
+                margin-right: 12px;
+                background: white;
+                font-family: "Roboto", sans-serif;
+                border-top-left-radius: 10px;
+                border-top-right-radius: 10px;
+            }
+
+            .checkbox-select-trigger {
+                width: 100%;
+                min-height: 38px;
+                padding: 12px 24px 4px 5px;
+                border: none;
+                border-bottom: 1px solid #757575;
+                background: transparent;
+                color: #333;
+                cursor: pointer;
+                font-size: 14px;
+                outline: none;
+                overflow: hidden;
+                text-align: left;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .checkbox-select-trigger::after {
+                content: "\\25BC";
+                position: absolute;
+                right: 10px;
+                top: 14px;
+                color: #505050;
+                pointer-events: none;
+            }
+
+            .checkbox-select > label {
+                color: #5264ae;
+                font-size: 12px;
+                font-weight: normal;
+                left: 5px;
+                pointer-events: none;
+                position: absolute;
+                top: -20px;
+            }
+
+            .checkbox-select-menu {
+                display: none;
+                position: absolute;
+                left: 0;
+                top: 42px;
+                min-width: 100%;
+                padding: 6px 0;
+                background: white;
+                border: solid 1px #dfdfdf;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+                z-index: 8;
+            }
+
+            .checkbox-select.open .checkbox-select-menu {
+                display: block;
+            }
+
+            .checkbox-select-menu label {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                margin: 0;
+                padding: 5px 10px;
+                color: #333;
+                cursor: pointer;
+                font-size: 13px;
+                font-weight: normal;
+                white-space: nowrap;
+            }
+
+            .checkbox-select-menu label:hover,
+            .checkbox-select-option:hover {
+                background: #f5f5f5;
+            }
+
+            .checkbox-select-option {
+                display: block;
+                width: 100%;
+                margin: 0;
+                padding: 5px 10px;
+                border: none;
+                background: transparent;
+                color: #333;
+                cursor: pointer;
+                font-size: 13px;
+                text-align: left;
+                white-space: nowrap;
+            }
+
+            .checkbox-select-separator {
+                height: 1px;
+                margin: 6px 0;
+                background: #dfdfdf;
+            }
+
             #header {
                 position: fixed;
                 top: 0;
-                height: 135px;
+                height: 142px;
                 width: 100%;
                 background: white;
                 z-index: 4;
+            }
+
+            #start {
+                padding-top: 140px;
             }
 
             #searchForm {
                 padding: 25px 20px 15px 20px;
                 background: #f5f5f5;
                 margin: 10px;
+                margin-bottom: 5px;
                 border: solid 1px #dfdfdf;
                 border-radius: 15px;
             }
 
-            #start {
-                padding-top:  135px;
-            }
-
             .loader-overlay {
                 display: none;
-                position: relative;
+                position: fixed;
+                inset: 0;
+                z-index: 10;
+                pointer-events: none;
             }
 
             .loader-overlay .loader-container {
                 position: absolute;
                 top: calc(40vh - 50px);
                 left: calc(50% - 50px);
-                z-index: 1;
             }
 
             .loader-overlay .loader-spinner {
@@ -327,6 +558,7 @@ if(!count($_GET)) {
                 position: relative;
                 margin: 2px 0 2px 10px;
                 font-family: Menlo, Monaco, Consolas, "Courier New", monospace;
+                scroll-margin-top: 150px;
             }
 
             div.thread div.thread-title {
@@ -334,7 +566,15 @@ if(!count($_GET)) {
                 cursor: pointer;
             }
 
-            div.thread.selected div.thread-title {
+            div.thread.selected div.thread-title,
+            div.thread.opened div.thread-title {
+                background-color: #e1f0f5;
+            }
+
+            div.thread.selected > div.thread-title {
+                position: sticky;
+                top: 142px;
+                z-index: 3;
                 background-color: #e1f0f5;
             }
 
@@ -345,6 +585,32 @@ if(!count($_GET)) {
             div.thread div.thread-title div.thread-hash {
                 display: inline-block;
                 width: 100px;
+            }
+
+            div.thread div.thread-title small.thread-line-count {
+                display: inline-block;
+                margin-left: 20px;
+                width: 35px;
+                text-align: right;
+                vertical-align: bottom;
+            }
+
+            div.thread div.thread-title span.thread-uri {
+                display: inline-block;
+                margin-left: 20px;
+                max-width: calc(100vw - 700px);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                vertical-align: bottom;
+            }
+
+            div.thread div.thread-title span.thread-ip {
+                display: inline-block;
+                margin-left: 20px;
+                width: 120px;
+                text-align: right;
+                vertical-align: bottom;
             }
 
             div.thread i.icon {
@@ -398,6 +664,10 @@ if(!count($_GET)) {
                 margin: 0 !important;
             }
 
+            input.selector[data-action="toggle-thread"] {
+                height: 22px;
+            }
+
             div.thread_line div.trace_line {
                 margin-left: 20px;
             }
@@ -428,6 +698,19 @@ if(!count($_GET)) {
                 display: block;
             }
 
+            input.selector + div > button.load-lines {
+                display: none;
+            }
+
+            input.selector:checked + div > button.load-lines {
+                display: inline-block;
+            }
+
+            button.load-lines {
+                position: relative;
+                z-index: 2;
+            }
+
             input.selector:checked + div > i.fa {
                 transform: rotate(90deg);
             }
@@ -436,6 +719,31 @@ if(!count($_GET)) {
                 margin-right: 20px;
                 overflow: hidden !important;
                 white-space: break-spaces;
+            }
+
+            .quick-filters {
+                align-items: center;
+                display: flex;
+                justify-content: space-between;
+                width: 100%;
+                padding: 0px 15px;
+            }
+
+            .quick-filter-actions {
+                display: flex;
+            }
+
+            .quick-filter-actions button {
+                margin-right: 5px;
+            }
+
+            .quick-view-actions {
+                display: flex;
+                gap: 8px;
+            }
+
+            .quick-filtered-out {
+                display: none !important;
             }
 
             button.btn {
@@ -448,20 +756,66 @@ if(!count($_GET)) {
                 opacity: 0.5;
             }
 
+            button.btn-info:focus, button.btn-info.focus {
+                background-color: #5982bf;
+            }
+
+            button.btn-system,
+            button.btn-system:hover,
+            button.btn-system:focus {
+                background-color: #000;
+                color: #fff;
+            }
+
             button.btn.applied {
                 opacity: 1;
             }
+
+            button.load-more {
+                margin: 10px 20px;
+                padding: 6px 14px;
+                font-size: 13px;
+            }
         </style>
-        <script>
-            function copy(node) {
-                document.querySelector(".snack").classList.add("show");
-                var copyText = document.querySelector("#clipboard");
-                copyText.value = node.nextSibling.textContent;
+        <script nonce="'.$csp_nonce.'">
+            const THREAD_PAGE_SIZE = 1000;
+            const LINE_PAGE_SIZE = 1000;
+            const QUICK_FILTER_LEVELS = ["SYSTEM", "DEBUG", "INFO", "WARNING", "ERROR"];
+            const ALERT_LEVELS = ["WARNING", "ERROR", "FATAL"];
+
+            const state = {
+                params: {},
+                quickLevels: [...QUICK_FILTER_LEVELS],
+                threadCursor: null,
+                hasMoreThreads: false,
+                requestId: 0,
+                loadingThreads: false
+            };
+
+            function showSnack() {
+                const snack = document.querySelector(".snack");
+                snack.classList.add("show");
+                setTimeout(function() {
+                    snack.classList.remove("show");
+                }, 2000);
+            }
+
+            function fallbackCopy(text) {
+                const copyText = document.querySelector("#clipboard");
+                copyText.value = text;
                 copyText.select();
                 document.execCommand("copy");
-                setTimeout(function() {
-                    document.querySelector(".snack").classList.remove("show");
-                }, 2000);
+                showSnack();
+            }
+
+            function copyText(text) {
+                if(navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text).then(showSnack).catch(function() {
+                        fallbackCopy(text);
+                    });
+                    return;
+                }
+                fallbackCopy(text);
             }
 
             function get_level_info(level) {
@@ -511,231 +865,578 @@ if(!count($_GET)) {
                 return {type: type, icon: icon, class: classname};
             }
 
-            async function get_threads(params) {
-                let query = new URLSearchParams(params).toString();
-                if(typeof params == "undefined") {
-                    query = "a=1";
-                }
-                const response = await fetch("console.php?"+query);
+            async function apiFetch(api, params) {
+                const queryParams = {...params, api: api};
+                const query = new URLSearchParams(queryParams).toString();
+                const response = await fetch("console.php?" + query);
 
-                if(response.status != 200) {
+                if(response.status !== 200) {
                     throw new Error(response.status);
                 }
 
-                const data = await response.json();
-                return data;
+                return response.json();
             }
 
-            async function get_lines(thread_id, params) {
-                if(typeof params == "undefined") {
-                    params = {};
+            function setLoading(active) {
+                document.getElementById("loader").style.display = active ? "block" : "none";
+            }
+
+            function updateRootLoadMoreVisibility() {
+                const selectedThread = document.querySelector("#list .thread.selected");
+                const rootDisplay = (state.hasMoreThreads && !selectedThread) ? "inline-block" : "none";
+                const quickDisplay = selectedThread
+                    ? (selectedThread.querySelector("button.load-lines") ? "inline-block" : "none")
+                    : rootDisplay;
+                document.getElementById("loadMoreThreads").style.display = rootDisplay;
+                document.getElementById("quickLoadMoreThreads").style.display = quickDisplay;
+            }
+
+            function getFormParams() {
+                const form = document.getElementById("searchForm");
+                const levels = [...form.querySelectorAll("input[name=\"level\"]")];
+                const modes = [...form.querySelectorAll("input[name=\"mode\"]")];
+                const checkedLevels = levels.filter(function(input) { return input.checked; });
+                const checkedModes = modes.filter(function(input) { return input.checked; });
+                const params = {
+                    q: form.elements.q.value,
+                    mode: checkedModes.length === modes.length ? "" : (checkedModes.length ? checkedModes.map(function(input) { return input.value; }).join(",") : "__none__"),
+                    level: checkedLevels.length === levels.length ? "" : (checkedLevels.length ? checkedLevels.map(function(input) { return input.value; }).join(",") : "__none__"),
+                    date: form.elements.date.value,
+                    f: form.elements.f.value
+                };
+
+                return params;
+            }
+
+            function applyQuickFilters() {
+                const selectedThread = document.querySelector("#list .thread.selected");
+                const showAllLevels = state.quickLevels.length === QUICK_FILTER_LEVELS.length;
+
+                for(const thread of document.querySelectorAll("#list .thread")) {
+                    const matches = showAllLevels || state.quickLevels.includes(thread.dataset.level);
+                    thread.classList.toggle("quick-filtered-out", !selectedThread && !matches);
                 }
-                params.thread_id = thread_id;
-                let query = new URLSearchParams(params).toString();
-                const response = await fetch("console.php?"+query);
-                const data = await response.json();
-                return data;
+
+                for(const line of document.querySelectorAll("#list .thread_line")) {
+                    const matches = showAllLevels || state.quickLevels.includes(line.dataset.level);
+                    line.classList.toggle("quick-filtered-out", !matches);
+                }
             }
 
-            function createThreadElement(thread, params) {
-                const template = document.getElementsByClassName("thread-template")[0].innerHTML;
-                let div = document.createElement("div");
-                let content = template;
-                let info = get_level_info(thread.level);
-                content = content.replace("$thread_id", thread.thread_id);
-                content = content.replace("$time", thread.time);
-                content = content.replace("$type", info.type);
-                content = content.replace("$class", info.class);
-                content = content.replace("$icon", info.icon);
-                div.innerHTML = content;
-                div.firstElementChild.classList.add(info.type);
-                div.querySelector("input").addEventListener("click", async function(event) {
-                        document.getElementById("loader").style.display = "block";
-                        event.target.parentNode.classList.add("selected");
-                        let list = document.getElementById("list");
-                        // pass-1 - hide threads
-                        for(let node of list.getElementsByClassName("thread")) {
-                            if(event.target.checked) {
-                                if(event.target.parentNode != node) {
-                                    node.style.display = "none";
-                                }
-                            }
-                        }
-                        // pass-2 - load lines
-                        for(let node of list.getElementsByClassName("thread")) {
-                            if(event.target.checked) {
-                                if(event.target.parentNode == node) {
-                                    // if not yet present, load lines
-                                    if(!node.classList.contains("loaded")) {
-                                        node.classList.add("loaded");
-                                        const lines = await get_lines(thread.thread_id, params);
-                                        let list = node.getElementsByClassName("thread-lines")[0];
-                                        for(const line of lines) {
-                                            let element = createLineElement(line);
-                                            list.append(element);
-                                        }
-                                    }
-                                }
-                            }
-                            else {
-                                node.style.display = "block";
-                            }
-                            node.classList.remove("selected");
-                        }
-                        event.target.parentNode.classList.add("selected");
-                        document.getElementById("loader").style.display = "none";
+            function setQuickFilter(level) {
+                if(state.quickLevels.length === QUICK_FILTER_LEVELS.length) {
+                    state.quickLevels = [level];
+                }
+                else if(state.quickLevels.includes(level)) {
+                    state.quickLevels = state.quickLevels.filter(function(value) {
+                        return value !== level;
                     });
-                return div.firstElementChild;
+                    if(!state.quickLevels.length) {
+                        state.quickLevels = [...QUICK_FILTER_LEVELS];
+                    }
+                }
+                else {
+                    state.quickLevels.push(level);
+                }
+
+                for(const button of document.querySelectorAll("#quickFilters button[data-level]")) {
+                    button.classList.toggle("applied", state.quickLevels.includes(button.dataset.level));
+                }
+                applyQuickFilters();
+            }
+
+            function syncCheckboxSelects() {
+                for(const select of document.querySelectorAll(".checkbox-select")) {
+                    const inputs = [...select.querySelectorAll("input[type=\"checkbox\"]")];
+                    const checked = inputs.filter(function(input) { return input.checked; });
+                    const valueNode = select.querySelector(".checkbox-select-value");
+                    if(checked.length === inputs.length) {
+                        valueNode.textContent = "All";
+                    }
+                    else if(!checked.length) {
+                        valueNode.textContent = "None";
+                    }
+                    else if(inputs.some(function(input) { return input.name === "level"; })
+                        && checked.length === ALERT_LEVELS.length
+                        && checked.every(function(input) { return ALERT_LEVELS.includes(input.value); })) {
+                        valueNode.textContent = "Alerts only";
+                    }
+                    else {
+                        valueNode.textContent = checked.map(function(input) { return input.value; }).join(", ");
+                    }
+                }
+            }
+
+            function showFeedback(message, noResult) {
+                const list = document.getElementById("list");
+                const div = document.createElement("div");
+                div.className = "feedback" + (noResult ? " no-result" : "");
+                if(message) {
+                    div.textContent = message;
+                }
+                list.replaceChildren(div);
+            }
+
+            function createThreadElement(thread) {
+                const info = get_level_info(thread.level);
+                const node = document.createElement("div");
+                node.className = "thread " + String(info.type).replace(/\s+/g, "_");
+                node.dataset.level = info.type;
+                node.dataset.threadId = thread.thread_id ?? "";
+                node.dataset.loaded = "false";
+                node.dataset.startOffset = thread.first_offset ?? "";
+                node.dataset.endOffset = thread.last_offset ?? "";
+
+                const title = document.createElement("div");
+                title.className = "thread-title";
+
+                const titleContent = document.createElement("div");
+                titleContent.className = info.class;
+                titleContent.title = info.type;
+
+                const hash = document.createElement("div");
+                hash.className = "thread-hash";
+                const hashIcon = document.createElement("i");
+                hashIcon.className = "icon fa " + info.icon;
+                hash.append(hashIcon, document.createTextNode(" " + (thread.thread_id ?? "")));
+
+                titleContent.append(hash, document.createTextNode(" " + (thread.time ?? "")));
+                if(thread.lines) {
+                    const lineCount = document.createElement("small");
+                    lineCount.className = "thread-line-count";
+                    lineCount.textContent = "" + thread.lines;
+                    titleContent.append(document.createTextNode(" "), lineCount);
+                }
+                if(thread.ip) {
+                    const ip = document.createElement("span");
+                    ip.className = "thread-ip";
+                    ip.title = "Source IP";
+                    ip.textContent = thread.ip;
+                    titleContent.append(document.createTextNode(" "), ip);
+                }
+                if(thread.uri) {
+                    const uri = document.createElement("span");
+                    uri.className = "thread-uri";
+                    uri.title = thread.uri;
+                    uri.textContent = thread.uri;
+                    titleContent.append(document.createTextNode(" "), uri);
+                }
+                title.append(titleContent);
+
+                const selector = document.createElement("input");
+                selector.type = "checkbox";
+                selector.className = "selector";
+                selector.dataset.action = "toggle-thread";
+
+                const lines = document.createElement("div");
+                lines.className = "thread-lines";
+                lines.dataset.offset = "0";
+                lines.dataset.hasMore = "true";
+
+                const chevron = document.createElement("i");
+                chevron.className = "chevron fa fa-chevron-right";
+                lines.append(chevron);
+
+                node.append(title, selector, lines);
+                return node;
             }
 
             function createLineElement(line) {
-                const template = document.getElementsByClassName("line-template")[0].innerHTML;
-                let div = document.createElement("div");
-                let content = template;
-                let info = get_level_info(line.level);
-                let origin = ( (line?.class?.length) ? line.class + "::" : "" ) + line.function;
-                let inside = "<b>in</b> <code class=\"" + (info?.class ?? "") + "\">" + origin + "</code>";
-                content = content.replace("$mode", line?.mode ?? "");
-                content = content.replace("$time", line?.time ?? "");
-                content = content.replace("$mtime", line?.mtime ?? "");
-                content = content.replace("$file", line?.file ?? "");
-                content = content.replace("$line", line?.line ?? "");
-                content = content.replace("$in", inside);
-                content = content.replaceAll("$type", info?.type ?? "");
-                content = content.replaceAll("$class", info?.class ?? "");
-                content = content.replaceAll("$icon", info?.icon ?? "");
-                content = content.replaceAll(
-                            "$msg",
-                             (line?.message ?? "").replace(/&/g, "&amp;")
-                                        .replace(/</g, "&lt;")
-                                        .replace(/>/g, "&gt;")
-                                        .replace(/"/g, "&quot;")
-                                        .replace(/\'/g, "&#039;")
-                          );
-                div.innerHTML = content;
-                div.firstElementChild.classList.add(info.type);
+                const info = get_level_info(line.level);
+                const node = document.createElement("div");
+                node.className = "thread_line " + String(info.type).replace(/\s+/g, "_");
+                node.dataset.level = info.type;
 
+                const title = document.createElement("div");
+                title.className = "line-title";
                 if(line.match) {
-                    div.getElementsByClassName("line-title")[0].classList.add("match");
+                    title.classList.add("match");
                 }
 
-                let list = div.getElementsByClassName("line-traces")[0];
-                let count = line.stack.length, i = 0;
-	            for(let trace of line.stack) {
-                    let values = {
-                            ...{
-                                function: "",
-                                line:     0,
-                                file:     "",
-                                class:    "",
-                                object:   null,
-                                args:     [],
-                            },
-                            ...trace
-                        };
-                    let element = createTraceElement(values, count-i);
-                    list.append(element);
-                    ++i;
+                const meta = document.createElement("span");
+                meta.className = info.class;
+                meta.title = info.type;
+                const metaIcon = document.createElement("i");
+                metaIcon.className = "icon fa " + info.icon;
+                meta.append(
+                    metaIcon,
+                    document.createTextNode(" " + (line.time ?? "") + " " + (line.mtime ?? "") + " " + (line.mode ?? ""))
+                );
+
+                const location = document.createElement("code");
+                location.className = info.class;
+                location.textContent = (line.file ?? "") + ":" + (line.line ?? "");
+
+                const inside = document.createElement("b");
+                inside.textContent = "in";
+
+                const origin = document.createElement("code");
+                origin.className = info.class;
+                origin.textContent = ((line?.class?.length) ? line.class + "::" : "") + (line.function ?? "");
+
+                const message = line.message ?? "";
+                title.title = message;
+                title.append(
+                    meta,
+                    document.createTextNode(" @ ["),
+                    location,
+                    document.createTextNode("] "),
+                    inside,
+                    document.createTextNode(" "),
+                    origin,
+                    document.createTextNode(": " + message)
+                );
+
+                const selector = document.createElement("input");
+                selector.className = "selector";
+                selector.type = "checkbox";
+
+                const traces = document.createElement("div");
+                traces.className = "line-traces";
+
+                const chevron = document.createElement("i");
+                chevron.className = "chevron fa fa-chevron-right";
+                traces.append(chevron);
+
+                const messageTrace = document.createElement("div");
+                messageTrace.className = "trace_line";
+
+                const copy = document.createElement("i");
+                copy.className = "fa fa-clipboard icon-copy";
+                copy.dataset.action = "copy-message";
+
+                const pre = document.createElement("pre");
+                pre.textContent = message;
+                messageTrace.append(copy, pre);
+                traces.append(messageTrace);
+
+                const stack = Array.isArray(line.stack) ? line.stack : [];
+                let index = stack.length;
+                for(const trace of stack) {
+                    const values = {
+                        function: "",
+                        line: 0,
+                        file: "",
+                        ...trace
+                    };
+                    const stackLine = document.createElement("div");
+                    stackLine.className = "trace_line";
+                    stackLine.textContent = index + ". " + values.file + " line " + values.line + " (" + values.function + ")";
+                    traces.append(stackLine);
+                    --index;
                 }
-                return div.firstElementChild;
+
+                node.append(title, selector, traces);
+                return node;
             }
 
-            function createTraceElement(trace, i) {
-                const template = document.getElementsByClassName("trace-template")[0].innerHTML;
-                let div = document.createElement("div");
-                let content = template;
-                content = content.replace("$function", trace.function);
-                content = content.replace("$line", trace.line);
-                content = content.replace("$file", trace.file);
-                content = content.replace("$class", trace.class);
-                content = content.replace("$i", i);
-                div.innerHTML = content;
-                return div.firstElementChild;
+            async function loadThreads() {
+                if(state.loadingThreads || !state.hasMoreThreads) {
+                    return;
+                }
+
+                const requestId = state.requestId;
+                let loadedThreads = 0;
+                state.loadingThreads = true;
+                setLoading(true);
+                updateRootLoadMoreVisibility();
+
+                try {
+                    while(state.hasMoreThreads && !loadedThreads) {
+                        const previousCursor = state.threadCursor;
+                        const params = {
+                            ...state.params,
+                            limit: THREAD_PAGE_SIZE
+                        };
+                        if(state.threadCursor !== null) {
+                            params.cursor = state.threadCursor;
+                        }
+
+                        const data = await apiFetch("threads", params);
+                        if(requestId !== state.requestId) {
+                            return;
+                        }
+
+                        const items = data.items ?? [];
+                        const fragment = document.createDocumentFragment();
+                        for(const thread of items) {
+                            fragment.append(createThreadElement(thread));
+                        }
+                        document.getElementById("list").append(fragment);
+                        loadedThreads += items.length;
+
+                        state.threadCursor = data.next_cursor ?? null;
+                        state.hasMoreThreads = !!data.has_more
+                            && state.threadCursor !== null
+                            && state.threadCursor !== previousCursor;
+                    }
+
+                    applyQuickFilters();
+                    if(!loadedThreads && !state.hasMoreThreads && !document.querySelector("#list .thread")) {
+                        showFeedback("", true);
+                    }
+                }
+                catch(error) {
+                    if(requestId === state.requestId) {
+                        showFeedback("Unable to load log data.", false);
+                    }
+                }
+                finally {
+                    if(requestId === state.requestId) {
+                        state.loadingThreads = false;
+                        setLoading(false);
+                        updateRootLoadMoreVisibility();
+                    }
+                }
+            }
+
+            async function loadThreadLines(threadNode) {
+                const linesNode = threadNode.querySelector(".thread-lines");
+                if(linesNode.dataset.loading === "true" || linesNode.dataset.hasMore === "false") {
+                    return;
+                }
+
+                const requestId = state.requestId;
+                linesNode.dataset.loading = "true";
+                setLoading(true);
+
+                try {
+                    const params = {
+                        ...state.params,
+                        thread_id: threadNode.dataset.threadId,
+                        offset: linesNode.dataset.offset || 0,
+                        limit: LINE_PAGE_SIZE
+                    };
+                    if(threadNode.dataset.startOffset !== "" && threadNode.dataset.endOffset !== "") {
+                        params.start_offset = threadNode.dataset.startOffset;
+                        params.end_offset = threadNode.dataset.endOffset;
+                    }
+                    const data = await apiFetch("lines", params);
+
+                    if(requestId !== state.requestId) {
+                        return;
+                    }
+
+                    const oldButton = linesNode.querySelector("button.load-lines");
+                    if(oldButton) {
+                        oldButton.remove();
+                    }
+
+                    const fragment = document.createDocumentFragment();
+                    for(const line of data.items ?? []) {
+                        fragment.append(createLineElement(line));
+                    }
+                    linesNode.append(fragment);
+
+                    linesNode.dataset.offset = data.next_offset ?? linesNode.dataset.offset;
+                    linesNode.dataset.hasMore = data.has_more ? "true" : "false";
+                    threadNode.dataset.loaded = "true";
+
+                    if(data.has_more) {
+                        const loadMore = document.createElement("button");
+                        loadMore.type = "button";
+                        loadMore.className = "material-button load-more load-lines";
+                        loadMore.dataset.action = "load-lines";
+                        loadMore.textContent = "Load more";
+                        linesNode.append(loadMore);
+                    }
+                    applyQuickFilters();
+                }
+                catch(error) {
+                    const div = document.createElement("div");
+                    div.className = "feedback";
+                    div.textContent = "Unable to load thread lines.";
+                    linesNode.append(div);
+                }
+                finally {
+                    if(requestId === state.requestId) {
+                        linesNode.dataset.loading = "false";
+                        setLoading(false);
+                        updateRootLoadMoreVisibility();
+                    }
+                }
+            }
+
+            function scrollBottom() {
+                document.getElementById("end").scrollIntoView({block: "end"});
+            }
+
+            function scrollThreadIntoView(thread) {
+                requestAnimationFrame(function() {
+                    thread.scrollIntoView({block: "start"});
+                });
+            }
+
+            async function quickLoadMore() {
+                scrollBottom();
+                await new Promise(function(resolve) {
+                    requestAnimationFrame(resolve);
+                });
+                const selectedThread = document.querySelector("#list .thread.selected");
+                const loadLines = selectedThread ? selectedThread.querySelector("button.load-lines") : null;
+                if(loadLines) {
+                    await loadThreadLines(selectedThread);
+                    return;
+                }
+                await loadThreads();
+            }
+
+            function showOnlySelectedThread(selectedThread) {
+                for(const thread of document.querySelectorAll("#list .thread")) {
+                    const selector = thread.querySelector("input.selector");
+                    if(thread === selectedThread) {
+                        thread.style.display = "block";
+                        thread.classList.add("selected");
+                        thread.classList.add("opened");
+                        continue;
+                    }
+                    thread.style.display = "none";
+                    thread.classList.remove("selected");
+                    thread.classList.remove("opened");
+                    selector.checked = false;
+                }
+                applyQuickFilters();
+                updateRootLoadMoreVisibility();
+            }
+
+            function showAllThreads() {
+                for(const thread of document.querySelectorAll("#list .thread")) {
+                    thread.style.display = "block";
+                    thread.classList.remove("selected");
+                }
+                applyQuickFilters();
+                updateRootLoadMoreVisibility();
             }
 
             async function feed(params) {
-                let list = document.getElementById("list");
-                list.style.display = "none";
-                list.innerHTML = "";
-                document.getElementById("loader").style.display = "block";
-                try {
-                    const threads = await get_threads(params);
-
-                    for(const thread of threads) {
-                        let element = createThreadElement(thread, params);
-                        list.prepend(element);
-                    }
-                    if(!threads.length) {
-                        list.innerHTML = "<div class=\"feedback no-result\"></div>";
-                    }
-                }
-                catch(status) {
-                    console.log("an error occurred", status);
-                    list.innerHTML = "<div class=\"feedback\">Filesize over limit. Parsing blocked to prevent overload.</div>";
-                }
-                document.getElementById("loader").style.display = "none";
-                list.style.display = "block";
-            }
-
-            function btnFilterClick(btn) {
-                console.log(btn);
-                var type = btn.innerHTML;
-                console.log(type);
-                var levels = [\'ERROR\', \'WARNING\', \'INFO\', \'DEBUG\'];
-                for(level of levels) {
-                    var filter_btn = document.getElementById("btn-" + level);
-                    if(level != type) {
-                        filter_btn.classList.remove("applied");
-                    }
-                }
-                // hide all thread.{type} and thread_line.{type} that do not match the type
-                var count_thread_selected = 0;
-                var nodes_thread = document.getElementsByClassName("thread");
-                for(node of nodes_thread) {
-                    if(node.classList.contains("selected")) {
-                        ++count_thread_selected;
-                    }
-                    else {
-                        if(!node.classList.contains(type)) {
-                            node.style.display = "none";
-                        }
-                        else {
-                            // #todo -  only if no thread is selected
-                            // node.style.display = "block";
-                        }
-                    }
-                }
-                if(count_thread_selected > 0) {
-                    var nodes_lines = document.getElementsByClassName("thread_line");
-                    for(node of nodes_lines) {
-                        if(!node.classList.contains(type)) {
-                            node.style.display = "none";
-                        }
-                        else {
-                            // #todo - only if parent is selected
-                            // node.style.display = "block";
-                        }
-                    }
-                }
-            }
-
-            function btnResetClick() {
+                state.params = params || {};
+                state.threadCursor = null;
+                state.hasMoreThreads = true;
+                state.requestId++;
+                state.loadingThreads = false;
+                document.getElementById("list").replaceChildren();
+                document.getElementById("loadMoreThreads").style.display = "none";
+                await loadThreads();
             }
 
             document.addEventListener("DOMContentLoaded", async function() {
-                await feed();
-                document.getElementById("searchForm").addEventListener("submit", function (e) {
-                        e.preventDefault();
-                        const form = e.srcElement;
-                        let params = {
-                            q: form.elements.q.value,
-                            mode: form.elements.mode.value,
-                            level: form.elements.level.value,
-                            date: form.elements.date.value,
-                            "empty-file": form.elements["empty-file"].checked
+                const list = document.getElementById("list");
+                const form = document.getElementById("searchForm");
+
+                list.addEventListener("change", async function(event) {
+                    if(!event.target.matches("input.selector[data-action=\"toggle-thread\"]")) {
+                        return;
+                    }
+
+                    const thread = event.target.closest(".thread");
+                    if(event.target.checked) {
+                        showOnlySelectedThread(thread);
+                        if(thread.dataset.loaded !== "true") {
+                            await loadThreadLines(thread);
                         }
-                        feed(params);
-                    });
+                        return;
+                    }
+
+                    showAllThreads();
+                });
+
+                list.addEventListener("click", async function(event) {
+                    const selectedTitle = event.target.closest(".thread.selected > .thread-title");
+                    if(selectedTitle) {
+                        event.preventDefault();
+                        const thread = selectedTitle.closest(".thread");
+                        const selector = thread.querySelector("input.selector[data-action=\"toggle-thread\"]");
+                        if(selector) {
+                            selector.checked = false;
+                        }
+                        showAllThreads();
+                        scrollThreadIntoView(thread);
+                        return;
+                    }
+
+                    const actionNode = event.target.closest("[data-action]");
+                    if(!actionNode) {
+                        return;
+                    }
+
+                    if(actionNode.dataset.action === "copy-message") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        const pre = actionNode.parentNode.querySelector("pre");
+                        copyText(pre ? pre.textContent : "");
+                    }
+
+                    if(actionNode.dataset.action === "load-lines") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        await loadThreadLines(actionNode.closest(".thread"));
+                    }
+                });
+
+                document.getElementById("loadMoreThreads").addEventListener("click", loadThreads);
+                document.getElementById("quickLoadMoreThreads").addEventListener("click", quickLoadMore);
+
+                document.getElementById("quickFilters").addEventListener("click", function(event) {
+                    const button = event.target.closest("button[data-level]");
+                    if(!button) {
+                        return;
+                    }
+                    setQuickFilter(button.dataset.level);
+                });
+
+                form.addEventListener("click", function(event) {
+                    const trigger = event.target.closest(".checkbox-select-trigger");
+                    if(trigger) {
+                        const select = trigger.closest(".checkbox-select");
+                        const wasOpen = select.classList.contains("open");
+                        for(const node of form.querySelectorAll(".checkbox-select.open")) {
+                            node.classList.remove("open");
+                        }
+                        select.classList.toggle("open", !wasOpen);
+                        return;
+                    }
+
+                    const option = event.target.closest(".checkbox-select-option[data-select]");
+                    if(!option) {
+                        return;
+                    }
+                    const select = option.closest(".checkbox-select");
+                    const selection = option.dataset.select;
+                    for(const input of select.querySelectorAll("input[type=\"checkbox\"]")) {
+                        input.checked = selection === "all"
+                            || (selection === "alerts" && ALERT_LEVELS.includes(input.value));
+                    }
+                    syncCheckboxSelects();
+                });
+
+                document.addEventListener("click", function(event) {
+                    if(event.target.closest(".checkbox-select")) {
+                        return;
+                    }
+                    for(const select of form.querySelectorAll(".checkbox-select.open")) {
+                        select.classList.remove("open");
+                    }
+                });
+
+                form.addEventListener("submit", function(e) {
+                    e.preventDefault();
+                    syncCheckboxSelects();
+                    feed(getFormParams());
+                });
+
+                form.addEventListener("change", function(event) {
+                    if(!event.target.matches(".checkbox-select input[type=\"checkbox\"]")) {
+                        return;
+                    }
+                    syncCheckboxSelects();
+                });
+
+                form.elements.f.addEventListener("change", function() {
+                    feed(getFormParams());
+                });
+
+                syncCheckboxSelects();
+                await feed(getFormParams());
             });
 
         </script>
@@ -744,66 +1445,42 @@ if(!count($_GET)) {
         <input style="display: block; position: absolute; top: -100px;" id="clipboard" type="text">
         <div class="snack">Copied to clipboard</div>
 
-        <div class="thread-template" style="display:none">
-            <div class="thread">
-                <div class="thread-title">
-                    <div class="$class" title="$type">
-                        <div class="thread-hash"><i class="icon fa $icon"></i> $thread_id </div>
-                        $time
-                    </div>
-                </div>
-                <input type="checkbox" class="selector">
-                <div class="thread-lines">
-                    <i class="chevron fa fa-chevron-right"></i>
-                </div>
-            </div>
-        </div>
-
-        <div class="line-template" style="display: none">
-            <div class="thread_line">
-                <div class="line-title"><span class="$class" title="$type"><i class="icon fa $icon"></i> $time $mtime $mode</span> <b>@</b> [<code class="$class">$file:$line</code>] $in: $msg</div>
-                <input class="selector" type="checkbox">
-                <div class="line-traces">
-                    <i class="chevron fa fa-chevron-right"></i>
-                    <div class="trace_line"><i class="fa fa-clipboard icon-copy" onclick="copy(this)"></i><pre>$msg</pre></div>
-                </div>
-            </div>
-        </div>
-
-        <div class="trace-template" style="display: none">
-            <div class="trace_line">$i. $file line $line ($function)</div>
-        </div>
-
 
         <div id="header">
             <form id="searchForm">
                 <div style="display: flex; align-items: flex-end;">
                     <a class="equal-logo" href=""></a>
-                    <div class="material-select" style="width: 100px;">
-                        <select name="level">
-                            <option value="">All</option>
-                            <option value="SYSTEM">SYSTEM</option>
-                            <option value="DEBUG">DEBUG</option>
-                            <option value="INFO">INFO</option>
-                            <option value="WARNING">WARNING</option>
-                            <option value="ERROR">ERROR</option>
-                        </select>
-                        <label>Level</label>
-                        <div class="bar"></div>
+                    <div class="checkbox-select">
+                        <button class="checkbox-select-trigger" type="button"><span class="checkbox-select-value">All</span></button>
+                        <label>Levels</label>
+                        <div class="checkbox-select-menu">
+                            <button class="checkbox-select-option" type="button" data-select="all">All</button>
+                            <button class="checkbox-select-option" type="button" data-select="none">None</button>
+                            <button class="checkbox-select-option" type="button" data-select="alerts">Alerts only</button>
+                            <div class="checkbox-select-separator"></div>
+                            <label><input type="checkbox" name="level" value="SYSTEM" checked> SYSTEM</label>
+                            <label><input type="checkbox" name="level" value="DEBUG" checked> DEBUG</label>
+                            <label><input type="checkbox" name="level" value="INFO" checked> INFO</label>
+                            <label><input type="checkbox" name="level" value="WARNING" checked> WARNING</label>
+                            <label><input type="checkbox" name="level" value="ERROR" checked> ERROR</label>
+                            <label><input type="checkbox" name="level" value="FATAL" checked> FATAL</label>
+                        </div>
                     </div>
-                    <div class="material-select" style="width: 100px;">
-                        <select name="mode">
-                            <option value="">All</option>
-                            <option value="PHP">PHP</option>
-                            <option value="SQL">SQL</option>
-                            <option value="ORM">ORM</option>
-                            <option value="API">API</option>
-                            <option value="APP">APP</option>
-                            <option value="AAA">AAA</option>
-                            <option value="NET">NET</option>
-                        </select>
-                        <label>Layer</label>
-                        <div class="bar"></div>
+                    <div class="checkbox-select">
+                        <button class="checkbox-select-trigger" type="button"><span class="checkbox-select-value">All</span></button>
+                        <label>Layers</label>
+                        <div class="checkbox-select-menu">
+                            <button class="checkbox-select-option" type="button" data-select="all">Select all</button>
+                            <button class="checkbox-select-option" type="button" data-select="none">Select none</button>
+                            <div class="checkbox-select-separator"></div>
+                            <label><input type="checkbox" name="mode" value="PHP" checked> PHP</label>
+                            <label><input type="checkbox" name="mode" value="SQL" checked> SQL</label>
+                            <label><input type="checkbox" name="mode" value="ORM" checked> ORM</label>
+                            <label><input type="checkbox" name="mode" value="API" checked> API</label>
+                            <label><input type="checkbox" name="mode" value="APP" checked> APP</label>
+                            <label><input type="checkbox" name="mode" value="AAA" checked> AAA</label>
+                            <label><input type="checkbox" name="mode" value="NET" checked> NET</label>
+                        </div>
                     </div>
 
                     <div class="material-input" style="width: 200px;">
@@ -818,26 +1495,14 @@ if(!count($_GET)) {
                         <div class="bar"></div>
                     </div>
 
-                    <div style="display: flex; flex-direction: column; height: 30px; margin-left: 10px; margin-right: 25px;">
-                        <div style="display: flex;">
-                            <input type="checkbox" name="empty-file"> <span style="margin-left: 5px">Empty file</span>
-                        </div>
-                    </div>
                     <div>
-                        <button class="material-button" type="submit">Go</button>
+                        <button class="material-button" type="submit">Filter</button>
                     </div>
                     <div style="width: 50px;"></div>
-                    <div>
-                        <a href="#end" class="material-icon-button" title="Jump to bottom"><i class="fa fa-long-arrow-down"></i></a>
-                    </div>
-                    <div>
-                        <a href="#start" class="material-icon-button" title="Jump to top"><i class="fa fa-long-arrow-up"></i></a>
-                    </div>
-                    <div style="margin-left: auto;">
+                    <div style="margin-left: auto; display: flex; align-items: flex-end;">
                         <div class="material-select" style="width: 100px;">
-                            <select name="f" onchange="this.form.submit()">
-                                <option value="">'.$log_file.'</option>'.
-                                implode(PHP_EOL, array_map(function($a) {return '<option value="'.$a.'" '.((isset($_GET['f']) && $_GET['f'] == $a)?'selected':'').'>'.$a.'</option>';}, $log_variations)).'
+                            <select name="f">
+                                '.$log_options.'
                             </select>
                             <label>File</label>
                             <div class="bar"></div>
@@ -845,16 +1510,25 @@ if(!count($_GET)) {
                     </div>
                 </div>
             </form>
-            <div style="width: 100%; padding: 0 15px;">
-                <button id="btn-DEBUG" class="btn btn-success applied" onclick="btnFilterClick(this)">DEBUG</button>
-                <button id="btn-INFO" class="btn btn-info applied" onclick="btnFilterClick(this)">INFO</button>
-                <button id="btn-WARNING" class="btn btn-warning applied" onclick="btnFilterClick(this)">WARNING</button>
-                <button id="btn-ERROR" class="btn btn-danger applied" onclick="btnFilterClick(this)">ERROR</button>
+            <div id="quickFilters" class="quick-filters">
+                <div class="quick-filter-actions">
+                    <button id="btn-SYSTEM" class="btn btn-system applied" type="button" data-level="SYSTEM">SYSTEM</button>
+                    <button id="btn-DEBUG" class="btn btn-success applied" type="button" data-level="DEBUG">DEBUG</button>
+                    <button id="btn-INFO" class="btn btn-info applied" type="button" data-level="INFO">INFO</button>
+                    <button id="btn-WARNING" class="btn btn-warning applied" type="button" data-level="WARNING">WARNING</button>
+                    <button id="btn-ERROR" class="btn btn-danger applied" type="button" data-level="ERROR">ERROR</button>
+                </div>
+                <div class="quick-view-actions">
+                    <button id="quickLoadMoreThreads" class="material-icon-button" type="button" title="Load more" style="display: none;"><i class="fa fa-step-forward"></i></button>
+                    <a href="#end" class="material-icon-button" title="Jump to bottom"><i class="fa fa-arrow-down "></i></a>
+                    <a href="#start" class="material-icon-button" title="Jump to top"><i class="fa fa-arrow-up"></i></a>
+                </div>
             </div>
         </div>
         <div id="loader" class="loader-overlay"><div class="loader-container"><div class="loader-spinner"></div></div></div>
         <div id="start"></div>
         <div id="list"></div>
+        <button id="loadMoreThreads" type="button" class="material-button load-more" style="display: none;">Load more</button>
         <div id="end"></div>
         </body>
         </html>
@@ -862,151 +1536,345 @@ if(!count($_GET)) {
 }
 // params given: back-end data provider
 else {
-    $result = [];
+    header('Content-Type: application/json; charset=UTF-8');
 
-    $map_codes = [
-        'SYSTEM'    => 0,
-        'DEBUG'     => E_USER_DEPRECATED,
-        'INFO'      => E_USER_NOTICE,
-        'WARNING'   => E_USER_WARNING,
-        'ERROR'     => E_USER_ERROR,
-        'FATAL'     => E_ERROR
+    $api = $_GET['api'] ?? (isset($_GET['thread_id']) ? 'lines' : 'threads');
+    $response = [
+        'items'       => [],
+        'next_offset' => 0,
+        'next_cursor' => null,
+        'has_more'    => false
     ];
 
-    if(file_exists('../log/'.$log_file)) {
+    function console_int_param(string $name, int $default, int $max): int {
+        $value = filter_input(INPUT_GET, $name, FILTER_VALIDATE_INT);
+        if(($value === false || $value === null) && isset($_GET[$name])) {
+            $value = filter_var($_GET[$name], FILTER_VALIDATE_INT);
+        }
+        if($value === false || $value === null) {
+            $value = $default;
+        }
+        return max(0, min($value, $max));
+    }
 
-        if(isset($_GET['empty-file']) && $_GET['empty-file'] === 'true') {
-            $f = fopen('../log/'.$log_file,"r+");
-            ftruncate($f, 0);
-            fclose($f);
-            die(json_encode($result));
+    function console_optional_int_param(string $name): ?int {
+        if(!isset($_GET[$name]) || $_GET[$name] === '') {
+            return null;
         }
 
-        // get query from URL, if any
-        $query = $_GET['q'] ?? '';
-
-        // adapt params
-        if(isset($_GET['level']) && $_GET['level'] == '') {
-            unset($_GET['level']);
+        $value = filter_input(INPUT_GET, $name, FILTER_VALIDATE_INT);
+        if($value === false || $value === null) {
+            $value = filter_var($_GET[$name], FILTER_VALIDATE_INT);
         }
-        if(isset($_GET['mode']) && $_GET['mode'] == '') {
-            unset($_GET['mode']);
-        }
-        if(isset($_GET['date']) && $_GET['date'] == '') {
-            unset($_GET['date']);
+        if($value === false || $value === null) {
+            return null;
         }
 
-        $filesize = filesize('../log/'.$log_file);
+        return max(0, $value);
+    }
 
-        // limit processing based on filesize to prevent overload
-        $max_filesize = constant('MAX_FILESIZE');
-        $offset = 0;
+    function console_list_param(string $name): array {
+        static $params = [];
+        if(array_key_exists($name, $params)) {
+            return $params[$name];
+        }
+        if(!isset($_GET[$name]) || $_GET[$name] === '') {
+            $params[$name] = [];
+            return $params[$name];
+        }
+        $params[$name] = array_values(array_filter(array_map('trim', explode(',', $_GET[$name])), 'strlen'));
+        return $params[$name];
+    }
 
-        if($filesize > $max_filesize) {
-            // start reading from the last MAX_FILESIZE bytes
-            $offset = $filesize - $max_filesize;
+    function console_level_rank($level): int {
+        $ranks = [
+            'FATAL'             => 0,
+            'Fatal error'       => 0,
+            'Parse error'       => 0,
+            E_ERROR             => 0,
+            'ERROR'             => 1,
+            E_USER_ERROR        => 1,
+            'WARNING'           => 2,
+            E_USER_WARNING      => 2,
+            'INFO'              => 3,
+            'NOTICE'            => 3,
+            E_USER_NOTICE       => 3,
+            'DEBUG'             => 4,
+            E_USER_DEPRECATED   => 4,
+            'SYSTEM'            => 5,
+            0                   => 5
+        ];
+        return array_key_exists($level, $ranks) ? $ranks[$level] : 6;
+    }
+
+    function console_line_matches(array $line, string $query): bool {
+        $levels = console_list_param('level');
+        if(count($levels) && !in_array((string) ($line['level'] ?? ''), $levels, true)) {
+            return false;
+        }
+        $modes = console_list_param('mode');
+        if(count($modes) && !in_array((string) ($line['mode'] ?? ''), $modes, true)) {
+            return false;
+        }
+        if(isset($_GET['date']) && $_GET['date'] !== '' && strpos(($line['time'] ?? ''), $_GET['date']) !== 0) {
+            return false;
+        }
+        if($query !== '' && stripos(($line['message'] ?? ''), $query) === false) {
+            return false;
+        }
+        return true;
+    }
+
+    function console_log_window_start($f, int $end_offset, int $max_bytes): int {
+        $start_offset = max(0, $end_offset - $max_bytes);
+        if($start_offset === 0 || fseek($f, $start_offset) !== 0) {
+            return $start_offset;
         }
 
-        // read raw data from log file
-        if($f = fopen('../log/'.$log_file, 'r')) {
+        // Move past the partial line at the start of the window.
+        if(fgets($f) === false) {
+            return $start_offset;
+        }
 
-            // move pointer if needed (tail behavior)
-            if($offset > 0) {
-                fseek($f, $offset);
+        $aligned_offset = ftell($f);
+        if($aligned_offset === false || $aligned_offset >= $end_offset) {
+            return $start_offset;
+        }
 
-                // discard first partial line (we are likely in the middle of a line)
-                fgets($f);
+        return $aligned_offset;
+    }
+
+    function console_reverse_log_lines($f, int $min_offset, int $max_offset): Generator {
+        $position = max($min_offset, $max_offset);
+        $pending = '';
+
+        while($position > $min_offset) {
+            $read_size = min(constant('LOG_REVERSE_READ_BLOCK_BYTES'), $position - $min_offset);
+            if($read_size <= 0) {
+                break;
             }
 
+            $chunk_start = $position - $read_size;
+            if(fseek($f, $chunk_start) !== 0) {
+                break;
+            }
+
+            $chunk = fread($f, $read_size);
+            if($chunk === false || $chunk === '') {
+                break;
+            }
+
+            $data = $chunk . $pending;
+            $parts = explode("\n", $data);
+            if($chunk_start > $min_offset) {
+                $partial = array_shift($parts);
+                $pending = $partial;
+                $base_offset = $chunk_start + strlen($partial) + 1;
+            }
+            else {
+                $pending = '';
+                $base_offset = $chunk_start;
+            }
+
+            $entries = [];
+            $current_offset = $base_offset;
+            $part_count = count($parts);
+            for($i = 0; $i < $part_count; ++$i) {
+                $raw = $parts[$i];
+                if($i === $part_count - 1 && $raw === '' && substr($data, -1) === "\n") {
+                    break;
+                }
+
+                $line_start_offset = $current_offset;
+                $line_payload_end_offset = $line_start_offset + strlen($raw);
+                $line_end_offset = $line_payload_end_offset + (($i < $part_count - 1) ? 1 : 0);
+
+                $entries[] = [
+                    'raw'          => $raw,
+                    'start_offset' => $line_start_offset,
+                    'end_offset'   => $line_end_offset
+                ];
+                $current_offset = $line_end_offset;
+            }
+
+            for($i = count($entries) - 1; $i >= 0; --$i) {
+                $raw = rtrim($entries[$i]['raw'], "\r");
+                if($raw === '') {
+                    continue;
+                }
+
+                $line = json_decode($raw, true);
+                if($line === null) {
+                    continue;
+                }
+
+                yield [
+                    'line'         => $line,
+                    'start_offset' => $entries[$i]['start_offset'],
+                    'end_offset'   => $entries[$i]['end_offset']
+                ];
+            }
+
+            $position = $chunk_start;
+        }
+    }
+
+    if($log_path !== null) {
+        // get query from URL, if any
+        $query = $_GET['q'] ?? '';
+        $item_offset = console_int_param('offset', 0, PHP_INT_MAX);
+        $limit = ($api === 'lines')
+            ? console_int_param('limit', DEFAULT_LINE_LIMIT, MAX_LINE_LIMIT)
+            : console_int_param('limit', DEFAULT_THREAD_LIMIT, MAX_THREAD_LIMIT);
+
+        $filesize = filesize($log_path);
+
+        // read raw data from log file
+        if($filesize !== false && ($f = fopen($log_path, 'r')) !== false) {
+            // Limit each request to a bounded window to prevent overload.
+            $max_read_bytes = constant('MAX_LOG_READ_BYTES');
+
             // lines request (return lines matching filters within a given thread_id)
-            if(isset($_GET['thread_id'])) {
-                $count_lines = 0;
-                while(($data = fgets($f)) !== false) {
+            if($api === 'lines') {
+                $start_offset = console_optional_int_param('start_offset');
+                $end_offset = console_optional_int_param('end_offset');
+                $read_until = null;
+
+                if($start_offset !== null
+                    && $end_offset !== null
+                    && $start_offset < $end_offset
+                    && $end_offset <= $filesize
+                    && $end_offset - $start_offset <= $max_read_bytes) {
+                    fseek($f, $start_offset);
+                    $read_until = $end_offset;
+                }
+                else {
+                    $read_offset = console_log_window_start($f, $filesize, $max_read_bytes);
+                    fseek($f, $read_offset);
+                }
+
+                $skipped = 0;
+                while(($read_until === null || ftell($f) < $read_until) && ($data = fgets($f)) !== false) {
                     if(($line = json_decode($data,true)) === null) {
                         continue;
                     }
-                    if($line['thread_id'] != $_GET['thread_id']) {
+                    if(($line['thread_id'] ?? '') != ($_GET['thread_id'] ?? '')) {
                         continue;
                     }
-                    $match = true;
-                    $line['match'] = false;
-                    if( $match && (isset($_GET['level']) && $line['level'] != $_GET['level']) ) {
-                        $match = false;
+                    if(!console_line_matches($line, $query)) {
+                        continue;
                     }
-                    if( $match && (isset($_GET['mode']) && $line['mode'] != $_GET['mode']) ) {
-                        $match = false;
+
+                    if($skipped < $item_offset) {
+                        ++$skipped;
+                        continue;
                     }
-                    if( $match && (isset($_GET['date']) && strpos($line['time'], $_GET['date']) !== 0) ) {
-                        $match = false;
-                    }
-                    if( $match && (strlen($query) > 0 && stripos($line['message'], $query) === false) ) {
-                        $match = false;
-                    }
-                    if($match && strlen($query)) {
-                        $line['match'] = true;
-                    }
-                    $result[] = $line;
-                    ++$count_lines;
-                    if($count_lines >= constant('MAX_DISPLAY_LINES')) {
+
+                    $line['match'] = ($query !== '');
+                    if(count($response['items']) >= $limit) {
+                        $response['has_more'] = true;
                         break;
                     }
+                    $response['items'][] = $line;
                 }
+                $response['next_offset'] = $item_offset + count($response['items']);
             }
             // threads request (return threads summary: lines count, max level, first time)
             else {
                 $map_threads = [];
-                // step-1 : load all threads_ids
-                while (($data = fgets($f)) !== false) {
-                    if(($line = json_decode($data,true)) === null) {
+                $thread_ids = [];
+                $ignored_threads = [];
+                $cursor = console_optional_int_param('cursor');
+                $thread_skip = $cursor === null ? $item_offset : 0;
+                $scan_end = $cursor === null ? $filesize : min($cursor, $filesize);
+                $scan_start = console_log_window_start($f, $scan_end, $max_read_bytes);
+
+                foreach(console_reverse_log_lines($f, $scan_start, $scan_end) as $entry) {
+                    $line = $entry['line'];
+                    if(!isset($line['thread_id'])) {
                         continue;
                     }
-                    if(!isset($map_threads[$line['thread_id']])) {
-                        $map_threads[$line['thread_id']] = [
-                            'thread_id' => $line['thread_id'],
-                            'lines'     => 0,
-                            'level'     => $map_threads[$line['thread_id']]['level'],
-                            // threads will be sorted on timestamp using a map: we must avoid collisions
-                            'time'      => $line['time'].'.'.$line['mtime']
+
+                    $thread_id = (string) $line['thread_id'];
+                    if(!isset($map_threads[$thread_id])) {
+                        $map_threads[$thread_id] = [
+                            'thread_id'    => $thread_id,
+                            'lines'        => 0,
+                            'uri'          => '',
+                            'ip'           => '',
+                            'net_seen'     => false,
+                            'level'        => $line['level'] ?? 'SYSTEM',
+                            'time'         => ($line['time'] ?? '').'.'.($line['mtime'] ?? ''),
+                            'first_offset' => $entry['start_offset'],
+                            'last_offset'  => $entry['end_offset']
                         ];
                     }
-                    elseif($map_codes[$line['level']] && (!$map_codes[$map_threads[$line['thread_id']]['level']] || $map_codes[$line['level']] < $map_codes[$map_threads[$line['thread_id']]['level']])) {
-                        $map_threads[$line['thread_id']]['level'] = $line['level'];
+                    else {
+                        $map_threads[$thread_id]['first_offset'] = min($map_threads[$thread_id]['first_offset'], $entry['start_offset']);
+                        $map_threads[$thread_id]['last_offset'] = max($map_threads[$thread_id]['last_offset'], $entry['end_offset']);
+
+                        if(console_level_rank($line['level'] ?? 'SYSTEM') < console_level_rank($map_threads[$thread_id]['level'])) {
+                            $map_threads[$thread_id]['level'] = $line['level'];
+                        }
                     }
 
-                    $match = true;
-
-                    if($map_threads[$line['thread_id']]['lines'] < 1) {
-                        if( $match && (isset($_GET['level']) && $line['level'] != $_GET['level']) ) {
-                            $match = false;
+                    if(!$map_threads[$thread_id]['net_seen'] && ($line['mode'] ?? '') === 'NET' && isset($line['message']) && is_string($line['message'])) {
+                        $message = json_decode($line['message'], true);
+                        if($map_threads[$thread_id]['uri'] === '' && is_array($message) && isset($message['uri']) && is_scalar($message['uri'])) {
+                            $map_threads[$thread_id]['uri'] = preg_replace('/^https?:\/\/[^\/]+/i', '', (string) $message['uri']);
                         }
-                        if( $match && (isset($_GET['mode']) && $line['mode'] != $_GET['mode']) ) {
-                            $match = false;
+                        if($map_threads[$thread_id]['ip'] === '' && is_array($message) && isset($message['ip']) && is_scalar($message['ip'])) {
+                            $map_threads[$thread_id]['ip'] = (string) $message['ip'];
                         }
-                        if( $match && (isset($_GET['date']) && strpos($line['time'], $_GET['date']) !== 0) ) {
-                            $match = false;
-                        }
-                        if( $match && strlen($query) && stripos($line['message'], $query) === false) {
-                            $match = false;
-                        }
+                        $map_threads[$thread_id]['net_seen'] = ($map_threads[$thread_id]['uri'] !== '' && $map_threads[$thread_id]['ip'] !== '');
                     }
-                    if($match) {
-                        ++$map_threads[$line['thread_id']]['lines'];
+
+                    if(console_line_matches($line, $query)) {
+                        if($map_threads[$thread_id]['lines'] === 0 && !isset($ignored_threads[$thread_id])) {
+                            if($thread_skip > 0) {
+                                $ignored_threads[$thread_id] = true;
+                                --$thread_skip;
+                                continue;
+                            }
+
+                            if(count($thread_ids) >= $limit) {
+                                $response['has_more'] = true;
+                                $response['next_cursor'] = $entry['end_offset'];
+                                break;
+                            }
+
+                            $thread_ids[] = $thread_id;
+                        }
+
+                        if(isset($ignored_threads[$thread_id])) {
+                            continue;
+                        }
+                        ++$map_threads[$thread_id]['lines'];
                     }
                 }
-                // step-2 : keep only threads with matching lines
-                foreach($map_threads as $thread_id => $thread) {
-                    if($thread['lines'] <= 0) {
+
+                if(!$response['has_more'] && $scan_start > 0) {
+                    $response['has_more'] = true;
+                    $response['next_cursor'] = $scan_start;
+                }
+
+                $threads = [];
+                foreach($thread_ids as $thread_id) {
+                    if(!isset($map_threads[$thread_id]) || $map_threads[$thread_id]['lines'] <= 0) {
                         continue;
                     }
-                    // order threads by time (ascending)
-                    $result[$thread['time']] = $thread;
+                    $thread = $map_threads[$thread_id];
+                    unset($thread['net_seen']);
+                    $threads[] = $thread;
                 }
-                $result = array_values($result);
+
+                $response['items'] = $threads;
+                $response['next_offset'] = $item_offset + count($threads);
             }
             fclose($f);
         }
 
     }
 
-    echo json_encode($result, JSON_PRETTY_PRINT);
+    echo json_encode($response);
 }

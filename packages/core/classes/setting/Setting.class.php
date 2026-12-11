@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -100,6 +100,14 @@ class Setting extends Model {
                 'default'           => false
             ],
 
+            'is_deprecated' => [
+                'type'              => 'boolean',
+                'description'       => 'Marks the setting as retained for compatibility.',
+                'help'              => 'Use the canonical replacement for new integrations.',
+                'default'           => false,
+                'dependents'        => ['setting_values_ids' => ['is_deprecated']]
+            ],
+
             'type' => [
                 'type'              => 'string',
                 'selection'         => [
@@ -145,7 +153,8 @@ class Setting extends Model {
                 'foreign_object'    => 'core\setting\SettingValue',
                 'foreign_field'     => 'setting_id',
                 'sort'              => 'asc',
-                'order'             => 'user_id',
+                // #memo - cannot sort on user_id since it potentially links to null (which prevents join condition for retrieving name)
+                // 'order'             => 'user_id',
                 'description'       => 'List of values related to the setting.',
                 'visible'           => ['is_sequence', '=', false]
             ],
@@ -190,7 +199,17 @@ class Setting extends Model {
         return ['user_id'];
     }
 
-    public static function calcName($self) {
+    /**
+     * @deprecated Use \equal\setting\SettingManager::getSecuritySelectors() via the `setting` service instead.
+     */
+    public static function getSecuritySelectors($user_id): array {
+        return [
+            ['user_id' => $user_id],
+            []
+        ];
+    }
+
+    protected static function calcName($self) {
         $result = [];
         $self->read(['state', 'package', 'section', 'code']);
         foreach($self as $id => $setting) {
@@ -201,7 +220,7 @@ class Setting extends Model {
         return $result;
     }
 
-    public function getUnique() {
+    public function getUniques(): array {
         return [
             ['package', 'section_id', 'code']
         ];
@@ -214,17 +233,17 @@ class Setting extends Model {
      * The value is not expected to change over time — dynamic assignments should be handled via SettingValue or SettingSequence.
      * And this field should not be updated manually outside of the initialization process.
      */
-    public static function onupdateValue($self) {
+    protected static function onupdateValue($self) {
         $self->read(['is_sequence', 'package', 'section', 'code', 'value']);
         foreach($self as $id => $setting) {
             if(!isset($setting['is_sequence'], $setting['package'], $setting['section'], $setting['code'], $setting['value'])) {
                 continue;
             }
             if($setting['is_sequence']) {
-                static::assert_sequence($setting['package'], $setting['section'], $setting['code'], $setting['value']);
+                static::ensure_sequence($setting['package'], $setting['section'], $setting['code'], $setting['value']);
             }
             else {
-                static::assert_value($setting['package'], $setting['section'], $setting['code'], $setting['value']);
+                static::ensure_value($setting['package'], $setting['section'], $setting['code'], $setting['value']);
             }
         }
     }
@@ -246,12 +265,12 @@ class Setting extends Model {
     }
 
     private static function get_cache(string $package, string $section, string $code, array $selector = [], ?string $lang = null) {
-        $index = static::build_cache_index($package, $section, $code, $selector, $lang);
+        $index = self::build_cache_index($package, $section, $code, $selector, $lang);
         return $GLOBALS['_equal_core_setting_cache'][$index] ?? null;
     }
 
     private static function set_cache(string $package, string $section, string $code, $value, array $selector = [], ?string $lang = null): void {
-        $index = static::build_cache_index($package, $section, $code, $selector, $lang);
+        $index = self::build_cache_index($package, $section, $code, $selector, $lang);
 
         if(!isset($GLOBALS['_equal_core_setting_cache'])) {
             $GLOBALS['_equal_core_setting_cache'] = [];
@@ -301,7 +320,7 @@ class Setting extends Model {
      * Returns a boolean telling of the setting targeted by package, section & code exists or not.
      */
     private static function setting_exists($package, $section, $code) {
-        return static::get_setting_id($package, $section, $code) !== null;
+        return self::get_setting_id($package, $section, $code) !== null;
     }
 
     /**
@@ -321,7 +340,7 @@ class Setting extends Model {
 
         // complete domain with missing keys, if any
         $selector_keys = static::getSelectorKeys();
-        foreach ($selector_keys as $field) {
+        foreach($selector_keys as $field) {
             if(!array_key_exists($field, $selector)) {
                 $domain[] = [$field, 'is', null];
             }
@@ -335,7 +354,11 @@ class Setting extends Model {
         }
 
         // return id of single match, or null in case of ambiguity
-        return count($setting_values_ids) === 1 ? current($setting_values_ids) : null;
+        if(count($setting_values_ids) > 1) {
+            trigger_error("APP::ambiguity detected for values of setting {$setting_id} with given selector " . serialize($selector), EQ_REPORT_INFO);
+        }
+
+        return count($setting_values_ids) >= 1 ? current($setting_values_ids) : null;
     }
 
     /**
@@ -383,7 +406,7 @@ class Setting extends Model {
      */
     private static function create_setting($package, $section, $code, $type = 'string'): int {
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if($setting_id) {
             return $setting_id;
@@ -424,7 +447,7 @@ class Setting extends Model {
         /** @var \equal\orm\ObjectManager $orm */
         ['orm' => $orm] = \eQual::inject(['orm']);
 
-        $setting_value_id = static::get_setting_value_id($setting_id, $selector);
+        $setting_value_id = self::get_setting_value_id($setting_id, $selector);
 
         if($setting_value_id) {
             return $setting_value_id;
@@ -461,7 +484,7 @@ class Setting extends Model {
         /** @var \equal\orm\ObjectManager $orm */
         ['orm' => $orm] = \eQual::inject(['orm']);
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if($setting_sequence_id) {
             return $setting_sequence_id;
@@ -495,23 +518,25 @@ class Setting extends Model {
      * If the targeted Setting does not exist, the call fails.
      * If an error occur and the value cannot be set, false is returned. Upon success the newly assigned value is returned.
      *
-     * @return  void
+     * @deprecated Use \equal\setting\SettingManager::setSequence() via the `setting` service instead.
+     *
+     * @return  int|false
      */
     public static function set_sequence(string $package, string $section, string $code, int $value, array $selector=[]) {
-        if(!static::setting_exists($package, $section, $code)) {
+        if(!self::setting_exists($package, $section, $code)) {
             return false;
         }
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if(!$setting_id) {
             return false;
         }
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if(!$setting_sequence_id) {
-            $setting_sequence_id = static::create_sequence($setting_id, $selector);
+            $setting_sequence_id = self::create_sequence($setting_id, $selector);
             if($setting_sequence_id <= 0) {
                 return false;
             }
@@ -530,13 +555,16 @@ class Setting extends Model {
      * Make sure the setting exists, create it if necessary.
      * If a new value is created, its value is set to $default.
      * This method is idempotent.
+     *
+     * @deprecated Use \equal\setting\SettingManager::ensureValue() via the `setting` service instead.
+     *
      * @return  void
      */
-    public static function assert_value(string $package, string $section, string $code, $default=null, array $selector=[], string $lang=null) {
+    public static function ensure_value(string $package, string $section, string $code, $default=null, array $selector=[], ?string $lang = null) {
 
-        if(!static::setting_exists($package, $section, $code)) {
+        if(!self::setting_exists($package, $section, $code)) {
             $type = str_replace('double', 'float', gettype($default));
-            $setting_id = static::create_setting(
+            $setting_id = self::create_setting(
                 $package,
                 $section,
                 $code,
@@ -544,100 +572,138 @@ class Setting extends Model {
             );
         }
         else {
-            $setting_id = static::get_setting_id($package, $section, $code);
+            $setting_id = self::get_setting_id($package, $section, $code);
         }
 
-        $setting_value_id = static::get_setting_value_id($setting_id, $selector);
+        $setting_value_id = self::get_setting_value_id($setting_id, $selector);
 
         if(!$setting_value_id) {
-            $setting_value_id = static::create_value($setting_id, $selector, $default);
+            self::create_value($setting_id, $selector, $default);
         }
+    }
+
+    /**
+     * @deprecated Use \equal\setting\SettingManager::ensureValue() via the `setting` service instead.
+     */
+    public static function assert_value(string $package, string $section, string $code, $default=null, array $selector=[], ?string $lang = null) {
+        static::ensure_value($package, $section, $code, $default, $selector, $lang);
     }
 
     /**
      * Make sure the setting exists, and create it if necessary.
      * If a new sequence is created, its value is set to $default.
      * This method is idempotent.
+     *
+     * @deprecated Use \equal\setting\SettingManager::ensureSequence() via the `setting` service instead.
+     *
      * @return  void
      */
-    public static function assert_sequence(string $package, string $section, string $code, $default=1, array $selector=[], string $lang=null) {
+    public static function ensure_sequence(string $package, string $section, string $code, $default=1, array $selector=[], ?string $lang = null) {
 
-        if(!static::setting_exists($package, $section, $code)) {
-            $setting_id = static::create_setting($package, $section, $code);
+        if(!self::setting_exists($package, $section, $code)) {
+            $setting_id = self::create_setting($package, $section, $code);
             static::id($setting_id)->update(['is_sequence' => true]);
         }
         else {
-            $setting_id = static::get_setting_id($package, $section, $code);
+            $setting_id = self::get_setting_id($package, $section, $code);
         }
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if(!$setting_sequence_id) {
-            static::create_sequence($setting_id, $selector, $default);
+            self::create_sequence($setting_id, $selector, $default);
         }
+    }
+
+    /**
+     * @deprecated Use \equal\setting\SettingManager::ensureSequence() via the `setting` service instead.
+     */
+    public static function assert_sequence(string $package, string $section, string $code, $default=1, array $selector=[], ?string $lang = null) {
+        static::ensure_sequence($package, $section, $code, $default, $selector, $lang);
     }
 
     /**
      * Retrieve the value of a given setting.
      *
-     * @return  mixed       Returns the value of the target setting or null if the setting parameter is not found. The type of the returned var depends on the setting's `type` field.
+     * @deprecated Use \equal\setting\SettingManager::getValue() via the `setting` service instead.
+     *
+     * @return  mixed       Returns the value of the target setting or value provided as default if the setting parameter is not found. The type of the returned var depends on the setting's `type` field.
      */
-    public static function get_value(string $package, string $section, string $code, $default=null, array $selector=[], string $lang=null) {
+    public static function get_value(string $package, string $section, string $code, $default=null, array $selectors=[], ?string $lang = null) {
+
+        $setting_id = self::get_setting_id($package, $section, $code);
+        if(!$setting_id) {
+            // Handle setting does not exist
+            return $default;
+        }
+
+        if(empty($selectors) || !array_is_list($selectors)) {
+            // Handle a single associative selector.
+            $selectors = [$selectors];
+        }
 
         $lang = $lang ?? constant('DEFAULT_LANG');
 
-        $cached_value = static::get_cache($package, $section, $code, $selector, $lang);
+        /** @var \equal\orm\ObjectManager $orm */
+        ['orm' => $orm] = \eQual::inject(['orm']);
 
-        if(!$cached_value) {
+        $setting_value = null;
+        foreach($selectors as $selector) {
 
-            /** @var \equal\orm\ObjectManager $orm */
-            ['orm' => $orm] = \eQual::inject(['orm']);
+            $cached_value = self::get_cache($package, $section, $code, $selector, $lang);
 
-            $setting_id = static::get_setting_id($package, $section, $code);
+            if($cached_value === null) {
 
-            if(!$setting_id) {
-                return $default;
-            }
+                $setting_value_id = self::get_setting_value_id($setting_id, $selector);
 
-            $setting_value_id = static::get_setting_value_id($setting_id, $selector);
+                if(!$setting_value_id) {
+                    // Go to next selector if setting value does not exist
+                    continue;
+                }
 
-            if(!$setting_value_id) {
-                return $default;
-            }
+                $settings = $orm->read(static::getType(), (array) $setting_id, ['type', 'is_multilang']);
+                $setting = array_pop($settings);
 
-            $settings = $orm->read(static::getType(), (array) $setting_id, ['type', 'is_multilang']);
-            $setting = array_pop($settings);
+                $values_lang = ($setting['is_multilang']) ? $lang : constant('DEFAULT_LANG');
 
-            $values_lang = ($setting['is_multilang']) ? $lang : constant('DEFAULT_LANG');
+                $setting_values = $orm->read(static::getSettingValueClass(), (array) $setting_value_id, ['value'], $values_lang);
 
-            $setting_values = $orm->read(static::getSettingValueClass(), (array) $setting_value_id, ['value'], $values_lang);
+                if($setting_values > 0 && count($setting_values)) {
 
-            if($setting_values > 0 && count($setting_values)) {
+                    $value = $setting_values[$setting_value_id]['value'];
 
-                $value = $setting_values[$setting_value_id]['value'];
+                    if($value !== null) {
+                        $result = $value;
 
-                if(!is_null($value)) {
-                    $result = $value;
+                        $map_types = [
+                            'boolean'   => 'boolean',
+                            'integer'   => 'integer',
+                            'float'     => 'double',
+                            'string'    => 'string',
+                            'many2one'  => 'integer'
+                        ];
 
-                    $map_types = [
-                        'boolean'   => 'boolean',
-                        'integer'   => 'integer',
-                        'float'     => 'double',
-                        'string'    => 'string',
-                        'many2one'  => 'integer'
-                    ];
+                        settype($result, $map_types[$setting['type']] ?? 'string');
 
-                    settype($result, $map_types[$setting['type']] ?? 'string');
-
-                    static::set_cache($package, $section, $code, $result, $selector, $lang);
+                        self::set_cache($package, $section, $code, $result, $selector, $lang);
+                    }
                 }
             }
+
+            $setting_value = self::get_cache($package, $section, $code, $selector, $lang);
+
+            if($setting_value !== null) {
+                break;
+            }
         }
-        return static::get_cache($package, $section, $code, $selector, $lang) ?? $default;
+
+        return $setting_value ?? $default;
     }
 
     /**
      * Retrieve the value of a given setting.
+     *
+     * @deprecated Use \equal\setting\SettingManager::getSequence() via the `setting` service instead.
      *
      * @return  mixed       Returns the value of the target setting or null if the setting parameter is not found. The type of the returned var depends on the setting's `type` field.
      */
@@ -647,13 +713,13 @@ class Setting extends Model {
         /** @var \equal\orm\ObjectManager $orm */
         ['orm' => $orm] = \eQual::inject(['orm']);
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if(!$setting_id) {
             return $default;
         }
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if(!$setting_sequence_id) {
             return $default;
@@ -680,23 +746,25 @@ class Setting extends Model {
      * @param array         $selector   (optional) Map used as filter to target a specific value (ex. `[user_id => 2]`).
      * @param string|null   $lang       (optional) Lang in which to retrieve the value (for multilang settings).
      *
-     * @return  void
+     * @deprecated Use \equal\setting\SettingManager::setValue() via the `setting` service instead.
+     *
+     * @return  mixed
      */
-    public static function set_value(string $package, string $section, string $code, $value, array $selector=[], string $lang=null) {
-        if(!static::setting_exists($package, $section, $code)) {
+    public static function set_value(string $package, string $section, string $code, $value, array $selector=[], ?string $lang = null) {
+        if(!self::setting_exists($package, $section, $code)) {
             return false;
         }
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if(!$setting_id) {
             return false;
         }
 
-        $setting_value_id = static::get_setting_value_id($setting_id, $selector);
+        $setting_value_id = self::get_setting_value_id($setting_id, $selector);
 
         if(!$setting_value_id) {
-            $setting_value_id = static::create_value($setting_id, $selector);
+            $setting_value_id = self::create_value($setting_id, $selector);
             if($setting_value_id <= 0) {
                 return false;
             }
@@ -710,26 +778,28 @@ class Setting extends Model {
         // update all targeted values for given lang
         $orm->update(static::getSettingValueClass(), (array) $setting_value_id, ['value' => $value], $lang);
 
-        static::set_cache($package, $section, $code, $value, $selector, $lang);
+        self::set_cache($package, $section, $code, $value, $selector, $lang);
 
         return $value;
     }
 
     /**
      * $selector is expected to hold any additional field that can be used to differentiate a SettingValue record (fields can be added in inherited classes)
+     *
+     * @deprecated Use \equal\setting\SettingManager::fetchAndAdd() via the `setting` service instead.
      */
     public static function fetch_and_add(string $package, string $section, string $code, $increment=1, array $selector=[]) {
 
-        $setting_id = static::get_setting_id($package, $section, $code);
+        $setting_id = self::get_setting_id($package, $section, $code);
 
         if(!$setting_id) {
             return null;
         }
 
-        $setting_sequence_id = static::get_setting_sequence_id($setting_id, $selector);
+        $setting_sequence_id = self::get_setting_sequence_id($setting_id, $selector);
 
         if(!$setting_sequence_id) {
-            return;
+            return null;
         }
 
         /** @var \equal\orm\ObjectManager $orm */
@@ -745,31 +815,51 @@ class Setting extends Model {
         return intval($res[$setting_sequence_id]);
     }
 
-
-
-    public static function format_number($number, $decimal_precision=null) {
+    /**
+     * @deprecated Use \equal\setting\SettingManager::formatNumber() via the `setting` service instead.
+     */
+    public static function format_number($number, $decimal_precision = null) {
         $thousands_separator = static::get_value('core', 'locale', 'numbers.thousands_separator', '.');
         $decimal_separator = static::get_value('core', 'locale', 'numbers.decimal_separator', ',');
 
         if(is_null($decimal_precision)) {
             $decimal_precision = static::get_value('core', 'locale', 'numbers.decimal_precision', 2);
         }
+
+        $number = (float) $number;
+
+        // avoid displaying "-0,00" when the value rounds to zero
+        if(round($number, $decimal_precision) == 0.0) {
+            $number = 0.0;
+        }
+
         return number_format($number, $decimal_precision, $decimal_separator, $thousands_separator);
     }
 
+    /**
+     * @deprecated Use \equal\setting\SettingManager::formatNumberCurrency() via the `setting` service instead.
+     */
     public static function format_number_currency($amount) {
-        $result = '';
         $decimal_precision = static::get_value('core', 'locale', 'currency.decimal_precision', 2);
         $symbol_position = static::get_value('core', 'locale', 'currency.symbol_position', 'before');
         $currency = static::get_value('core', 'locale', 'currency', '$');
 
-        $result = static::format_number($amount, $decimal_precision);
+        $is_negative = ((float) $amount < 0);
+        $absolute_amount = abs((float) $amount);
+
+        $result = static::format_number($absolute_amount, $decimal_precision);
+
         if($symbol_position == 'after') {
-            $result = $result.' '.$currency;
+            $result = $result . ' ' . $currency;
         }
         else if($symbol_position == 'before') {
-            $result = $currency.' '.$result;
+            $result = $currency . ' ' . $result;
         }
+
+        if($is_negative) {
+            $result = '-' . $result;
+        }
+
         return $result;
     }
 
@@ -777,6 +867,8 @@ class Setting extends Model {
      * Examples:
      *  parse_format("start{test}%2d{year}/%02d{org}/%04d{sequence}end", ['test' => 'ok', 'year'=> 2022, 'org' => 998, 'sequence' => 14]);
      *  parse_format("{test1}{test2}%s{test3}", ['test1' => 'ok', 'test2'=> 'blah', 'test3' => 'yes']);
+     *
+     * @deprecated Use \equal\setting\SettingManager::parseFormat() via the `setting` service instead.
      */
     public static function parse_format($format, $map) {
         preg_match_all('/((%[0-9]{0,2}[ds])?({.*}))/mU', $format, $matches, PREG_OFFSET_CAPTURE, 0);

@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -12,6 +12,7 @@ class HtmlTag {
 	protected $tag_name;
 	protected $style;
 	protected $attributes;
+    protected $children;
 
 	public function __construct($id, $tag_name, $style, $attributes, $children) {
 		$this->setId($id);
@@ -51,7 +52,7 @@ class HtmlTag {
 	public function setTagName($tag) {$this->tag_name = $tag;}
 
 	public final function getTagName() {return $this->tag_name;}
-	
+
 	public final function setStyle($style) {
 		if(empty($style)) return;
 		foreach($style as $property => $value) $this->style[$property] = $value;
@@ -159,12 +160,12 @@ class HtmlWrapper {
 	 */
 	function addMeta($name, $content) {
 		$this->metas[$name] = $content;
-		return $this;		
+		return $this;
 	}
 
 	function addJSFile($file) {
 		$this->js_files[] = $file;
-		return $this;	
+		return $this;
 	}
 
 	function addCSSFile($file) {
@@ -179,16 +180,21 @@ class HtmlWrapper {
 
 	function addStyle($style) {
 		$this->style .= $style;
-		return $this;	
+		return $this;
 	}
 
 	function add($html) {
 		if(is_null($this->htmlBody)) {
-			if(is_a($html, 'HtmlTag') && $html->getTagName() == 'body') {
+			if(
+                $html instanceof HtmlTag
+				&& $html->getTagName() === 'body'
+            ) {
 				$this->htmlBody = $html;
 				return $this;
 			}
-			else $this->htmlBody = new HtmlBlock(0, 'body');
+			else {
+                $this->htmlBody = new HtmlBlock(0, 'body');
+            }
 		}
 		$this->htmlBody->add($html);
 		return $this;
@@ -200,7 +206,7 @@ class HtmlWrapper {
 	* @deprecated
 	*/
 	function setBody($html) {
-		if(is_string($html) || is_a($html, 'HtmlTag')) {
+		if(is_string($html) || $html instanceof HtmlTag) {
 			$this->htmlBody = &$html;
 			return true;
 		}

@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -27,6 +27,7 @@ class Context extends Service {
     /**
      * This method cannot be called directly (should be invoked through Singleton::getInstance)
      *
+     * @return void
      */
     protected function __construct() {
         $this->params = [];
@@ -36,6 +37,11 @@ class Context extends Service {
         $this->httpResponse = null;
     }
 
+    /**
+     * Clones the HTTP request and response associated with the context, when available.
+     *
+     * @return void
+     */
     public function __clone() {
         if($this->httpRequest) {
             $this->httpRequest = clone $this->httpRequest;
@@ -45,14 +51,31 @@ class Context extends Service {
         }
     }
 
+    /**
+     * Returns a human-readable representation of the context.
+     *
+     * @return string
+     */
     public function __toString() {
         return 'This is the PHP context instance.';
     }
 
+    /**
+     * Returns the names of the constants required by the context service.
+     *
+     * @return string[]
+     */
     public static function constants() {
         return ['HTTP_TRUSTED_HEADERS', 'HTTP_TRUSTED_PROXIES'];
     }
 
+    /**
+     * Returns a context parameter, or the supplied default value when it is not set.
+     *
+     * @param string $var Parameter name.
+     * @param mixed  $default Default value.
+     * @return mixed
+     */
     public function get($var, $default=null) {
         if(isset($this->params[$var])) {
             return $this->params[$var];
@@ -60,15 +83,32 @@ class Context extends Service {
         return $default;
     }
 
+    /**
+     * Sets a context parameter.
+     *
+     * @param string $var Parameter name.
+     * @param mixed  $value Parameter value.
+     * @return self
+     */
     public function set($var, $value) {
         $this->params[$var] = $value;
         return $this;
     }
 
+    /**
+     * Returns the process identifier associated with the context.
+     *
+     * @return int|false
+     */
     public function getPid() {
         return $this->pid;
     }
 
+    /**
+     * Returns the current HTTP request, creating it from the PHP environment when needed.
+     *
+     * @return HttpRequest
+     */
     public function getHttpRequest() {
         if(is_null($this->httpRequest)) {
             // retrieve current request
@@ -80,6 +120,11 @@ class Context extends Service {
         return $this->httpRequest;
     }
 
+    /**
+     * Returns the current HTTP response, creating a default response when needed.
+     *
+     * @return HttpResponse
+     */
     public function getHttpResponse() {
         if(is_null($this->httpResponse)) {
             // build response (set protocol to HTTP 1.1, status to success, content-type to 'application/json; charset=UTF-8', and retrieve default headers set by PHP)
@@ -88,26 +133,51 @@ class Context extends Service {
         return $this->httpResponse;
     }
 
+    /**
+     * Returns the current session identifier.
+     *
+     * @return int
+     */
     public function getSessionId() {
         return 0;
     }
 
+    /**
+     * Sets the current HTTP request.
+     *
+     * @param HttpRequest $request HTTP request to associate with the context.
+     * @return self
+     */
     public function setHttpRequest(HttpRequest $request) {
         $this->httpRequest = $request;
         return $this;
     }
 
+    /**
+     * Sets the current HTTP response.
+     *
+     * @param HttpResponse $response HTTP response to associate with the context.
+     * @return self
+     */
     public function setHttpResponse(HttpResponse $response) {
         $this->httpResponse = $response;
         return $this;
     }
 
+    /**
+     * Sets the current session identifier.
+     *
+     * @param int $session_id Session identifier.
+     * @return self
+     */
     public function setSessionId(int $session_id) {
         return $this;
     }
 
     /**
      * Shorthand for getHttpRequest/setHttpRequest, acting as getter/setter based on arguments
+     *
+     * @return HttpRequest|self
      */
     public function httpRequest() {
         $args = func_get_args();
@@ -122,6 +192,8 @@ class Context extends Service {
 
     /**
      * Shorthand for getHttpResponse/setHttpResponse, acting as getter/setter based on arguments
+     *
+     * @return HttpResponse|self
      */
     public function httpResponse() {
         $args = func_get_args();
@@ -138,6 +210,8 @@ class Context extends Service {
     /**
      * Return the list of headers that have been set and that will be part of the HTTP Response.
      * #todo - there might be several headers having the same name (ex. Link), using a map prevents supporting that case
+     *
+     * @return array
      */
     private function getHttpResponseHeaders() {
         $res = [];
@@ -153,6 +227,7 @@ class Context extends Service {
      *
      * HTTP message formatted protocol (i.e. HTTP/1.0 or HTTP/1.1)
      *
+     * @return string
      */
     private function getHttpProtocol() {
         // default to HTTP 1.1
@@ -169,6 +244,7 @@ class Context extends Service {
      * If the X-HTTP-Method-Override header is set, and if the method is a POST,
      * then it is used to determine the "real" intended HTTP method.
      *
+     * @return string
      */
     private function getHttpMethod() {
         static $method = null;
@@ -192,6 +268,7 @@ class Context extends Service {
     /**
      * Get all HTTP header key/values as an associative array for the current request.
      *
+     * @return array
      */
     private function getHttpRequestHeaders() {
         static $headers = null;
@@ -277,23 +354,32 @@ class Context extends Service {
         return $headers;
     }
 
+    /**
+     * Builds the absolute URI of the current request from the PHP environment.
+     *
+     * @return string
+     */
     private function getHttpUri() {
-        $scheme = isset($_SERVER['HTTPS']) ? "https" : "http";
-        $auth = '';
-        if(isset($_SERVER['PHP_AUTH_USER']) && strlen($_SERVER['PHP_AUTH_USER']) > 0) {
-            $auth = $_SERVER['PHP_AUTH_USER'];
-            if(isset($_SERVER['PHP_AUTH_PW']) && strlen($_SERVER['PHP_AUTH_PW']) > 0) {
-                $auth .= ':'.$_SERVER['PHP_AUTH_PW'];
-            }
-            $auth .= '@';
-        }
-        $host = isset($_SERVER['HTTP_HOST'])?$_SERVER['HTTP_HOST']:'localhost';
-        // make sure host does not contain a port number (strip if any)
-        $host = substr($host.':', 0, strpos($host.':', ':'));
+        $scheme = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
+            ? 'https'
+            : 'http';
 
-        $port = isset($_SERVER['SERVER_PORT'])?$_SERVER['SERVER_PORT']:80;
+        $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'localhost';
+
+        if(substr($host, 0, 1) === '[') {
+            // IPv6 literal
+            $pos = strpos($host, ']');
+            $host = ($pos !== false) ? substr($host, 0, $pos + 1) : $host;
+        }
+        // make sure host does not contain a port number (strip if any)
+        $host = preg_replace('/:\d+$/', '', $host);
+
+        $port = isset($_SERVER['SERVER_PORT'])
+            ? (int) $_SERVER['SERVER_PORT']
+            : ($scheme === 'https' ? 443 : 80);
+
         // fallback to current script name (using CLI, REQUEST_URI is not set), i.e. '/index.php'
-        $uri = '/'.$_SERVER['SCRIPT_NAME'];
+        $uri = '/' . ltrim($_SERVER['SCRIPT_NAME'] ?? 'index.php', '/');
 
         if(isset($_SERVER['REQUEST_URI'])) {
             if(substr($_SERVER['REQUEST_URI'], 0, 1) == '/') {
@@ -302,10 +388,12 @@ class Context extends Service {
             }
             else {
                 // absolute URI
-                $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH).'?'.parse_url($_SERVER['REQUEST_URI'], PHP_URL_QUERY);
+                $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+                $query = parse_url($_SERVER['REQUEST_URI'], PHP_URL_QUERY);
+                $uri = ($query !== null) ? $uri . '?' . $query : $uri;
             }
         }
-        else if(php_sapi_name() === 'cli' || defined('STDIN')) {
+        elseif(php_sapi_name() === 'cli' || defined('STDIN')) {
             $args = [];
             // follow getopt long options specs (http://www.gnu.org/software/libc/manual/html_node/Getopt-Long-Options.html)
             for($i = 1; $i < $_SERVER['argc']; ++$i) {
@@ -326,15 +414,36 @@ class Context extends Service {
                         else $args[$param][] = $value;
                     }
                     else {
-                        $args[$param] = $value;
+                        if(isset($args[$param])) {
+                            if(!is_array($args[$param])) {
+                                $args[$param] = [$args[$param]];
+                            }
+                            $args[$param][] = $value;
+                        }
+                        else {
+                            $args[$param] = $value;
+                        }
                     }
                 }
             }
-            $uri .= '?'.http_build_query($args);
+            $uri .= '?' . http_build_query($args);
         }
-        return $scheme."://".$auth."$host:$port{$uri}";
+
+        $authority = $host;
+
+        if( ($scheme === 'http' && $port !== 80) || ($scheme === 'https' && $port !== 443) ) {
+            $authority .= ':' . $port;
+        }
+
+        // #memo - no userinfo in URI as of RFC 9110 - HTTP Semantics (§4.2.4)
+        return "$scheme://$authority{$uri}";
     }
 
+    /**
+     * Normalizes the uploaded files structure.
+     *
+     * @return array
+     */
     private static function normalizeFiles() {
         $normalized_files = [];
         if(count($_FILES) == 1) {
@@ -358,6 +467,12 @@ class Context extends Service {
         return $normalized_files;
     }
 
+    /**
+     * Converts a PHP shorthand byte value to an integer number of bytes.
+     *
+     * @param string|false $val Shorthand value to convert.
+     * @return int
+     */
     private static function to_bytes($val) {
         $val = strtolower(trim($val));
         $chars = str_split($val);
@@ -373,6 +488,8 @@ class Context extends Service {
     /**
      * #todo - we should provide a way to define content-type for CLI context
      * ex.: --content_type=json
+     *
+     * @return array|string
      */
     private function getHttpBody() {
         $body = '';
@@ -444,7 +561,7 @@ class Context extends Service {
             $uri = $this->getHttpUri();
             // for GET methods, PHP improperly fills $_GET and $_REQUEST with query string parameters
             // we allow this only when there's nothing from php://input
-            if(isset($_FILES) && !empty($_FILES)) {
+            if(!empty($_FILES)) {
                 $body = array_merge_recursive($_REQUEST, self::normalizeFiles());
             }
             else {

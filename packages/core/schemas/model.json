@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:equal:json-schema:core:model.class",
+  "$id": "urn:equal:json-schema:core:model",
   "title": "eQual Model Class Definition",
   "description": "Schema for eQual ORM model class structure (*.class.php files converted to JSON representation)",
   "type": "object",
@@ -116,10 +116,30 @@
         },
         "default": {},
         "dependents": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
       "additionalProperties": true

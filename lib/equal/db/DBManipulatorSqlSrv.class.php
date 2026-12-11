@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -58,7 +58,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         if(!function_exists('sqlsrv_connect')) {
             throw new \Exception('Missing mandatory driver (sqlsrv).', EQ_ERROR_UNKNOWN_SERVICE);
         }
-        if($this->canConnect($this->host, $this->port)) {
+        if($this->canConnect()) {
             // prevent warnings from raising errors
             sqlsrv_configure('WarningsReturnAsErrors', 0);
             $connection_info = [
@@ -108,8 +108,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
      * Close the DBMS connection.
      * This method is meant to assign a value to `$this->dbms_handler`.
      *
-     * @return   integer   Status of the close function call
-     * @access   public
+     * @return true
      */
     public function disconnect() {
         if(isset($this->dbms_handler) && $this->dbms_handler !== false) {
@@ -119,7 +118,20 @@ final class DBManipulatorSqlSrv extends DBManipulator {
                 $member->disconnect();
             }
         }
+        $this->transaction_active = false;
         return true;
+    }
+
+    protected function doBeginTransaction() {
+        return sqlsrv_begin_transaction($this->dbms_handler);
+    }
+
+    protected function doCommitTransaction() {
+        return sqlsrv_commit($this->dbms_handler);
+    }
+
+    protected function doRollbackTransaction() {
+        return sqlsrv_rollback($this->dbms_handler);
     }
 
     public function createDatabase($db_name) {
@@ -243,7 +255,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         foreach ($values as $val_array) {
             $line = [];
             foreach($val_array as $value) {
-                $line[] .= $this->escapeString($value);
+                $line[] = $this->escapeString($value);
             }
             $vals[] = '('.implode(',', $line).')';
         }
@@ -280,11 +292,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
     }
 
     /**
-     * Sends a SQL query.
+     * Executes a SQL query using the SQL Server driver.
      *
-     * @param string The query to send to the DBMS.
-     *
-     * @return resource Returns a resource identifier or -1 if the query was not executed correctly.
+     * @param string $query The SQL query to execute.
+     * @param string $sql_operation Optional operation name used for result tracking and replication.
+     * @return false|mixed|resource|void The statement resource, or null if the query is empty.
+     * @throws \Exception If the query fails.
      */
     function sendQuery($query, $sql_operation='') {
         trigger_error("SQL::$query", QN_REPORT_DEBUG);
@@ -333,15 +346,8 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return sqlsrv_fetch_array($result, SQLSRV_FETCH_ASSOC);
     }
 
-    /**
-     * Escapes a string containing the name of an object's field to match the SQL notation : `table`.`field` or `field`
-     *
-     * @param string $field_name
-     * @return string
-     */
-    private static function escapeFieldName($field_name) {
-        $parts = explode('.', str_replace('`', '', $field_name));
-        return (count($parts) > 1)?"[{$parts[0]}].[{$parts[1]}]":"[{$parts[0]}]";
+    protected static function escapeIdentifier($identifier) {
+        return '[' . str_replace(']', ']]', (string) $identifier) . ']';
     }
 
     /**
@@ -376,9 +382,10 @@ final class DBManipulatorSqlSrv extends DBManipulator {
             }
             // value is any other kind of string
             else {
-                if(substr($value, 0, 3) == "h0x") {
+                $hex = self::extractBinaryHexadecimalValue($value);
+                if(!is_null($hex)) {
                     // hexadecimal string that must be stored as a binary value
-                    $result = "".substr($value, 1)."";
+                    $result = '0x'.$hex;
                 }
                 else {
                     // regular string that must be escaped
@@ -500,7 +507,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
             $order_clause = [];
             if(!is_array($order)) $order = [$order => 'ASC'];
             foreach($order as $field => $sort) {
-                $order_clause[] = self::escapeFieldName($field).' '.$sort;
+                $order_clause[] = self::escapeFieldName($field).' '.self::normalizeSortDirection($sort);
             }
             $sql .= ' ORDER BY '.implode(',', $order_clause);
         }
@@ -538,11 +545,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
      * That is why we compute the expected result in the first select statement, marked with TABLOCKX to make sure the server locks the table before updating it.
      */
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
+        $this->assertNoActiveTransaction(__METHOD__);
+
         $sql = 'BEGIN TRANSACTION;';
         $sql .= "SELECT [{$id_field}], [{$field}] FROM [{$table}] WITH (TABLOCKX) WHERE [{$id_field}] in (".implode(',', (array) $ids).");";
         $sql .= "UPDATE [{$table}] SET [{$field}] = [{$field}] + $increment WHERE [{$id_field}] in (".implode(',', $ids).");";
         $sql .= 'COMMIT;';
         return $this->sendQuery($sql, 'update');
     }
-
 }

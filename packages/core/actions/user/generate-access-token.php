@@ -9,30 +9,26 @@
 use core\User;
 
 [$params, $providers] = eQual::announce([
-    'description'   => "Generates an access token for a specific user.",
+    'description'   => "Generates a tracked access token for a specific user.",
     'params'        => [
-
         'login' => [
             'type'          => 'string',
             'usage'         => 'email',
             'description'   => "Email address to be used as login for the user.",
             'required'      => true
         ],
-
         'validity_duration' => [
             'type'          => 'integer',
-            'min'           => 0,
             'description'   => "Validity duration of the generated token.",
-            'help'          => "Zero means use config value.",
+            'help'          => "Zero means 'use config value'.",
+            'min'           => 0,
             'default'       => 0
         ],
-
         'no_expiry' => [
             'type'          => 'boolean',
-            'description'   => "If true the generated token will not expire.",
+            'description'   => "If true the generated token will never expire.",
             'default'       => false
         ]
-
     ],
     'access'        => [
         'visibility'    => 'private'
@@ -47,8 +43,8 @@ use core\User;
 ]);
 
 /**
- * @var equal\php\Context                   $context
- * @var equal\auth\AuthenticationManager    $auth
+ * @var \equal\php\Context                  $context
+ * @var \equal\auth\AuthenticationManager   $auth
  */
 ['context' => $context, 'auth' => $auth] = $providers;
 
@@ -63,14 +59,15 @@ if(is_null($user)) {
 $validity = 0;
 if(!$params['no_expiry']) {
     $validity = constant('AUTH_ACCESS_TOKEN_VALIDITY');
-    if($params['duration'] > 0) {
-        $validity = $params['duration'];
+    if($params['validity_duration'] > 0) {
+        $validity = $params['validity_duration'];
     }
 }
 
-$access_token = $auth->token($user['id'], $validity, ['auth_type'  => 'token', 'auth_level' => 1]);
+$access_token = $auth->issueTrackedAccessToken($user['id'], $validity);
 
-$context->httpResponse()
-        ->status(200)
-        ->body($access_token)
-        ->send();
+$context
+    ->httpResponse()
+    ->status(200)
+    ->body($access_token)
+    ->send();

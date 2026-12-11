@@ -1,10 +1,11 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Lucas LAURENT
     License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
+
 use core\Translation;
 
 [$params, $providers] = eQual::announce([
@@ -12,25 +13,25 @@ use core\Translation;
     'help'          => 'Result export files can be found in export folder at root of project.',
     'params'        => [
         'package' => [
-            'description'   => 'Package that must be initialized (e.g. "core").',
-            'help'          => 'If left empty, all packages are exported.',
             'type'          => 'string',
-            'usage'         => 'orm/package'
+            'usage'         => 'orm/package',
+            'description'   => 'Package that must be initialized (e.g. "core").',
+            'help'          => 'If left empty, all packages are exported.'
         ],
         'entity' => [
-            'description'   => 'Full name (including namespace) of the specific class to export (e.g. "core\\User").',
-            'help'          => 'If left empty, all entities are exported.',
             'type'          => 'string',
-            'usage'         => 'orm/entity'
+            'usage'         => 'orm/entity',
+            'description'   => 'Full name (including namespace) of the specific class to export (e.g. "core\\User").',
+            'help'          => 'If left empty, all entities are exported.'
         ]
+    ],
+    'access'        => [
+        'visibility'    => 'protected'
     ],
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'utf-8',
         'accept-origin' => '*'
-    ],
-    'access'        => [
-        'visibility'    => 'protected'
     ],
     'constants'     => ['DEFAULT_LANG'],
     'providers'     => ['context', 'orm', 'adapt']
@@ -138,7 +139,7 @@ $timestamp = date('Ymd_His');
 
 $export_folder_path = EQ_BASEDIR.'/export/'.$timestamp;
 if(!mkdir($export_folder_path, 0754, true)) {
-    throw new Exception(serialize(['folder_creation_error' => "unable to create output folder $path"]), EQ_ERROR_UNKNOWN);
+    throw new Exception(serialize(['folder_creation_error' => "unable to create output folder {$export_folder_path}"]), EQ_ERROR_UNKNOWN);
 }
 
 $translation_language_codes = $getTranslationLanguageCodes(constant('DEFAULT_LANG'));
@@ -155,6 +156,14 @@ foreach($packages as $package) {
             (isset($params['entity']) && $params['entity'] !== $entity)
             || $entity === 'core\Translation' || $entity === 'core\Log'
         ) {
+            continue;
+        }
+
+        if(!class_exists($entity)) {
+            continue;
+        }
+
+        if(is_subclass_of($entity, \equal\orm\Model::class) && $entity::isAbstract()) {
             continue;
         }
 
@@ -208,6 +217,7 @@ foreach($packages as $package) {
     }
 }
 
-$context->httpResponse()
-        ->status(204)
-        ->send();
+$context
+    ->httpResponse()
+    ->status(204)
+    ->send();

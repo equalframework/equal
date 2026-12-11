@@ -93,6 +93,8 @@ eQual provides several built-in services to handle common tasks such as authenti
 | `route`    | **`equal\route\Router`**<br />Handles routing.                                   |
 | `spool`    | **`equal\email\EmailSpooler`**<br />Manages email spooling.                      |
 
+For the authentication service's JWT contract, assurance calculation, factor model, and extension invariants, see [Authentication internals](authentication.md).
+
 !!! note "Orm Service"
     The `orm` service can be accessed without a database connection, unlike the `auth` service, which requires user objects.
 
@@ -179,7 +181,7 @@ Custom services can also be defined in the `config.inc.php` file of a package to
 
 The `equal/orm/Domain.class.php` class is central to how the eQual framework handles filtering, searching, and conditional logic on obkects.
 
-A **domain** is a structured array that defines filter criteria for objects, used in searches, permissions, view visibility, and more. Domains are composed of **clauses** and **conditions**. More on that in the [Domain documentation](../../application-developpers/core-development-guide/models/domains.md).
+A **domain** is a structured array that defines filter criteria for objects, used in searches, permissions, view visibility, and more. Domains are composed of **clauses** and **conditions**. More on that in the [Domain documentation](../../application-developers/core-development/data-rules-processing/domains.md).
 
 - **Filtering:** Used in ORM searches, views and widgets to filter objects.
 - **Visibility:** Controls UI element visibility based on object/user context.

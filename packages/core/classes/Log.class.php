@@ -1,18 +1,20 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
+
 namespace core;
 
 use equal\orm\Model;
 
 class Log extends Model {
 
-    public static function getColumns() {
+    public static function getColumns(): array {
         return [
+
             'date' => [
                 'type'              => 'datetime',
                 'description'       => 'Date and time of the log entry creation.'
@@ -21,7 +23,7 @@ class Log extends Model {
             'action' => [
                 'type'              => 'string',
                 'required'          => true,
-                'description'       => 'The name of the action performed on targeted object (\'create\', \'update\', \'delete\', or any custom value).'
+                'description'       => 'Action performed on the targeted object.'
             ],
 
             'user_id' => [
@@ -42,11 +44,18 @@ class Log extends Model {
                 'description'       => "Identifier of the targeted object (of given class)."
             ],
 
+            'changes_ids' => [
+                'type'              => 'one2many',
+                'foreign_object'    => 'core\Change',
+                'foreign_field'     => 'log_id',
+                'description'       => 'Old and new values applied to the targeted object.'
+            ],
+
             'history' => [
                 'type'              => 'computed',
                 'result_type'       => 'string',
                 'usage'             => 'text/html',
-                'description'       => "Textual history of changes made to the object at the time of the Log.",
+                'description'       => 'Textual history of changes made to the object.',
                 'function'          => 'calcHistory',
                 'store'             => false
             ]
@@ -55,14 +64,13 @@ class Log extends Model {
     }
 
     /**
-     * Returns the unique fields of the model (for indexing).
-     * #memo - unity is checked through Collection
+     * Returns the composite indexes used in Collections.
      *
-     * @return string
      */
-    public function getUnique() {
+    public function getIndexes(): array {
         return [
-            ['created', 'user_id', 'object_class', 'object_id'],
+            ['object_class', 'object_id', 'created'],
+            ['user_id']
         ];
     }
 
@@ -193,5 +201,4 @@ class Log extends Model {
 
         return $result;
     }
-
 }

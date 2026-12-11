@@ -115,7 +115,6 @@ class DataValidator extends Service {
             $max = 65535;
             $chars_len = $max;
             $bytes_len = $max;
-            /** @var array */
             $res = $out;
             if( is_array($res) && count($res) > 2) {
                 $chars_len = intval($res[2]);
@@ -132,7 +131,6 @@ class DataValidator extends Service {
 
         if(preg_match('/string\/alpha(:([0-9]{1,3}))?/', $usage, $out)) {
             $len = 1;
-            /** @var array */
             $res = $out;
             if( is_array($res) && count($res) > 2) {
                 $len = $res[2];
@@ -145,7 +143,6 @@ class DataValidator extends Service {
 
         if(preg_match('/amount\/money(:([0-9]{1,2}))?/', $usage, $out)) {
             $decimals = 2;
-            /** @var array */
             $res = $out;
             if( is_array($res) && count($res) > 2) {
                 $decimals = $res[2];
@@ -158,7 +155,6 @@ class DataValidator extends Service {
 
         if(preg_match('/numeric\/integer(:([0-9]{1,2}))?/', $usage, $out)) {
             $len = 18;
-            /** @var array */
             $res = $out;
             if( is_array($res) && count($res) > 2) {
                 $len = $res[2];
@@ -173,7 +169,6 @@ class DataValidator extends Service {
             // support 'precision.scale' length format
             $precision = 18;
             $scale = 0;
-            /** @var array */
             $res = $out;
             if(is_array($res) && count($res) > 2) {
                 $precision = $res[2];
@@ -193,7 +188,6 @@ class DataValidator extends Service {
 
         if(preg_match('/numeric\/hexadecimal(:([0-9]{1,2}))?/', $usage, $out)) {
             $length = 32;
-            /** @var array */
             $res = $out;
             if( is_array($res) && count($res) > 2) {
                 $length = $res[2];

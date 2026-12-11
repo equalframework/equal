@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -38,6 +38,13 @@ class Message extends Model {
                 'foreign_object'    => 'core\alert\MessageModel',
                 'description'       => "Identifier of the targeted model.",
                 'required'          => true
+            ],
+
+            'values' => [
+                'type'              => 'string',
+                'usage'             => 'text/json',
+                'description'       => 'Values associated with the message.',
+                'help'              => "JSON object containing values for variables referenced by the message model.",
             ],
 
             'label' => [
@@ -78,7 +85,7 @@ class Message extends Model {
 
             'controller' => [
                 'type'              => 'string',
-                'description'       => "Full notation of the action controller to invoke (ex. core_example_action)."
+                'description'       => 'Action controller invoked by the message.'
             ],
 
             'params' => [
@@ -89,7 +96,7 @@ class Message extends Model {
 
             'links' => [
                 'type'              => 'string',
-                'description'       => "JSON list holding links (md format) to objects that relate to the message.",
+                'description'       => 'JSON list of Markdown links related to the message.',
                 'default'           => ''
             ],
 
@@ -99,7 +106,7 @@ class Message extends Model {
             'user_id' => [
                 'type'              => 'many2one',
                 'foreign_object'    => 'core\User',
-                'description'       => 'User recipient of the message, if any'
+                'description'       => 'User recipient of the message, if any.'
             ],
 
             'group_id' => [
@@ -111,38 +118,64 @@ class Message extends Model {
         ];
     }
 
-    public static function calcObjectLink($om, $oids, $lang) {
+    protected static function calcObjectLink($self, $orm) {
         $result = [];
-        $messages = $om->read(__CLASS__, $oids, ['object_class', 'object_id'], $lang);
-
-        foreach($messages as $mid => $message) {
-            $model = $om->getModel($message['object_class']);
-            $result[$mid] = str_replace('object.id', $message['object_id'], $model->getLink());
+        $self->read(['object_class', 'object_id']);
+        foreach($self as $id => $message) {
+            $model = $orm->getModel($message['object_class']);
+            $result[$id] = str_replace('object.id', $message['object_id'], $model->getLink());
         }
+
         return $result;
     }
 
-    public static function calcLabel($om, $oids, $lang) {
+    protected static function calcLabel($self) {
         $result = [];
-        $messages = $om->read(__CLASS__, $oids, ['message_model_id.label'], $lang);
+        $self->read(['values', 'message_model_id' => ['label', 'variables']]);
+        foreach($self as $id => $message) {
+            $label = $message['message_model_id']['label'];
+            if(!empty($message['values']) && !empty($message['message_model_id']['variables'])) {
+                $values = json_decode($message['values'] ?? '', true);
+                $variables = json_decode($message['message_model_id']['variables'] ?? '', true);
+                if(is_array($values)) {
+                    foreach($variables as $var) {
+                        if(array_key_exists($var, $values)) {
+                            $label = str_replace('{'.$var.'}', (string) $values[$var], $label);
+                        }
+                    }
+                }
+            }
 
-        foreach($messages as $mid => $message) {
-            $result[$mid] = $message['message_model_id.label'];
+            $result[$id] = $label;
         }
+
         return $result;
     }
 
-    public static function calcDescription($om, $oids, $lang) {
+    protected static function calcDescription($self) {
         $result = [];
-        $messages = $om->read(__CLASS__, $oids, ['message_model_id.description'], $lang);
+        $self->read(['values', 'message_model_id' => ['description', 'variables']]);
+        foreach($self as $id => $message) {
+            $description = $message['message_model_id']['description'];
+            if(!empty($message['values']) && !empty($message['message_model_id']['variables'])) {
+                $values = json_decode($message['values'] ?? '', true);
+                $variables = json_decode($message['message_model_id']['variables'] ?? '', true);
+                if(is_array($values)) {
+                    foreach($variables as $var) {
+                        if(array_key_exists($var, $values)) {
+                            $description = str_replace('{'.$var.'}', (string) $values[$var], $description);
+                        }
+                    }
+                }
+            }
 
-        foreach($messages as $mid => $message) {
-            $result[$mid] = $message['message_model_id.description'];
+            $result[$id] = $description;
         }
+
         return $result;
     }
 
-    public function getUnique() {
+    public function getUniques(): array {
         return [
             ['object_class', 'object_id', 'message_model_id']
         ];

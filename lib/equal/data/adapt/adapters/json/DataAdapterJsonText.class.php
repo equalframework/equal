@@ -1,13 +1,15 @@
 <?php
 /*
     This file is part of the eQual framework <https://github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
 namespace equal\data\adapt\adapters\json;
 
 use equal\data\adapt\DataAdapter;
+use equal\orm\UsageFactory;
+use equal\orm\usages\Usage;
 
 class DataAdapterJsonText implements DataAdapter {
 
@@ -36,6 +38,17 @@ class DataAdapterJsonText implements DataAdapter {
         $result = null;
         if(!is_null($value)) {
             $result = (string) $value;
+            if(!($usage instanceof Usage)) {
+                $usage = UsageFactory::create($usage);
+            }
+            switch($usage->getType()) {
+                case 'phone':
+                    $result = str_replace([' ', "\t", '(', ')', '.', '-', '/'], '', $result);
+                    break;
+                case 'email':
+                    $result = trim($result);
+                    break;
+            }
         }
         return $result;
     }
@@ -52,6 +65,12 @@ class DataAdapterJsonText implements DataAdapter {
     public function adaptOut($value, $usage, $locale='en') {
         if(is_null($value)) {
             return null;
+        }
+        if(!($usage instanceof Usage)) {
+            $usage = UsageFactory::create((string) $usage);
+        }
+        if($usage->getType() === 'secret') {
+            return '[redacted]';
         }
         return (string) $value;
     }

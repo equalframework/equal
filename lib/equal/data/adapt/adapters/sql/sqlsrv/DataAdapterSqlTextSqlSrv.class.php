@@ -1,11 +1,11 @@
 <?php
 /*
     This file is part of the eQual framework <https://github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
-namespace equal\data\adapt\adapters\sql\sqlite;
+namespace equal\data\adapt\adapters\sql\sqlsrv;
 
 use equal\data\adapt\adapters\sql\DataAdapterSqlText;
 use equal\orm\UsageFactory;
@@ -34,7 +34,7 @@ class DataAdapterSqlTextSqlSrv extends DataAdapterSqlText {
                 $type = 'nvarchar(max)';
             }
             else {
-                $type = 'nvarchar('.min($length, 1).')';
+                $type = 'nvarchar(' . max($length, 1).')';
             }
         }
 

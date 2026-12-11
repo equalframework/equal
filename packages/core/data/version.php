@@ -4,15 +4,18 @@ use equal\http\HttpRequest;
 
 [$params, $providers] = eQual::announce([
     'description'   => "Provide the declared version of eQual with optional enrichment from git or GitHub.",
+    'params'        => [],
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'utf-8'
     ],
-    'params'    => [],
-    'providers' => ['context']
+    'providers'     => ['context']
 ]);
 
-$context = $providers['context'];
+/**
+ * @var \equal\php\Context $context
+ */
+['context' => $context] = $providers;
 
 $source = 'version';
 $version_file = EQ_BASEDIR . '/VERSION';
@@ -49,6 +52,20 @@ if(is_dir(EQ_BASEDIR . '/.git')) {
 
         if($commit) {
             $response['commit'] = $commit;
+        }
+
+        $upstream = trim(shell_exec(
+            'git -C ' . escapeshellarg(EQ_BASEDIR) . ' rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null'
+        ));
+
+        if($upstream) {
+            $latest_commit = trim(shell_exec(
+                'git -C ' . escapeshellarg(EQ_BASEDIR) . ' rev-parse --short ' . escapeshellarg($upstream)
+            ));
+
+            if($latest_commit) {
+                $response['up_to_date'] = $latest_commit === $commit;
+            }
         }
 
         $date = trim(shell_exec(
@@ -92,6 +109,16 @@ elseif(preg_match('/^[0-9]+\.[0-9]+/', $version)) {
             }
 
             $response['commit'] = $commit;
+
+            $githubRequest = new HttpRequest("https://api.github.com/repos/fmt-saas/fmt/commits");
+            $githubResponse = $githubRequest->send();
+            $github_data = $githubResponse->getBody();
+
+            if(!empty($github_data[0]['sha'])) {
+                $latest_commit = substr($github_data[0]['sha'], 0, 8);
+                $response['up_to_date'] = $latest_commit === $commit;
+            }
+
             $source = 'github';
         }
     }

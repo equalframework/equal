@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -66,11 +66,15 @@ class UsageAmount extends Usage {
             case 'money':
             case 'percent':
             case 'rate':
-                if($this->getMin() === 0 && $this->getMax() === 0) {
+                if(is_null($this->getMin()) && is_null($this->getMax())) {
                     return DataGenerator::realNumberByLength($this->getLength(), $this->getScale());
                 }
 
-                return DataGenerator::realNumber($this->getMin(), $this->getMax(), $this->getScale());
+                $integer_limit = (10 ** $this->getPrecision()) - 1;
+                $fractional_limit = 1 - (1 / (10 ** $this->getScale()));
+                $min = $this->getMin() ?? -$integer_limit;
+                $max = $this->getMax() ?? $integer_limit + $fractional_limit;
+                return DataGenerator::realNumber($min, $max, $this->getScale());
         }
         return 0;
     }

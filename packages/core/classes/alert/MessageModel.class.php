@@ -1,10 +1,11 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
+
 namespace core\alert;
 
 use equal\orm\Model;
@@ -34,6 +35,20 @@ class MessageModel extends Model {
             'type' => [
                 'type'              => 'string',
                 'description'       => "Short code/string for grouping the models."
+            ],
+
+            'variables' => [
+                'type'              => 'string',
+                'usage'             => 'text/json',
+                'description'       => "JSON array of possibly referenced variables.",
+                'multilang'         => false,
+                'readonly'          => true
+            ],
+
+            'with_send_email' => [
+                'type'              => 'boolean',
+                'description'       => 'Whether alerts using this model must also be sent by email.',
+                'default'           => false
             ],
 
             'messages_ids' => [

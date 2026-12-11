@@ -16,10 +16,10 @@ This guide is intended for LLM agents assisting developers working on software p
 
 ### Package boundaries
 
-- Agents must operate within a single package.
+- Agents must modify as few packages as necessary. Cross-package changes are allowed when the requested behavior genuinely requires them, and every impacted package must be identified explicitly.
 - The `core` package is off-limits, even if present.
 
-### Allowed Components (within the active package)
+### Allowed Components (within the impacted packages)
 
 | Component         | Folder path    | File extension | Notes                            |
 | ----------------- | -------------- | -------------- | -------------------------------- |
@@ -95,6 +95,16 @@ Each class:
 
 Avoid calling `update()` inside a computed field function.
 
+### Runtime Shape of Relations Loaded by `read()`
+
+The relation type alone does not determine the runtime value. The projection passed to `read()` and any subsequent array conversion do:
+
+- without subfields, `many2one` yields `int|null`, while `one2many` and `many2many` yield `int[]`;
+- with subfields, `many2one` yields a related `Model|null`, while `one2many` and `many2many` yield a `Collection`;
+- `toArray()` recursively converts models and nested collections to PHP arrays.
+
+Keep a `Collection` as a collection and iterate over it by default; do not call `get()` merely to iterate. When a PHP array is actually required, prefer the explicit `toArray()` method. Use PHP array functions only for array values and the ORM collection API only for `Collection` values. Never pass a `Collection` directly to a relational `update()`. Before generating or reviewing code that consumes a relation, read the complete rules and examples in `AGENTS/reference/orm.md`.
+
 ------
 
 ## 🚀 Inline Actions on Entities
@@ -106,7 +116,7 @@ public static function getActions() {
   return [
     'init' => [
       'description' => 'Initialize report lines.',
-      'policies'    => [],
+      'policies'    => ['initializable'],
       'function'    => 'doInit'
     ]
   ];
@@ -119,7 +129,80 @@ Actions are triggered with:
 Report::create()->do('init');
 ```
 
-Each action can define `policies` to restrict access.
+Each mutating inline ORM action must declare named policies that validate all foreseeable business prerequisites before its function is invoked. The corresponding policies must be declared through `getPolicies()`.
+
+### Preflight Policy Contract
+
+Inline ORM actions declared through `getActions()` and implemented by `do*` methods use a preflight policy contract:
+
+- Policies validate the current state, required values and relations, related-object compatibility, and the prerequisites of every targeted object before the action starts.
+- Policies are side-effect-free: they may read or search, but they do not create, update, or delete business objects.
+- For a collection action, the whole collection must comply before the first mutation.
+- After policies pass, the `do*` method follows only the success path. It does not repeat predictable functional checks, deliberately abort, or return a partial business result.
+- Predictable business failures are returned by policies with stable error keys, not thrown or caught by the action body.
+- An inline ORM action contains no `try/catch` and does not start, commit, roll back, or otherwise manage an SQL transaction.
+- Unexpected technical exceptions propagate to the framework's normal error handling.
+
+If the required preconditions cannot be checked before mutation and the operation requires transactional or compensating behavior, stop and ask for guidance before implementing it as an inline ORM action. These rules do not automatically apply to standalone controllers under `actions/`, whose request-validation and error contract may require stable domain exceptions.
+
+### ORM Actions and Synchronization Logic
+
+When a model needs to run synchronization logic, prefer exposing it as an ORM action instead of calling a private helper directly.
+
+Recommended pattern:
+
+```php
+public static function getActions() {
+  return array_merge(parent::getActions(), [
+    'sync_primary_lang' => [
+      'description' => 'Synchronize the primary language.',
+      'policies'    => ['primary_lang_syncable'],
+      'function'    => 'doSyncPrimaryLang'
+    ]
+  ]);
+}
+```
+
+The `primary_lang_syncable` policy must be declared through `getPolicies()` and must validate all prerequisites of the synchronization before `doSyncPrimaryLang()` is called.
+
+Implement the logic in a `do*` method:
+
+```php
+protected static function doSyncPrimaryLang($self) {
+  // synchronization logic
+}
+```
+
+Trigger the action from hooks by chaining on `$self`:
+
+```php
+protected static function onupdateLangId($self) {
+  $self->do('sync_primary_lang');
+}
+```
+
+Avoid bypassing the ORM action entry point:
+
+```php
+self::syncPrimaryLang($self);
+```
+
+Using ORM actions keeps business operations explicit, reusable, and consistent with the framework's execution model. It also makes synchronization behavior easier to trigger from other workflows, tests, controllers, or future batch operations.
+
+### Avoid Multiplying Public Helpers
+
+Do not add public helper methods unless they are clearly required by an existing consumer or a stable cross-entity API.
+
+Avoid adding narrowly scoped helpers such as:
+
+```php
+public static function getUsedLangCodes(...)
+public static function getPrimaryLangCode(...)
+```
+
+Prefer keeping business behavior inside model fields, actions, policies, or dedicated data providers depending on how the behavior is consumed.
+
+Unnecessary helpers increase the public API surface and make future refactoring harder. For model synchronization, a named ORM action is usually the better abstraction.
 
 ------
 
@@ -559,6 +642,20 @@ Place `.md` files in `i18n/` to document what a view does.
 
 To test and run the eQual-based projects:
 
+### CLI execution for agents
+
+Documentation and instruction examples intentionally use `./equal.run`.
+When an agent actually runs an eQual CLI command, it should prefer the direct PHP entry point from the project root:
+
+- On Windows with PowerShell: `php run.php --do=...`
+- On Linux with Bash: `php run.php --do=...`
+
+with the special chars escape rules that apply on the environment.
+
+Keep the same controller flags and arguments as in the documented `./equal.run` examples. For example, an instruction written as `./equal.run --do=test_db-access` should be executed by an agent as `php run.php --do=test_db-access`.
+
+When running commands from PowerShell, agents must also read and follow `AGENTS/00-general/POWERSHELL.md`, especially for UTF-8 JSON reads, JSON validation variables, quoting, `rg` usage, and Git output interpretation.
+
 1. Clone eQual framework (version dev-2.0):
 
    ```
@@ -578,17 +675,18 @@ To test and run the eQual-based projects:
 3. Initialize environment:
 
    ```
-   php run.php --do=init_fs
-   php run.php --do=test_fs-consistency
-   php run.php --do=test_db-connectivity
-   php run.php --do=init_db
-   php run.php --do=init_package --package=core --ignore_platform
+   ./equal.run --do=init_fs
+   ./equal.run --do=test_fs-consistency
+   ./equal.run --do=test_db-connectivity
+   ./equal.run --do=init_db
+   ./equal.run --do=test_db-access
+   ./equal.run --do=init_package --package=core --ignore_platform
    ```
 
 4. Run your package tests:
 
    ```
-   php run.php --do=test_package-consistency --package=your_package
+   ./equal.run --do=test_package-consistency --package=your_package
    ```
 
 Ensure `equal` is the root directory, and your repository content is copied into the `packages/` folder.

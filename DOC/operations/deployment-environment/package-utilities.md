@@ -10,7 +10,7 @@ Before running tests, ensure the targeted package is consistent:
 | **CLI**         | `$ ./equal.run --do=test_package-consistency --package=myPackage`                                                            |
 | **DESCRIPTION** | Consistency checks between DB and class as well as syntax validation for classes (PHP), views, and translation files (JSON). |
 
-This utility ensures that your package is ready for testing and deployment. If it's not the case, see [**Writing the tests**](../../application-developpers/core-development-guide/models/orm.md/#writing-tests-for-entities).
+This utility ensures that your package is ready for testing and deployment. If it's not the case, see [**Writing the tests**](../../application-developers/core-development/entities-persistence/orm.md#writing-tests-for-entities).
 
 > The level property has 3 options : 
 >
@@ -25,6 +25,47 @@ This utility ensures that your package is ready for testing and deployment. If i
 | **URL**         | `?do=init_package&package=core`                                                                                                                                             |
 | **CLI**         | `$ ./equal.run --do=init_package --package=core`                                                                                                                            |
 | **DESCRIPTION** | Initialize database for given package. If no package is given, initialize core package. Compile the apps (`apps folder`) of the package and copy them in the public folder. |
+
+After creating a new class or modifying any `.class.php` model behavior in a package, reinitialize that package with `--force=true` so the database schema and generated package metadata are refreshed:
+
+```bash
+php run.php --do=init_package --package={package} --force=true
+```
+
+#### Package update scripts
+
+Use update scripts for one-off package maintenance tasks that must run after a package has already been initialized, such as data migrations or repair operations that cannot be expressed only through schema initialization.
+
+Create a timestamped empty update script with `config_generate-update`:
+
+| **PATH**        | `core\actions\config\generate-update.php`                                      |
+| --------------- | -------------------------------------------------------------------------------- |
+| **URL**         | `?do=config_generate-update&package=myPackage&name=my-update`                    |
+| **CLI**         | `$ ./equal.run --do=config_generate-update --package=myPackage --name=my-update` |
+| **DESCRIPTION** | Create an empty PHP update script in `packages/{package}/init/updates/`.         |
+
+The generated file name starts with a `YmdHis` timestamp, followed by `_` and the provided name, for example:
+
+```text
+packages/myPackage/init/updates/20260722121916_my-update.php
+```
+
+Update scripts remain in `packages/{package}/init/updates/` and are executed directly from that directory. A package must be initialized with `init_package` before its update scripts can be executed.
+
+To execute pending update scripts for an initialized package, run:
+
+| **PATH**        | `core\actions\init\updates.php`                                      |
+| --------------- | ----------------------------------------------------------------------- |
+| **URL**         | `?do=init_updates&package=myPackage`                                    |
+| **CLI**         | `$ ./equal.run --do=init_updates --package=myPackage`                   |
+| **DESCRIPTION** | Execute pending PHP update scripts from `packages/{package}/init/updates/`. |
+
+`init_updates` refuses to execute scripts when the package has not been initialized. It only considers PHP files whose first filename segment, split on `_` or `-`, is a `YmdHis` timestamp. The timestamp must be greater than the package initialization timestamp recorded in `log/packages.json`. Executed scripts are recorded in `log/updates.json`, so the same script is not executed again.
+
+Update execution relies on two log files in `./log`:
+
+- `log/packages.json` is created or updated by `init_package` after a successful package initialization. It maps each package name to the latest initialization timestamp, using the `date('c')` format, for example `{ "myPackage": "2026-07-22T14:31:32+00:00" }`. `init_updates` uses this timestamp as the baseline: if the file is missing, or if the package has no usable entry, no update script is eligible for execution. For compatibility with older instances, `init_updates` can also read an object entry that contains a string `first` value.
+- `log/updates.json` is read by `init_updates` when it exists and is created on the first successful update script execution. It maps each package to the scripts already executed and the execution timestamp, for example `{ "myPackage": { "20260722121916_my-update.php": "2026-07-22T14:35:00+00:00" } }`. If this file is missing, `init_updates` treats all eligible scripts as pending. The `log` directory, and the file itself when already present, must be writable.
 
 #### `init_seed`
 | **PATH**        | `core\actions\init\seed.php`                                                       |
@@ -46,7 +87,7 @@ This utility ensures that your package is ready for testing and deployment. If i
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | **URL**         | `?do=test_package&package=core`                                                                                                 |
 | **CLI**         | `$ ./equal.run --do=test_package --package=core`                                                                                |
-| **DESCRIPTION** | This controller checks the presence of test units for a given package and runs them, if any. (page :['Testing'](./testing.md)). |
+| **DESCRIPTION** | This controller checks the presence of test units for a given package and runs them, if any. See [Code coverage](../../community/engineering-tooling/code-coverage.md). |
 
 ## Seeding with Command Line
 

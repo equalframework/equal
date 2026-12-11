@@ -1,37 +1,38 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
-use equal\orm\ObjectManager;
-use equal\db\DBConnector;
+
 use equal\data\adapt\DataAdapterProviderSql;
+use equal\db\DBConnector;
+use equal\orm\ObjectManager;
 
 // get listing of existing packages
 $packages = eQual::run('get', 'config_packages');
 
-list($params, $providers) = eQual::announce([
-    'description'	=> "Returns the schema of the specified package in standard SQL ('CREATE' statements with 'IF NOT EXISTS' clauses).",
+[$params, $providers] = eQual::announce([
+    'description'   => "Returns the schema of the specified package in standard SQL ('CREATE' statements with 'IF NOT EXISTS' clauses).",
     'params'        => [
-        'package'   => [
-            'description'   => 'Package for which we want SQL schema.',
+        'package' => [
             'type'          => 'string',
+            'description'   => 'Package for which we want SQL schema.',
             'selection'     => array_combine(array_values($packages), array_values($packages)),
             'required'      => true
         ],
-        'full'	=> [
-            'description'   => 'Force the output to complete schema (i.e. all tables with all columns, even if already present in DB).',
+        'full' => [
             'type'          => 'boolean',
+            'description'   => 'Force the output to complete schema (i.e. all tables with all columns, even if already present in DB).',
             'default'       => false
         ]
     ],
-    'constants'     => ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_DBMS'],
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'utf-8'
     ],
+    'constants'     => ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_DBMS'],
     'providers'     => ['context', 'orm']
 ]);
 
@@ -65,6 +66,15 @@ $map_processed_indexes = [];
 foreach($classes as $class) {
     // get the full class name
     $entity = $params['package'].'\\'.$class;
+
+    if(!class_exists($entity)) {
+        throw new Exception("unknown class '{$entity}'", EQ_ERROR_UNKNOWN_OBJECT);
+    }
+
+    if(is_subclass_of($entity, \equal\orm\Model::class) && $entity::isAbstract()) {
+        continue;
+    }
+
     // retrieve the static instance of the entity
     $model = $orm->getModel($entity);
 
@@ -130,7 +140,8 @@ foreach($classes as $class) {
             throw new Exception('unresolved_adapter', EQ_ERROR_INVALID_CONFIG);
         }
 
-        $type = $adapter->castOutType($f->getUsage());
+        $usage = $f->getUsage();
+        $type = $adapter->castOutType($usage);
         if(!strlen($type)) {
             trigger_error("ORM::unresolved type for usage {$usage->getName()}", EQ_REPORT_DEBUG);
             throw new Exception('unresolved_sql_type', EQ_ERROR_INVALID_CONFIG);
@@ -247,6 +258,16 @@ foreach($classes as $class) {
                 }
             }
         }
+        // add default index used by ORM searches
+        $index_fields = ['model', 'state', 'deleted', 'id'];
+        if(empty(array_diff($index_fields, array_keys($schema)))) {
+            $index_name = $db->getCompositeIndexName($index_fields);
+
+            if(!isset($map_processed_indexes[$table][$index_name])) {
+                $result[] = $db->getQueryAddCompositeIndex($table, $index_fields);
+                $map_processed_indexes[$table][$index_name] = true;
+            }
+        }
     }
 }
 
@@ -271,19 +292,22 @@ foreach($m2m_tables as $table => $columns) {
 
         $adapter = $dap->get('number/natural');
 
+        // #memo - keep m2m keys nullable because another package can later use the relation table
+        //  as a model table and model creation can temporarily leave relational fields unset;
+        //  the ORM remains responsible for writing complete m2m rows
         $result[] = $db->getQueryAddColumn($table, $column, [
             'type'      => $adapter->castOutType(),
-            'null'      => false
+            'null'      => true
         ]);
         $map_processed_columns[$table][$column] = true;
     }
-    // #todo - there is a particular case here: if an entity (with more fields) is associated with this m2m table (defined either before or after)
     $result[] = $db->getQueryAddUniqueConstraint($table, $columns);
     // add an empty record (required for JOIN conditions on empty tables)
     $result[] = $db->getQueryAddRecords($table, $columns, [array_fill(0, count($columns), 0)]);
 }
 
 // provide SQL schema as a JSON encoded SQL query
-$context->httpResponse()
-        ->body(['result' => implode("\n", $result)])
-        ->send();
+$context
+    ->httpResponse()
+    ->body(['result' => implode("\n", $result)])
+    ->send();

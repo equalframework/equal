@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -88,10 +88,11 @@ class Operation {
     }
 
     /**
-     * Apply operator on given values (1 or 2 operands).
-     * @param   mixed   operand_a   Value of the first operand.
-     * @param   mixed   operand_b   Value of the second operand, if any.
-     * @return  mixed   Returns the resulting value of the operation. If operand_a is an array, the result will be an array.
+     * Apply the current operator to one or two positional operands.
+     * Binary operators require a second operand.
+     *
+     * @return mixed ABS and binary operators return an array when the first operand is an array.
+     *               Other unary operators return a single aggregate value.
      */
     private function apply() {
         if(in_array($this->operator, self::$unary_operators)) {
@@ -122,7 +123,7 @@ class Operation {
                     return array_sum($operand);
             }
         }
-        else if(in_array($this->operator, self::$binary_operators)) {
+        elseif(in_array($this->operator, self::$binary_operators)) {
             $is_array = is_array(func_get_arg(0));
             $operand_a = (array) func_get_arg(0);
             $operand_b = (array) func_get_arg(1);

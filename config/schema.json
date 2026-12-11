@@ -29,8 +29,8 @@
     "AUTH_SECRET_KEY": {
         "type": "string",
         "description": "Secret key used for hashing JWT data.",
-        "instant": true,
-        "default": "my_secret_key"
+        "environment": "EQ_AUTH_SECRET_KEY",
+        "instant": true
     },
     "AUTH_ACCESS_TOKEN_VALIDITY": {
         "type": "integer",
@@ -58,10 +58,11 @@
     "CIPHER_KEY": {
         "type": "string",
         "description": "Private key to use for secrets encryption/decryption. This property should be defined before any encryption/decryption operation.",
+        "help": "Changing this value prevents secrets encrypted with the previous key from being decrypted. Keep the key secret, back it up securely, and use the same 64-character hexadecimal value on every instance that accesses the encrypted data. To rotate the key, decrypt and re-encrypt all existing secrets as part of the change.",
         "instant": true,
         "environment": "EQ_CIPHER_KEY",
         "examples": [
-            "this is a secret key"
+            "26a06a404dbb93a86475544ab7746188e8c397447e7e1104f03ad33cb4a0161e"
         ]
     },
     "DB_REPLICATION": {
@@ -80,7 +81,8 @@
         "default": "MYSQL",
         "examples": [
             "MARIADB",
-            "SQLSRV"
+            "SQLSRV",
+            "POSTGRESQL"
         ]
     },
     "DB_CHARSET": {
@@ -88,19 +90,22 @@
         "description": "Charset encoding to use when manipulating strings with DBMS. The possible values depends on the DBMS.",
         "help": [
             "MySQL: MySQL/MariaDB handles UTF8 as utf8mb3 by default ('utf8' = 'utf8mb3'). For 4-byte unicode encoding, use 'utf8mb4'.",
-            "SQLSRV: SQLSRV cluster < 2019 does not support UTF-8, so this setting is ignored."
+            "SQLSRV: SQLSRV cluster < 2019 does not support UTF-8, so this setting is ignored.",
+            "PostgreSQL: use 'UTF8'."
         ],
         "instant": true,
         "default": "utf8mb4",
         "examples": [
-            "utf8"
+            "utf8",
+            "UTF8"
         ]
     },
     "DB_COLLATION": {
         "type": "string",
         "description": "Collation to apply on SQL connection (and subsequent queries). The possible values depends on the DBMS.",
         "help": [
-            "MySQL: Possible values are 'utf8_unicode_ci' (3 bytes) or 'utf8mb4_unicode_ci' (4 bytes) in most cases."
+            "MySQL: Possible values are 'utf8_unicode_ci' (3 bytes) or 'utf8mb4_unicode_ci' (4 bytes) in most cases.",
+            "PostgreSQL: database collation is determined when the database is created; leave this setting empty to use the server default."
         ],
         "instant": true,
         "default": "utf8mb4_unicode_ci",
@@ -121,7 +126,8 @@
         "description": "TCP/IP port for connecting to DB host.",
         "help": [
             "MySQL: default port for MySQL/MariaDB is 3306",
-            "SQLSRV: default port for MS SQL Server si 1433"
+            "SQLSRV: default port for MS SQL Server is 1433",
+            "PostgreSQL: default port is 5432"
         ],
         "instant": true,
         "environment": "EQ_DB_PORT",
@@ -211,6 +217,15 @@
         "description": "Duration in days before recycling draft objects.",
         "default": 0
     },
+    "EMAIL_TRANSPORT": {
+        "type": "string",
+        "description": "Transport to use to send email. The only supported value is 'smtp'.",
+        "instant": true,
+        "default": "smtp",
+        "examples": [
+            "smtp"
+        ]
+    },
     "EMAIL_SMTP_HOST": {
         "type": "string",
         "description": "Hostname of the SMTP server to use for sending emails.",
@@ -263,13 +278,38 @@
         "type": "string",
         "description": "Possible values are: 'development', 'staging', 'production'",
         "instant": true,
-        "default": "development"
+        "default": "production"
     },
     "FILE_STORAGE_MODE": {
         "type": "string",
         "description": "Storage mode for binary content. Possible values are: 'DB' (database) and 'FS' (filesystem).",
         "instant": true,
         "default": "DB"
+    },
+    "HTTP_ERROR_PAGE_404": {
+        "type": "string",
+        "description": "Package we'll try to access if nothing is specified in the url (typically while accessing root URL).",
+        "instant": true,
+        "default": "/404.html"
+    },
+    "HTTP_PROCESS_USERNAME": {
+        "type": "string",
+        "description": "Username used by the HTTP service (for rights checks).",
+        "instant": true,
+        "default": "www-data"
+    },
+    "HTTP_REQUEST_TIMEOUT": {
+        "type": "integer",
+        "usage": "time/duration",
+        "description": "Maximum wait time, in seconds, before cancelling a pending HTTP request. Must not exceed `max_execution_time`.",
+        "instant": true,
+        "default": 10
+    },
+    "HTTP_REQUEST_VERIFY_SSL": {
+        "type": "boolean",
+        "description": "Maximum wait time, in seconds, before cancelling a pending HTTP request. Must not exceed `max_execution_time`.",
+        "instant": true,
+        "default": true
     },
     "HTTP_TRUSTED_HEADERS": {
         "type": "array",
@@ -285,25 +325,6 @@
         "description": "Specific proxy servers or load balancers that an application or server is configured to trust when handling incoming request.",
         "instant": true,
         "default": []
-    },
-    "HTTP_REQUEST_TIMEOUT": {
-        "type": "integer",
-        "usage": "time/duration",
-        "description": "Maximum wait time, in seconds, before cancelling a pending HTTP request. Must not exceed `max_execution_time`.",
-        "instant": true,
-        "default": 10
-    },
-    "HTTP_REQUEST_VERIFY_SSL": {
-        "type": "boolean",
-        "description": "Maximum wait time, in seconds, before cancelling a pending HTTP request. Must not exceed `max_execution_time`.",
-        "instant": true,
-        "default": true
-    },
-    "HTTP_PROCESS_USERNAME": {
-        "type": "string",
-        "description": "Username used by the HTTP service (for rights checks).",
-        "instant": true,
-        "default": "www-data"
     },
     "L10N_TIMEZONE": {
         "type": "string",
@@ -408,6 +429,13 @@
         "description": "Class to use as Scheduler service (under `lib` folder).",
         "help": "This allows to customize behavior related to task scheduling. The target class must be inherited from equal\\cron\\Scheduler.",
         "default": "equal\\cron\\Scheduler",
+        "instant": true
+    },
+    "SERVICE_SETTING_SETTINGMANAGER": {
+        "type": "string",
+        "description": "Class to use as SettingManager service (under `lib` folder).",
+        "help": "This allows to customize behavior related to settings management. The target class must be inherited from equal\\setting\\SettingManager.",
+        "default": "equal\\setting\\SettingManager",
         "instant": true
     },
     "SERVICE_ORM_OBJECTMANAGER": {

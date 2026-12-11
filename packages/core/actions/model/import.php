@@ -1,17 +1,13 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Lucas LAURENT
     License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
 
 use core\setting\Setting;
 use equal\orm\Field;
-use equal\orm\ObjectManager;
-use equal\php\Context;
-use equal\data\adapt\DataAdapterProvider;
-use equal\error\Reporter;
 
 [$params, $providers] = eQual::announce([
     'description'   => 'Import eQual objects from a given data payload (export-formatted).',
@@ -29,28 +25,28 @@ use equal\error\Reporter;
         ],
         'lang' => [
             'type'          => 'string',
-            'description '  => 'Specific language for multilang field.',
+            'description'   => 'Specific language for multilang field.',
             'help'          => 'If not provided the DEFAULT_LANG is used.'
         ]
+    ],
+    'access'        => [
+        'visibility'    => 'protected',
+        'groups'        => ['admins']
     ],
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'utf-8',
         'accept-origin' => '*'
     ],
-    'access' => [
-        'visibility'        => 'protected',
-        'groups'            => ['admins']
-    ],
     'constants'     => ['DEFAULT_LANG'],
     'providers'     => ['context', 'orm', 'adapt', 'report']
 ]);
 
 /**
- * @var Context             $context
- * @var ObjectManager       $orm
- * @var DataAdapterProvider $dap
- * @var Reporter            $reporter
+ * @var \equal\php\Context                      $context
+ * @var \equal\orm\ObjectManager                $orm
+ * @var \equal\data\adapt\DataAdapterProvider   $dap
+ * @var \equal\error\Reporter                   $reporter
  */
 ['context' => $context, 'orm' => $orm, 'adapt' => $dap, 'report' => $reporter] = $providers;
 
@@ -141,14 +137,18 @@ foreach($data as $entity_data) {
     if(isset($entity_data['id'])) {
         $ids = $orm->search($entity, ['id', '=', $entity_data['id']]);
         if(!is_array($ids) || empty($ids)) {
-            $orm->create($entity, ['id' => $entity_data['id']], $lang, false);
+            $id = $orm->create($entity, $entity_data, $lang, false);
+            $object_ids[] = $id;
+            continue;
         }
 
         $id = $entity_data['id'];
         unset($entity_data['id']);
     }
     else {
-        $id = $orm->create($entity, [], $lang, false);
+        $id = $orm->create($entity, $entity_data, $lang, false);
+        $object_ids[] = $id;
+        continue;
     }
 
     $orm->update($entity, $id, $entity_data, $lang);
@@ -174,7 +174,8 @@ $result = array_map(
     $object_ids
 );
 
-$context->httpResponse()
-        ->body($result)
-        ->status(200)
-        ->send();
+$context
+    ->httpResponse()
+    ->body($result)
+    ->status(200)
+    ->send();

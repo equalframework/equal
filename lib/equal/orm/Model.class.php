@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -19,21 +19,25 @@ use equal\services\Container;
  * @method static \equal\orm\Collection ids(int[] $ids=[]) Create a new Collection by using a list of objects identifiers.
  * @method static \equal\orm\Collection search(array $domain=[], array $params=[], string $lang=null) Create a new Collection by filtering existing objects with a given domain.
  * @method static \equal\orm\Collection create(mixed[] $values=null, $lang=null) Create a new Collection by creating a new object assigned with the given values.
+ * @method static \equal\orm\Collection draft(mixed[] $values = null, $lang = null) Create a new Collection by creation a new draft object assigned with the given values.
  *
  * List of static methods with variable parameters:
  * (These are magic methods to allow dynamic signature and prevent PHP strict errors & aot warnings.)
  *
- * 1) `can...()` methods - consistency checkers:
- * These methods return an associative array mapping fields with their error messages. An empty array means that use can perform the action.
- * @method static array canread(mixed ...$params)   Check wether an object can be read by current user.
- * @method static array cancreate(mixed ...$params) Check wether an object can be created.
- * @method static array canupdate(mixed ...$params) Check wether an object can be updated.
- * @method static array candelete(mixed ...$params) Check wether an object can be deleted.
- * @method static array canclone(mixed ...$params)  Check wether an object can be cloned.
+ * 1) Deprecated `can...()` compatibility guards:
+ * New code must declare the corresponding rules in getOperationPolicies().
+ * @method static array canread(mixed ...$params)   Legacy READ guard. Deprecated: declare EQ_R_READ in getOperationPolicies().
+ * @method static array cancreate(mixed ...$params) Legacy CREATE guard. Deprecated: declare EQ_R_CREATE in getOperationPolicies().
+ * @method static array canupdate(mixed ...$params) Legacy UPDATE guard. Deprecated: declare EQ_R_UPDATE in getOperationPolicies().
+ * @method static array candelete(mixed ...$params) Legacy DELETE guard. Deprecated: declare EQ_R_DELETE in getOperationPolicies().
+ * @method static array canclone(mixed ...$params)  Legacy clone guard. Deprecated: declare EQ_R_READ for the source, and EQ_R_CREATE plus EQ_R_UPDATE for the target class, in getOperationPolicies().
  *
  * 2) `on...()` methods - event handlers:
  * @method static array onchange(mixed ...$params)      Hook invoked by UI for single object values change. Returns an associative array mapping fields with new (virtual) values to be set in UI (not saved yet).
- * @method static void oncreate(mixed ...$params)       Hook invoked AFTER object creation for performing object-specific additional operations.
+ * @method static void oncreate(mixed ...$params)       Hook invoked AFTER object creation, including creation in the draft state.
+ * @method static void onaftercreate(mixed ...$params)  Hook invoked AFTER oncreate.
+ *                                                       An update without an explicit state from either creation hook can instantiate a draft; prefer write(), or read and preserve the current state when update callbacks are required.
+ * @method static void onafterinstantiate(mixed ...$params) Hook invoked after an object reaches the instance state, including during direct creation.
  * @method static void onbeforeupdate(mixed ...$params) Hook invoked BEFORE object update for performing object-specific additional operations.
  * @method static void onupdate(mixed ...$params)       Alias of onbeforeupdate.
  * @method static void onafterupdate(mixed ...$params)  Hook invoked AFTER object update for performing object-specific additional operations.
@@ -99,8 +103,7 @@ class Model implements \ArrayAccess, \Iterator {
             $constants = $called_class::constants();
             foreach($constants as $name) {
                 if(\config\defined($name) && !defined($name)) {
-                    $value = \config\constant($name);
-                    \config\export($name, $value);
+                    \config\export($name);
                 }
                 if(!defined($name)) {
                     throw new \Exception("Requested constant {$name} is missing from configuration", EQ_ERROR_INVALID_CONFIG);
@@ -110,7 +113,6 @@ class Model implements \ArrayAccess, \Iterator {
 
         // set fields to default values
         $this->setDefaults($values);
-
     }
 
     private function buildSchema() {
@@ -162,7 +164,7 @@ class Model implements \ArrayAccess, \Iterator {
                     // either a php function (or a function from the global scope) or a closure object
                     if(is_object($defaults[$field])) {
                         // default is a closure
-                        $this->values[$field] = $defaults[$field]();
+                        $this->values[$field] = $defaults[$field]($values);
                     }
                     else {
                         // do not call since there is an ambiguity with scalar (e.g. 'time')
@@ -211,11 +213,9 @@ class Model implements \ArrayAccess, \Iterator {
         return $this->values;
     }
 
-
     /**
      * Magic properties
      */
-
     public function __get($field) {
         return $this->values[$field];
     }
@@ -224,11 +224,9 @@ class Model implements \ArrayAccess, \Iterator {
         $this->values[$field] = $value;
     }
 
-
     /**
      * ArrayAccess methods
      */
-
     public function offsetSet($field, $value): void {
         if (!is_null($field)) {
             $this->values[$field] = $value;
@@ -246,11 +244,7 @@ class Model implements \ArrayAccess, \Iterator {
         }
     }
 
-    /**
-     * @return mixed
-     * #[\ReturnTypeWillChange]
-     */
-    public function offsetGet($field)/*: mixed*/ {
+    public function offsetGet($field): mixed {
         /*
         // #todo
         if(!isset($this->schema[$field])) {
@@ -263,20 +257,14 @@ class Model implements \ArrayAccess, \Iterator {
         return isset($this->values[$field]) ? $this->values[$field] : null;
     }
 
-
     /**
      * Iterator methods
      */
-
     public function rewind(): void {
         reset($this->values);
     }
 
-    /**
-     * @return mixed
-     * #[\ReturnTypeWillChange]
-     */
-    public function current()/*: mixed*/ {
+    public function current(): mixed {
         return current($this->values);
     }
 
@@ -293,7 +281,6 @@ class Model implements \ArrayAccess, \Iterator {
         $res = ($key !== null && $key !== false);
         return $res;
     }
-
 
     /**
      * Returns a list of constant names that the entity expects to be available.
@@ -317,24 +304,40 @@ class Model implements \ArrayAccess, \Iterator {
                 'type'              => 'integer',
                 'readonly'          => true
             ],
+            'model' => [
+                'type'              => 'string',
+                'usage'             => 'text/plain:200',
+                'readonly'          => true,
+                'default'           => static::getModelScope() ?? static::getModelClass()
+            ],
             'creator' => [
                 'type'              => 'many2one',
                 'foreign_object'    => 'core\User',
-                'default'           => QN_ROOT_USER_ID
+                'default'           => EQ_ROOT_USER_ID
             ],
             'created' => [
                 'type'              => 'datetime',
-                'default'           => function() { return time(); },
+                'default'           => fn() => time(),
                 'readonly'          => true
             ],
             'modifier' => [
                 'type'              => 'many2one',
                 'foreign_object'    => 'core\User',
-                'default'           => QN_ROOT_USER_ID
+                'default'           => EQ_ROOT_USER_ID
             ],
             'modified' => [
                 'type'              => 'datetime',
-                'default'           => function() { return time(); },
+                'default'           => fn() => time(),
+                'readonly'          => true
+            ],
+            // date and token of the exclusive object lock, when any
+            'locked' => [
+                'type'              => 'datetime',
+                'readonly'          => true
+            ],
+            'lock' => [
+                'type'              => 'string',
+                'usage'             => 'text/plain:16',
                 'readonly'          => true
             ],
             // #memo - when set to true, modifier points to the user who deleted the object and modified is the time of the deletion
@@ -345,6 +348,7 @@ class Model implements \ArrayAccess, \Iterator {
             // system related state of the object
             'state' => [
                 'type'              => 'string',
+                'usage'             => 'text/plain:25',
                 'selection'         => ['draft', 'instance', 'archive'],
                 'default'           => 'instance'
             ]
@@ -359,7 +363,50 @@ class Model implements \ArrayAccess, \Iterator {
      * @return string
      */
     public static function getType() {
-        return get_called_class();
+        return static::class;
+    }
+
+    /**
+     * Returns the canonical model class stored in the `model` field.
+     * This is the source of truth for persistent model identity, including for virtual classes,
+     * and, unlike `getModelScope()`, it never returns null.
+     */
+    public static function getModelClass(): string {
+        return static::class;
+    }
+
+    /**
+     * Converts a model class name to its conventional SQL identifier.
+     */
+    final public static function getSlug(?string $class=null): string {
+        return strtolower(str_replace('\\', '_', $class ?? static::class));
+    }
+
+    /**
+     * Returns the model discriminator used to scope ORM operations.
+     *
+     * The discriminator corresponds to the value stored in the `model` field and is used to distinguish concrete models sharing the same table.
+     * A model defining a new storage table has no discriminator scope and therefore operates on the full underlying table.
+     * Child entities sharing that table are scoped to records whose `model` value matches their discriminator.
+     * Child classes may override this method to reuse another model discriminator or to disable model filtering by returning null.
+     *
+     * @return string|null Fully qualified model class used as discriminator, or null when no model restriction applies.
+     */
+    public static function getModelScope(): ?string {
+        $parent = get_parent_class(static::class);
+
+        // first entity of hierarchy: full table
+        if(!$parent || $parent === __CLASS__) {
+            return null;
+        }
+
+        // first entity using a distinct storage table: full table
+        if(static::getModelTable() !== $parent::getModelTable()) {
+            return null;
+        }
+
+        // sub-type: only own records
+        return static::class;
     }
 
     /**
@@ -367,7 +414,7 @@ class Model implements \ArrayAccess, \Iterator {
      * This method is meant to be overridden by children classes to define their own name.
      *
      * @access public
-     * @return array
+     * @return string
      */
     public static function getName() {
         return 'Model';
@@ -387,7 +434,7 @@ class Model implements \ArrayAccess, \Iterator {
      * This method is meant to be overridden by children classes.
      *
      * @access public
-     * @return array
+     * @return string
      */
     public static function getDescription() {
         return 'Interface for model definition classes.';
@@ -498,7 +545,7 @@ class Model implements \ArrayAccess, \Iterator {
     }
 
     /**
-     * Returns the associative array mapping policies names with related descriptors.
+     * Returns the associative array mapping names of available policies for current entity with related descriptors.
      * This method is meant to be overridden by children classes.
      *
      * A policy descriptor contains a description and a pointer to the policy handler (method).
@@ -523,6 +570,74 @@ class Model implements \ArrayAccess, \Iterator {
      *
      */
     public static function getActions() {
+        return [];
+    }
+
+    /**
+     * Returns the associative array mapping generic Collection operations with the policy rules that must be complied with.
+     * This method is meant to be overridden by children classes.
+     *
+     * Operation policies are used to condition generic CRUD operations according to contextual or transversal rules.
+     * They do not define the structural CRUD surface of the entity: this is the responsibility of getCapabilities().
+     * Global capability rules do not grant permissions to users or groups: this remains the responsibility of ACLs, roles and
+     * AccessController. Contextual capability rules may define explicit structural exceptions that are allowed before ACLs.
+     *
+     * Operation policies are evaluated after capabilities and ACLs. Generic Collection CRUD operations use them
+     * for CREATE, READ, UPDATE, and DELETE; cloning additionally uses READ on the source and CREATE plus UPDATE
+     * on the target class.
+     * Deprecated `can...()` guards may still run afterwards for backward compatibility.
+     *
+     * Each operation must be indexed by EQ_R_CREATE, EQ_R_READ, EQ_R_UPDATE, or EQ_R_DELETE.
+     * Each operation maps to a set of scopes.
+     *
+     * The "*" scope defines the default rule for the whole operation.
+     *
+     * For READ and UPDATE operations, field names may be used as scopes.
+     * Field-scoped rules apply only when the related field is involved in the operation.
+     *
+     * A scope rule can be:
+     *
+     * - true: the scope is allowed without additional policy at this level;
+     * - false: the scope is denied;
+     * - an array of policy names declared by getPolicies(): the scope is allowed only if all listed policies are satisfied.
+     *
+     * Field-scoped rules do not expose fields by themselves.
+     * They only restrict fields that are already exposed by capabilities, ACLs and field descriptors.
+     *
+     * If a field has no explicit rule, it inherits the "*" rule.
+     * If "*" is false, fields are denied by default unless they define their own explicit rule.
+     * Cloning evaluates EQ_R_READ on the source objects, then EQ_R_CREATE and EQ_R_UPDATE on the target class.
+     *
+     * Operation policy map example:
+     *
+     *  EQ_R_UPDATE => [
+     *      '*' => [
+     *          'same_organization'
+     *      ],
+     *
+     *      'name' => true,
+     *
+     *      'description' => [
+     *          'editable_state'
+     *      ],
+     *
+     *      'amount' => [
+     *          'accounting_period_open',
+     *          'not_posted'
+     *      ],
+     *
+     *      'internal_reference' => false
+     *  ],
+     *
+     *  EQ_R_DELETE => [
+     *      '*' => [
+     *          'same_organization',
+     *          'deletable_state'
+     *      ]
+     *  ]
+     *
+     */
+    public static function getOperationPolicies() {
         return [];
     }
 
@@ -575,7 +690,7 @@ class Model implements \ArrayAccess, \Iterator {
      * This method can be overridden to define a more precise set of unique constraints (i.e when keys are formed of several fields).
      *
      */
-    public function getUnique() {
+    public function getUniques(): array {
         $uniques = [];
         foreach($this->schema as $field => $definition) {
             if(isset($definition['unique']) && $definition['unique']) {
@@ -583,6 +698,13 @@ class Model implements \ArrayAccess, \Iterator {
             }
         }
         return $uniques;
+    }
+
+    /**
+     * @deprecated Use getUniques() instead.
+     */
+    public function getUnique() {
+        return static::getUniques();
     }
 
     /**
@@ -603,45 +725,96 @@ class Model implements \ArrayAccess, \Iterator {
         return [];
     }
 
-    public static function getIsSystem(): bool {
-        return false;
+    /**
+     * Checks whether the entity has a given flag.
+     */
+    public static function hasFlag(int $flag): bool {
+        return ((static::getFlags() & $flag) === $flag);
     }
 
-    public static function getCapabilities(): array {
-        if(static::getIsSystem()) {
-            return [
-                EQ_R_CREATE => false,
-                EQ_R_UPDATE => false,
-                EQ_R_DELETE => false
-            ];
-        }
+    /**
+     * Checks whether the entity is abstract according to its PHP declaration.
+     */
+    final public static function isAbstract(): bool {
+        return (new \ReflectionClass(static::class))->isAbstract();
+    }
 
-        return [
+    public static function getFlags(): int {
+        return 0;
+    }
+
+    /**
+     * Returns the structural operation capabilities exposed by the entity.
+     *
+     * @deprecated Do not introduce new overrides. Declare new CREATE, READ, UPDATE, and DELETE rules through
+     *             getOperationPolicies() and named policies through getPolicies(). Existing overrides must remain
+     *             until every capability caller, including draft and instantiate flows, supports operation policies.
+     */
+    public static function getCapabilities(): array {
+        $capabilities = [
             EQ_R_CREATE => true,
             EQ_R_READ   => true,
             EQ_R_UPDATE => true,
             EQ_R_DELETE => true,
             EQ_R_MANAGE => true
         ];
+
+        // default capability for system entities : read-only + creation through ORM only
+        if(static::hasFlag(EQ_FLAG_SYSTEM)) {
+            $capabilities[EQ_R_CREATE] = false;
+            $capabilities[EQ_R_READ]   = true;
+            $capabilities[EQ_R_UPDATE] = false;
+            $capabilities[EQ_R_DELETE] = false;
+            $capabilities[EQ_R_MANAGE] = false;
+        }
+
+        return $capabilities;
+    }
+
+
+    /**
+     * Returns the DB table used for storing objects of the current class.
+     *
+     * By default, models share the table of the first class inheriting directly
+     * from Model. An abstract parent defines a new storage boundary: its first
+     * concrete descendant uses its own table. A child class may also override
+     * this method to define an explicit storage boundary.
+     *
+     * @return string
+     */
+    public static function getModelTable() /*: string*/ {
+
+        $entity = static::class;
+
+        while(true) {
+
+            $parent = get_parent_class($entity);
+
+            // first entity directly inheriting from root Model
+            if(!$parent || $parent === __CLASS__) {
+                break;
+            }
+
+            // first concrete entity below an abstract parent
+            if($parent::isAbstract()) {
+                break;
+            }
+
+            $entity = $parent;
+        }
+
+        return static::getSlug($entity);
     }
 
     /**
-     * Return the name of the DB table to be used for storing objects of current class.
-     * This method can be overridden by children classes to allow polymorphism at class level.
+     * Returns the DB table used for storing objects of the current class.
      *
-     * @return string   Returns the name of the SQL table relating the the entity.
+     * @deprecated Use static::getModelTable() instead.
+     *
+     * @return string
      */
     public function getTable() {
-        $parent = get_parent_class($this);
-        $entity = get_class($this);
-
-        // class uses its parent class name, unless it directly inherits from root Model class (equal\orm\Model)
-        while($parent != __CLASS__) {
-            $entity = $parent;
-            $parent = get_parent_class($parent);
-        }
-
-        return strtolower(str_replace('\\', '_', $entity));
+        return static::getModelTable();
     }
 
     /**
@@ -659,7 +832,8 @@ class Model implements \ArrayAccess, \Iterator {
                 return call_user_func_array([$collection, $name], $arguments);
             }
             else {
-                throw new \Exception("call to non-existing (or non-accessible) method `$name` on Collection class", QN_ERROR_INVALID_PARAM);
+                trigger_error("ORM::call to non-existing (or non-accessible) method `$name` on Collection class", EQ_REPORT_ERROR);
+                throw new \Exception("unknown_method", EQ_ERROR_INVALID_PARAM);
             }
         }
         return null;

@@ -1,7 +1,7 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU GPL 3 license <http://www.gnu.org/licenses/>
 */
@@ -10,6 +10,10 @@ namespace core;
 use equal\orm\Model;
 
 class Group extends Model {
+
+    public static function getFlags(): int {
+        return EQ_FLAG_SYSTEM;
+    }
 
     public static function getColumns() {
         return [
@@ -43,6 +47,28 @@ class Group extends Model {
                 'type'              => 'one2many',
                 'foreign_object'    => 'core\Permission',
                 'foreign_field'     => 'group_id'
+            ]
+        ];
+    }
+
+    public static function getCapabilities(): array {
+        return [
+            EQ_R_CREATE => [
+                'root' => true
+            ],
+
+            EQ_R_READ   => true,
+
+            EQ_R_UPDATE => [
+                'root' => true
+            ],
+
+            EQ_R_DELETE => [
+                'root' => true
+            ],
+
+            EQ_R_MANAGE => [
+                'root' => true
             ]
         ];
     }

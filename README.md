@@ -1,5 +1,7 @@
 eQual is a complete open-source low-code web-based framework, designed to efficiently create and manage **modern softwares** that can **adapt to any Application Logic**.
 
+> eQual is not just about generating APIs from models. It is about making recurring application complexity explicit, structured, self-descriptive and reusable.
+
 "Not everyone can be a fullstack developer, but with eQual, anyone can develop like one": Developing an application from end to end is extremely complex and requires a wide range of skills that few people possess on their own. eQual's mission is to **enable any developer to create production-ready applications** by helping them compensate for the aspects they are less proficient in.
 
 ⭐ Before reaching the moon, we need stars: if you find eQual useful, nice, or simply relevant, please consider <a href="#">giving us a star on GitHub</a>! Your support encourages us and will help making eQual the most powerful framework ever.
@@ -30,18 +32,46 @@ eQual is a complete open-source low-code web-based framework, designed to effici
 </p>
 
 
-eQual offers a native Low-Code approach, based on the definition of the application logic and components (rather than on code or the language used).
+eQual offers a native Low-Code approach, based on the definition of the application logic and components (rather than on code or the language used). 
 
-Data is modeled via entities, to which a large part of the application logic is associated (workflow, roles, events, actions, policies), which are manipulated by the ORM, with which it is possible to interact using CQRS controllers.
+Data is modeled via entities, to which a large part of the application logic is associated (workflow, roles, events, actions, policies), which are manipulated by the ORM, with which it is possible to interact using CQRS controllers. 
 
-In turn, the Controllers can be invoked via an API.
+In turn, the Controllers can be invoked via an API. 
 
-eQual offers tools that allow the visual consultation and editing of the different components, in turn in the form of relational diagrams, and entity, workflow, view, menu, and translation editors.
+eQual offers tools that allow the visual consultation and editing of the different components, in turn in the form of relational diagrams, and entity, workflow, view, menu, and translation editors. 
 
-It also has a rendering engine that allows views and menus to be assembled in order to define a complete application.
+It also has a rendering engine that allows views and menus to be assembled in order to define a complete application. 
 
 This mechanism enables eQual to generate an application without writing a single line of code, providing both a user interface and an API that can be connected to any external service.
 
+
+## Vision
+
+As applications grow, frameworks naturally tend to accumulate features, dependencies and assumptions. What starts as a convenient common foundation can progressively become harder to understand, reuse extend, or contribute to without knowing the whole system. 
+
+eQual's vision is to keep the benefits of an integrated framework while avoiding unnecessary coupling: recurring technical concerns should be clearly separated, built around well-defined responsibilities, and made reusable beyond the framework itself. 
+
+eQual aims to evolve toward a modular architecture in which reusable building blocks can be used either as part of the complete framework or independently. 
+
+The goal is not to split the project into a large collection of repositories, but to clearly separate concerns and dependencies. Generic components should progressively be isolated into a dedicated `equal-lib` repository, while the main `equal` repository remains the application framework built on top of those components. 
+
+A component should be defined by its architectural boundaries rather than by its Git repository. Components such as HTTP handling, database access, caching, filesystem access, logging, or other generic services should remain focused, documented, testable, and independent from the framework whenever possible. 
+
+The dependency direction should remain simple:
+
+```
+equal
+  ↓
+equal-lib
+```
+
+`equal-lib` must not depend on the eQual framework. This makes its components reusable in standalone PHP projects while allowing eQual itself to rely on the same public building blocks. 
+
+Interfaces and contracts are central to this approach. Components should depend on stable abstractions rather than on specific implementations, allowing alternative implementations to coexist and be contributed independently. 
+
+This architecture is also intended to make community participation easier. Contributors should be able to start with a very focused change — documentation, tests, a component improvement, an adapter, or a new implementation — without first having to understand the entire framework. More experienced contributors can progressively participate in contracts, architecture, and core framework development. 
+
+This is a progressive architectural direction rather than a description of the current implementation. Existing features and APIs are expected to evolve incrementally toward these boundaries while preserving compatibility whenever possible. 
 
 
 ## Features
@@ -122,7 +152,7 @@ For a comprehensive documentation that includes examples and step-by-step instru
 ## Requirements
 eQual requires the following environment:
 
-* **PHP 8+** with extensions (opcache, zip, tidy, ...)
+* **PHP 8.3+** with extensions (opcache, zip, tidy, ...)
 * **Apache 2+** or **Nginx**
 * **SQL:2011** compatible DBMS (SQLite, MariaDB Server, Microsoft SQL Server, Oracle MySQL)
 
@@ -152,7 +182,7 @@ If you'd like to contribute, please kindly read our [Contributing Guide](https:/
 
 ## Stats
 
-![Alt](https://repobeats.axiom.co/api/embed/5f9dfe02bd01e5a3d95b1e2ffde811c02f169000.svg "Repobeats Analytics")
+![Alt](https://repobeats.axiom.co/api/embed/3229db563e016e9a22d37b0bd1a915017468eb3f.svg "Repobeats Analytics")
 
 ## Questions & Support
 

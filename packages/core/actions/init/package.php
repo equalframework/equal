@@ -1,88 +1,88 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cedric FRANCOYS
     License: GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
+
 use equal\db\DBConnector;
 
 // get listing of existing packages
 $packages = eQual::run('get', 'config_packages');
 
-list($params, $providers) = eQual::announce([
+[$params, $providers] = eQual::announce([
     'description'   => 'Initialize a package by populating the database with tables mapping the entities defined in the given package and its dependencies.',
     'params'        => [
         'package' => [
-            'description'   => 'Package that must be initialized.',
             'type'          => 'string',
             'usage'         => 'orm/package',
+            'description'   => 'Package that must be initialized.',
             'required'      => true
         ],
         'cascade' => [
-            'description'   => 'Request cascade initialization of the dependencies.',
             'type'          => 'boolean',
+            'description'   => 'Request cascade initialization of the dependencies.',
             'default'       => true
         ],
         'force' => [
-            'description'   => 'Request initialization even if package has already been initialized.',
             'type'          => 'boolean',
+            'description'   => 'Request initialization even if package has already been initialized.',
             'default'       => false
         ],
         'force_cascade' => [
-            'description'   => 'Force initialization for dependencies as well.',
             'type'          => 'boolean',
+            'description'   => 'Force initialization for dependencies as well.',
             'default'       => false
         ],
         'import' => [
+            'type'          => 'boolean',
             'description'   => 'Request importing initial data.',
-            'help'          => 'No default is set in announcement since default value depends on previous initialization and `force` param.',
-            'type'          => 'boolean'
+            'help'          => 'No default is set in announcement since default value depends on previous initialization and `force` param.'
         ],
         'import_cascade' => [
-            'description'   => 'Import initial data for dependencies as well.',
             'type'          => 'boolean',
+            'description'   => 'Import initial data for dependencies as well.',
             'default'       => true
         ],
         'demo' => [
-            'description'   => 'Request importing demo data.',
             'type'          => 'boolean',
+            'description'   => 'Request importing demo data.',
             'default'       => false
         ],
         'test' => [
-            'description'   => 'Request importing data intended for testing.',
             'type'          => 'boolean',
+            'description'   => 'Request importing data intended for testing.',
             'default'       => false
         ],
         'composer' => [
-            'description'   => 'Request initialization of composer dependencies (`/vendor`).',
             'type'          => 'boolean',
+            'description'   => 'Request initialization of composer dependencies (`/vendor`).',
             'default'       => true
         ],
         'ignore_platform' => [
-            'description' => 'Ignore platform-related constraints (PHP, extensions, OS) in operations where applicable.',
-            'type'        => 'boolean',
-            'default'     => false
+            'type'          => 'boolean',
+            'description'   => 'Ignore platform-related constraints (PHP, extensions, OS) in operations where applicable.',
+            'default'       => false
         ],
         'root' => [
-            'description'   => 'Mark the script as top-level or as a sub-call (for recursion).',
             'type'          => 'boolean',
+            'description'   => 'Mark the script as top-level or as a sub-call (for recursion).',
             'default'       => true
         ]
     ],
-    'constants'     => ['DEFAULT_LANG', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_DBMS'],
-    'providers'     => ['context', 'orm'],
     'access'        => [
         'visibility'    => 'protected',
         'groups'        => ['admins']
-    ]
+    ],
+    'constants'     => ['DEFAULT_LANG', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_DBMS'],
+    'providers'     => ['context']
 ]);
 
 /**
- * @var \equal\php\Context          $context
- * @var \equal\orm\ObjectManager    $orm
+ * @var \equal\php\Context $context
  */
-['context' => $context, 'orm' => $orm] = $providers;
+['context' => $context] = $providers;
 
 /**
  * Methods
@@ -154,6 +154,36 @@ else {
         if(file_exists(EQ_BASEDIR.'/composer.json')) {
             $json = file_get_contents(EQ_BASEDIR.'/composer.json');
             $map_composer_original = json_decode($json, true);
+        }
+    }
+
+    // 0) If a `packages` folder exists, copy its content to /packages/
+    // This allows a package to override or extend files from another package during initialization.
+    // Example:
+    //   /packages/{custom}/init/packages/sale/classes/...
+    // copied to:
+    //   /packages/sale/classes/...
+    $packages_folder = EQ_BASEDIR."/packages/{$params['package']}/init/packages";
+    if(file_exists($packages_folder) && is_dir($packages_folder)) {
+        $target_folder = EQ_BASEDIR . "/packages";
+        $output = [];
+        $result_code = 0;
+        exec(
+            'cp -r ' . escapeshellarg($packages_folder . '/.') . ' ' . escapeshellarg($target_folder) . ' 2>&1',
+            $output,
+            $result_code
+        );
+
+        if($result_code !== 0) {
+            trigger_error("PHP::Unable to copy package overlays from {$packages_folder} to {$target_folder}: " . implode("\n", $output), EQ_REPORT_WARNING);
+            throw new Exception('failed_init_package_files_copy', EQ_ERROR_UNKNOWN);
+        }
+
+        // prevent loading of obsolete files for impacted classes
+        clearstatcache(true);
+
+        if(function_exists('opcache_reset')) {
+            @opcache_reset();
         }
     }
 
@@ -284,7 +314,22 @@ else {
     $assets_folder = EQ_BASEDIR."/packages/{$params['package']}/init/assets";
     if(file_exists($assets_folder) && is_dir($assets_folder)) {
         $target_folder = EQ_BASEDIR . "/public/assets/";
-        exec("cp -r $assets_folder/* $target_folder");
+        if(!is_dir($target_folder) && !mkdir($target_folder, 0777, true) && !is_dir($target_folder)) {
+            throw new Exception('failed_init_package_files_copy', EQ_ERROR_UNKNOWN);
+        }
+
+        $output = [];
+        $result_code = 0;
+        exec(
+            'cp -r ' . escapeshellarg($assets_folder) . '/* ' . escapeshellarg($target_folder) . ' 2>&1',
+            $output,
+            $result_code
+        );
+
+        if($result_code !== 0) {
+            trigger_error("PHP::Unable to copy assets from {$assets_folder} to {$target_folder}: " . implode("\n", $output), EQ_REPORT_WARNING);
+            throw new Exception('failed_init_package_files_copy', EQ_ERROR_UNKNOWN);
+        }
     }
 
     // 3 quat) If a `lib` folder exists, copy its content to /lib/
@@ -292,6 +337,18 @@ else {
     if(file_exists($lib_folder) && is_dir($lib_folder)) {
         $target_folder = EQ_BASEDIR . "/lib/";
         exec("cp -r $lib_folder/* $target_folder");
+    }
+
+    // 3 quinquies) If a `packages` folder exists, copy its content to /packages/
+    // This allows a package to override or extend files from another package during initialization.
+    // Example:
+    //   /packages/lathus/init/packages/sale/classes/...
+    // copied to:
+    //   /packages/sale/classes/...
+    $packages_folder = EQ_BASEDIR."/packages/{$params['package']}/init/packages";
+    if(file_exists($packages_folder) && is_dir($packages_folder)) {
+        $target_folder = EQ_BASEDIR . "/packages";
+        exec("cp -r " . escapeshellarg($packages_folder) . "/. " . escapeshellarg($target_folder));
     }
 
     // 4) Export the compiled apps to related public folders
@@ -350,104 +407,14 @@ else {
         file_put_contents(EQ_BASEDIR.'/composer.json', json_encode($map_composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
-    // 5 bis) External binaries dependencies if any
-    // #memo - when inside a containerized environment, restarting the instance will not persist installed binaries, since they are not part of the Docker image.
+    // 5 bis) External binary dependencies, if any
     if(isset($package_manifest['requires_bin']) && is_array($package_manifest['requires_bin'])) {
-
-        $os = strtolower(PHP_OS_FAMILY);
         foreach($package_manifest['requires_bin'] as $bin => $meta) {
             try {
-                $check_cmd = $meta['check'] ?? "$bin --version";
-
-                $output = [];
-                exec($check_cmd . ' 2>&1', $output, $result_code);
-
-                // binary not present yet or returns an error code
-                if($result_code !== 0) {
-
-                    $binary_package_name = $meta['package']['generic'] ?? $bin;
-
-                    $linux_flavour = null;
-                    if($os === 'linux' && file_exists('/etc/os-release')) {
-                        $os_release = file_get_contents('/etc/os-release');
-                        if(preg_match('/^ID=(.+)$/m', $os_release, $m)) {
-                            $linux_flavour = trim(str_replace('"', '', $m[1]));
-                        }
-                    }
-
-                    if($os === 'linux') {
-                        if(isset($meta['package'][$linux_flavour])) {
-                            $binary_package_name = $meta['package'][$linux_flavour];
-                        }
-                        switch($linux_flavour) {
-                            case 'centos':
-                            case 'rhel':
-                            case 'redhat':
-                                $install_cmd = "yum install -y $binary_package_name";
-                                break;
-                            case 'fedora':
-                                $install_cmd = "dnf install -y $binary_package_name";
-                                break;
-                            case 'debian':
-                            case 'ubuntu':
-                                $install_cmd = "apt-get update && apt-get install -y $binary_package_name";
-                                break;
-                            default:
-                                $install_cmd = '';
-                        }
-                    }
-                    elseif($os === 'darwin') {
-                        if(isset($meta['package']['macos'])) {
-                            $binary_package_name = $meta['package']['macos'];
-                        }
-                        $install_cmd = "brew install $binary_package_name";
-                    }
-                    elseif($os === 'windows') {
-                        if(isset($meta['package']['windows'])) {
-                            $binary_package_name = $meta['package']['windows'];
-                        }
-                        $install_cmd = "choco install $binary_package_name -y";
-                    }
-                    else {
-                        throw new Exception('unsupported_os_for_binary', EQ_ERROR_UNKNOWN);
-                    }
-
-                    if(strlen($install_cmd) > 0) {
-                        system($install_cmd, $result_code);
-
-                        if($result_code !== 0) {
-                            throw new Exception('install_error_for_binary', EQ_ERROR_UNKNOWN);
-                        }
-                    }
-
-                    $output = [];
-
-                    ob_start();
-                    exec($check_cmd . ' 2>&1', $output, $result_code);
-                    ob_end_clean();
-
-                    if($result_code !== 0) {
-                        throw new Exception('binary_missing_after_install', EQ_ERROR_UNKNOWN);
-                    }
-
-                    // optional - copy binary to `/opt/bin` for persistency, if present
-                    $opt_bin_dir = '/opt/bin';
-                    if(file_exists($opt_bin_dir) && is_dir($opt_bin_dir)) {
-                        $whereis = [];
-                        exec("command -v $bin 2>/dev/null", $whereis);
-                        if(!empty($whereis[0])) {
-                            $src = trim($whereis[0]);
-                            $dst = "$opt_bin_dir/$bin";
-                            if($src !== $dst) {
-                                if(file_exists($dst)) {
-                                    unlink($dst);
-                                }
-                                copy($src, $dst);
-                            }
-                            chmod($dst, 0755);
-                        }
-                    }
-                }
+                eQual::run('do', 'init_package_binary', [
+                    'binary'        => $bin,
+                    'configuration' => $meta
+                ]);
             }
             catch(Exception $e) {
                 // do not interrupt package init, but report error
@@ -480,7 +447,7 @@ else {
 
     /**
      * The list of installed package is maintained in the file /log/packages.json.
-     * It is stored as an associative array mapping package names with the latest moment they were initialized.
+     * It is stored as an associative array mapping package names with their last import timestamp.
      */
     $packages = [];
 
@@ -489,12 +456,16 @@ else {
         $packages = json_decode($json, true);
     }
 
-    $packages[$params['package']] = date('c');
+    if(!isset($packages[$params['package']]) || $params['import']) {
+        $packages[$params['package']] = date('c');
+    }
+
     file_put_contents(EQ_BASEDIR."/log/packages.json", json_encode($packages, JSON_PRETTY_PRINT));
 
     // if script is running at top-level, it must run composer to install vendor dependencies
     if($params['root'] && $params['composer']) {
 
+        $map_composer_current = null;
         if(file_exists(EQ_BASEDIR.'/composer.json')) {
             $json = file_get_contents(EQ_BASEDIR.'/composer.json');
             $map_composer_current = json_decode($json, true);
@@ -515,6 +486,11 @@ else {
     }
 }
 
-$context->httpResponse()
-        ->status(201)
-        ->send();
+$result = [
+    $params['package'] => $is_package_initialized && $params['force'] ? 'updated' : 'initialized'
+];
+
+$context
+    ->httpResponse()
+    ->body($result)
+    ->send();

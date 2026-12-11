@@ -1,36 +1,47 @@
 <?php
 /*
     This file is part of the eQual framework <http://www.github.com/equalframework/equal>
-    Some Rights Reserved, eQual framework, 2010-2024
+    Some Rights Reserved, eQual framework, 2010-2026
     Original author(s): Cédric FRANCOYS
     Licensed under GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
 
 // announce script and fetch parameters values
-list($params, $providers) = eQual::announce([
-    'description'	=>	"Decrypts given cipher using private cipher key.",
-    'params' 		=>	[
-        'value' =>  [
-            'description'   => 'Cipher to decrypt.',
+[$params, $providers] = eQual::announce([
+    'description'   => "Decrypts given cipher using private cipher key.",
+    'params'        => [
+        'value' => [
             'type'          => 'string',
             'required'      => true
+        ],
+        'legacy' => [
+            'description'   => 'Use the legacy OpenSSL decryption scheme.',
+            'type'          => 'boolean',
+            'default'       => false
         ]
     ],
+    'access'        => [
+        'visibility'    => 'private'
+    ],
     'response'      => [
-        'content-type'      => 'application/json',
-        'charset'           => 'utf-8',
-        'accept-origin'     => '*'
+        'content-type'  => 'application/json',
+        'charset'       => 'utf-8',
+        'accept-origin' => '*'
     ],
     'providers'     => ['context']
 ]);
 
 
 // initalise local vars with inputs
-list($context) = [ $providers['context'] ];
+/**
+ * @var \equal\php\Context $context
+ */
+['context' => $context] = $providers;
 
-$result = config\decrypt($params['value']);
+$result = config\decrypt($params['value'], $params['legacy']);
 
-$context->httpResponse()
-        ->body(['result' => $result])
-        ->status(204)
-        ->send();
+$context
+    ->httpResponse()
+    ->body(['result' => $result])
+    ->status(204)
+    ->send();
