@@ -31,6 +31,9 @@ class DataAdapterProviderJson implements AdapterProvider {
         'email' => [
             'default'       => 'equal\data\adapt\adapters\json\DataAdapterJsonText'
         ],
+        'password' => [
+            'default'       => 'equal\data\adapt\adapters\json\DataAdapterJsonText'
+        ],
         'secret' => [
             'default'       => 'equal\data\adapt\adapters\json\DataAdapterJsonText'
         ],

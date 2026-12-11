@@ -70,7 +70,7 @@ class DataAdapterTxtText implements DataAdapter {
             if(!($usage instanceof Usage)) {
                 $usage = UsageFactory::create((string) $usage);
             }
-            if($usage->getType() === 'secret') {
+            if(in_array($usage->getType(), ['password', 'secret'], true)) {
                 return '[redacted]';
             }
             if($usage->getType() === 'phone') {

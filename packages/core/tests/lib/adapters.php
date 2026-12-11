@@ -988,7 +988,7 @@ $tests = [
                 }
         ],
     '4124' => [
-            'description'   =>  'DataAdapter providers: secret usages use text adapters',
+            'description'   =>  'DataAdapter providers: password and secret usages use text adapters',
             'act'           =>  function () {
                     $providers = [
                         [new DataAdapterProviderJson(), DataAdapterJsonText::class],
@@ -999,8 +999,10 @@ $tests = [
                         [new DataAdapterProviderSqlSqlSrv(), DataAdapterSqlTextSqlSrv::class]
                     ];
                     foreach($providers as [$provider, $expected_class]) {
-                        if(!($provider->get('secret/private-key') instanceof $expected_class)) {
-                            return false;
+                        foreach(['password/nist', 'secret/private-key'] as $usage) {
+                            if(!($provider->get($usage) instanceof $expected_class)) {
+                                return false;
+                            }
                         }
                     }
                     return true;
@@ -1010,19 +1012,32 @@ $tests = [
                 }
         ],
     '4125' => [
-            'description'   =>  'Secret adapters: JSON and TXT inputs stay strings and outputs are redacted',
+            'description'   =>  'Password and secret adapters: JSON and TXT inputs stay strings and outputs are redacted',
             'act'           =>  function () {
                     $json_adapter = new DataAdapterJson();
                     $txt_adapter = new DataAdapterTxt();
                     return [
                         $json_adapter->adaptIn(' clear value ', 'secret/token'),
                         $txt_adapter->adaptIn(' clear value ', 'secret/api-key'),
+                        $json_adapter->adaptIn(' clear value ', 'password/nist'),
+                        $txt_adapter->adaptIn(' clear value ', 'password/enisa'),
                         $json_adapter->adaptOut('clear value', 'secret/token'),
-                        $txt_adapter->adaptOut('clear value', 'secret/api-key')
+                        $txt_adapter->adaptOut('clear value', 'secret/api-key'),
+                        $json_adapter->adaptOut('clear value', 'password/nist'),
+                        $txt_adapter->adaptOut('clear value', 'password/enisa')
                     ];
                 },
             'assert'        =>  function($result) {
-                    return ($result === [' clear value ', ' clear value ', '[redacted]', '[redacted]']);
+                    return ($result === [
+                        ' clear value ',
+                        ' clear value ',
+                        ' clear value ',
+                        ' clear value ',
+                        '[redacted]',
+                        '[redacted]',
+                        '[redacted]',
+                        '[redacted]'
+                    ]);
                 }
         ],
     '4126' => [
