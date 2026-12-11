@@ -471,7 +471,11 @@ namespace config {
                             function($and, $name) {
                                 $name = trim($name);
                                 if(!\defined($name)) {
+<<<<<<< HEAD
                                     throw new \RuntimeException('unknown_constant');
+=======
+                                    throw new \InvalidArgumentException("Unknown constant: $name");
+>>>>>>> 86c0d11f3af432602b85dcfbade83675d8ef6019
                                 }
                                 return $and & \constant($name);
                             },
