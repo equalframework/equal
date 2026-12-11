@@ -35,7 +35,7 @@ use equal\services\Container;
      CLI
              equal.run --get=test_hello
      HTTP
-             /?get=resiway_tests&id=1&test=2
+             /?get=model_read&entity=core\Group&ids[]=2&fields[]=id
      PHP
              run('get', 'utils_sql-schema', ['package'=>'core']);
 */
@@ -63,7 +63,7 @@ catch(Throwable $e) {
                 'bootstrap_failed' => ($prev !== null) ? $prev->getMessage() : $e->getMessage()
             ]
         ]
-    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     exit(1);
 }
 
@@ -199,7 +199,7 @@ try {
                 'ip'        => (string) $ip_address,
                 'headers'   => $request->getHeaders(true),
                 'body'      => $request->getBody()
-            ], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
         );
 
     if($route['operation']['name'] === 'core' && $route['operation']['type'] !== 'show') {
@@ -296,7 +296,7 @@ catch(Throwable $e) {
                 'headers'   => $request_headers,
                 'status'    => $http_status,
                 'error'     => eq_error_name($error_code) . ": " . $msg
-            ], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES),
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
             ($http_status < 500) ? EQ_REPORT_WARNING : EQ_REPORT_ERROR
         );
     }
