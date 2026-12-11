@@ -59,4 +59,17 @@ flush();
 */
 
 // parse requested operation and relay result to php://stdout
-include('../run.php');
+$runner = __DIR__.'/../run.php';
+if(!is_file($runner) || !is_readable($runner)) {
+    http_response_code(500);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+        'errors' => [
+            'INVALID_CONFIG' => [
+                'bootstrap_failed' => 'missing_run_file'
+            ]
+        ]
+    ]);
+    exit(1);
+}
+require $runner;

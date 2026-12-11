@@ -41,11 +41,32 @@ use equal\services\Container;
 */
 
 // Bootstrap the library holding system constants and functions definitions and autoload support.
-$bootstrap = dirname(__FILE__).'/eq.lib.php';
+try {
+    $bootstrap = __DIR__ . '/eq.lib.php';
 
-if( (include($bootstrap)) === false ) {
-    die('Great Scott! eQual lib is missing.');
+    if(!is_file($bootstrap)) {
+        throw new RuntimeException('missing_eq_lib');
+    }
+
+    require $bootstrap;
 }
+catch(Throwable $e) {
+    $prev = $e->getPrevious();
+    $status = http_response_code();
+    if($status === false || $status < 400) {
+        http_response_code(500);
+    }
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+        'errors' => [
+            'INVALID_CONFIG' => [
+                'bootstrap_failed' => ($prev !== null) ? $prev->getMessage() : $e->getMessage()
+            ]
+        ]
+    ]);
+    exit(1);
+}
+
 // remove PHP signature in prod
 if(constant('ENV_MODE') == 'production') {
     header_remove('x-powered-by');
@@ -122,7 +143,7 @@ try {
         }
         // if route cannot be resolved, raise a "UNKNOWN_OBJECT" exception (HTTP 404)
         if(!($route = $router->resolve($path, $method))) {
-            throw new Exception("Unknown route '$method':'$path'", EQ_ERROR_UNKNOWN_OBJECT);
+            throw new Exception('unknown_route', EQ_ERROR_UNKNOWN_OBJECT);
         }
         // fetch resolved parameters
         $params = $route['params'];
