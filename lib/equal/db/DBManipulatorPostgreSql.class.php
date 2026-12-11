@@ -53,11 +53,12 @@ final class DBManipulatorPostgreSql extends DBManipulator {
 
     public function connect($auto_select=true) {
         if(!function_exists('pg_connect')) {
-            throw new \Exception('missing_dependency', QN_ERROR_INVALID_CONFIG);
+            trigger_error('SQL::Missing mandatory driver (pgsql).', EQ_REPORT_ERROR);
+            throw new \Exception('missing_dependency', EQ_ERROR_INVALID_CONFIG);
         }
 
         if(!$this->canConnect()) {
-            trigger_error('SQL::DBMS host unreachable', QN_REPORT_ERROR);
+            trigger_error('SQL::DBMS host unreachable', EQ_REPORT_ERROR);
             return false;
         }
 
@@ -239,6 +240,11 @@ final class DBManipulatorPostgreSql extends DBManipulator {
             .' ('.implode(',', $escaped_columns).');';
     }
 
+    public function getQueryDropCompositeIndex($table_name, $columns) {
+        $index_name = $this->getIndexName($table_name, $columns);
+        return 'DROP INDEX IF EXISTS '.self::escapeIdentifier($index_name).';';
+    }
+
     public function getQueryAddUniqueConstraint($table_name, $columns) {
         $constraint_name = $this->getIndexName($table_name, $columns, 'uk');
         $escaped_columns = array_map(fn($column) => self::escapeIdentifier($column), $columns);
@@ -249,7 +255,8 @@ final class DBManipulatorPostgreSql extends DBManipulator {
 
     public function getQueryAddRecords($table, $fields, $values) {
         if(!is_array($fields) || !is_array($values)) {
-            throw new \Exception(__METHOD__.' : at least one parameter is missing', QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__.' : at least one parameter is missing', EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         $columns = array_map(fn($field) => self::escapeIdentifier($field), $fields);
@@ -269,10 +276,12 @@ final class DBManipulatorPostgreSql extends DBManipulator {
 
     public function getQuerySetRecords($table, $fields) {
         if(empty($table)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'table' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'table' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         if(empty($fields)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'fields' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'fields' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         $assignments = [];
@@ -284,18 +293,18 @@ final class DBManipulatorPostgreSql extends DBManipulator {
     }
 
     public function sendQuery($query, $sql_operation='') {
-        trigger_error("SQL::$query", QN_REPORT_DEBUG);
+        trigger_error("SQL::$query", EQ_REPORT_DEBUG);
 
         if(!strlen($query)) {
-            trigger_error('SQL::ignoring empty query', QN_REPORT_DEBUG);
+            trigger_error('SQL::ignoring empty query', EQ_REPORT_DEBUG);
             return;
         }
 
         $result = @pg_query($this->dbms_handler, $query);
         if($result === false) {
             $error_msg = pg_last_error($this->dbms_handler);
-            trigger_error("SQL::error while executing query: {$error_msg}", QN_REPORT_ERROR);
-            throw new \Exception(__METHOD__.' : query failure ('.$error_msg.') for query: "'.$query.'"', QN_ERROR_SQL);
+            trigger_error("SQL::error while executing query: {$error_msg}", EQ_REPORT_ERROR);
+            throw new \Exception('sql_query_failure', EQ_ERROR_SQL);
         }
 
         $this->setLastQuery($query);
@@ -356,7 +365,7 @@ final class DBManipulatorPostgreSql extends DBManipulator {
 
     private function configureConnection() {
         if($this->charset && pg_set_client_encoding($this->dbms_handler, $this->normalizeCharset($this->charset)) !== 0) {
-            trigger_error('SQL::unable to set PostgreSQL client encoding', QN_REPORT_ERROR);
+            trigger_error('SQL::unable to set PostgreSQL client encoding', EQ_REPORT_ERROR);
             return false;
         }
         if(@pg_query($this->dbms_handler, 'SET search_path TO public;') === false) {
@@ -501,7 +510,9 @@ final class DBManipulatorPostgreSql extends DBManipulator {
                     FROM {$table_identifier};";
         $result = @pg_query($this->dbms_handler, $query);
         if($result === false) {
-            throw new \Exception(__METHOD__.' : unable to synchronize identity sequence', QN_ERROR_SQL);
+            $error_msg = pg_last_error($this->dbms_handler);
+            trigger_error("SQL::unable to synchronize identity sequence: {$error_msg}", EQ_REPORT_ERROR);
+            throw new \Exception('sql_query_failure', EQ_ERROR_SQL);
         }
     }
 
@@ -515,10 +526,12 @@ final class DBManipulatorPostgreSql extends DBManipulator {
         }
 
         if(empty($tables)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'tables' is empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'tables' is empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         if(!empty($conditions) && !is_array($conditions)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         $sql = 'SELECT DISTINCT ';

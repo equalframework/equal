@@ -40,13 +40,13 @@ final class DBManipulatorSQLite extends DBManipulator {
 
     public function canConnect() {
         // by convention the DB file is the given DB_NAME with `.db` suffix
-        $db_file = QN_BASEDIR.'/bin/'.$this->db_name.'.db';
+        $db_file = EQ_BASEDIR.'/bin/'.$this->db_name.'.db';
 
         if(file_exists($db_file)) {
             return is_writable($db_file);
         }
 
-        return is_writable(QN_BASEDIR.'/bin/');
+        return is_writable(EQ_BASEDIR.'/bin/');
     }
 
     /**
@@ -60,11 +60,12 @@ final class DBManipulatorSQLite extends DBManipulator {
     public function connect($auto_select=true) {
         $result = true;
         if( !class_exists('SQLite3') ) {
-            throw new \Exception('missing_dependency', QN_ERROR_INVALID_CONFIG);
+            trigger_error('SQL::Missing mandatory driver (sqlite3).', EQ_REPORT_ERROR);
+            throw new \Exception('missing_dependency', EQ_ERROR_INVALID_CONFIG);
         }
 
         // by convention the DB file is the given DB_NAME with `.db` suffix
-        $db_file = QN_BASEDIR.'/bin/'.$this->db_name.'.db';
+        $db_file = EQ_BASEDIR.'/bin/'.$this->db_name.'.db';
         try {
             // if file does not exist yet, it is created (empty)
             $this->dbms_handler = new \SQLite3($db_file, SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE, $this->password);
@@ -73,7 +74,7 @@ final class DBManipulatorSQLite extends DBManipulator {
         }
         catch(\Exception $e) {
             $result = false;
-            trigger_error("SQL::Error accessing DB file ($db_file)", QN_REPORT_ERROR);
+            trigger_error("SQL::Error accessing DB file ($db_file)", EQ_REPORT_ERROR);
         }
         if(!$result) {
             return false;
@@ -233,6 +234,11 @@ final class DBManipulatorSQLite extends DBManipulator {
         return "CREATE INDEX IF NOT EXISTS idx_{$column} ON `{$table_name}` (`{$column}`);";
     }
 
+    public function getQueryDropCompositeIndex($table_name, $columns) {
+        $index_name = $this->getCompositeIndexName($columns);
+        return "DROP INDEX IF EXISTS `{$index_name}`;";
+    }
+
     public function getQueryAddUniqueConstraint($table_name, $columns) {
         return "CREATE UNIQUE INDEX ".implode('_', $columns)." ON {$table_name}(".implode(',', $columns).");";
     }
@@ -240,7 +246,8 @@ final class DBManipulatorSQLite extends DBManipulator {
     public function getQueryAddRecords($table, $fields, $values) {
         $sql = '';
         if (!is_array($fields) || !is_array($values)) {
-            throw new \Exception(__METHOD__.' : at least one parameter is missing', QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__.' : at least one parameter is missing', EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         $cols = '';
         $vals = '';
@@ -267,10 +274,12 @@ final class DBManipulatorSQLite extends DBManipulator {
         $sql = '';
         // test values and types
         if(empty($table)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'table' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'table' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         if(empty($fields)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'fields' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'fields' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         // UPDATE clause
@@ -293,15 +302,17 @@ final class DBManipulatorSQLite extends DBManipulator {
      * @throws \Exception
      */
     public function sendQuery($query) {
-        trigger_error("SQL::$query", QN_REPORT_DEBUG);
+        trigger_error("SQL::$query", EQ_REPORT_DEBUG);
 
         if(!strlen($query)) {
-            trigger_error("SQL::ignoring empty query", QN_REPORT_DEBUG);
+            trigger_error("SQL::ignoring empty query", EQ_REPORT_DEBUG);
             return;
         }
 
         if(($result = $this->dbms_handler->query($query)) === false) {
-            throw new \Exception(__METHOD__.' : query failure. '.$this->dbms_handler->lastErrorMsg().'. For query: "'.$query.'"', QN_ERROR_SQL);
+            $error_msg = $this->dbms_handler->lastErrorMsg();
+            trigger_error("SQL::error while executing query: {$error_msg}", EQ_REPORT_ERROR);
+            throw new \Exception('sql_query_failure', EQ_ERROR_SQL);
         }
         // everything went well: perform additional operations (replication & info about query result)
         else {
@@ -471,14 +482,16 @@ final class DBManipulatorSQLite extends DBManipulator {
 
         // test values and types
         if(empty($tables)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'tables' array is empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'tables' array is empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         /* irrelevant
-        if(!empty($fields) && !is_array($fields)) throw new \Exception(__METHOD__." : unable to build sql query, parameter 'fields' is not an array.", QN_ERROR_SQL);
-        if(!empty($ids) && !is_array($ids)) throw new \Exception(__METHOD__." : unable to build sql query, parameter 'ids' is not an array.", QN_ERROR_SQL);
+        if(!empty($fields) && !is_array($fields)) throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
+        if(!empty($ids) && !is_array($ids)) throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         */
         if(!empty($conditions) && !is_array($conditions)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         // SELECT clause

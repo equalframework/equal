@@ -508,8 +508,7 @@ class DBManipulator {
      */
     public function getCompositeIndexName($columns) {
         $index_name = 'idx_' . implode('_', $columns ?? []);
-        // #todo - use global constant - to adapt depending on DBMS and/or version
-        $MAX_LEN = 64;
+        $MAX_LEN = 63;
         // prevent index name size overflow
         if(strlen($index_name) > $MAX_LEN) {
             $index_name = 'idx_' . md5($index_name);
@@ -689,6 +688,17 @@ class DBManipulator {
      * @return string|null SQL query to add an index, or null when the active driver does not implement composite indexes.
      */
     public function getQueryAddCompositeIndex($table_name, $columns) {
+        return null;
+    }
+
+    /**
+     * Generates a SQL query to drop a composite index from a table.
+     *
+     * @param string $table_name The name of the table.
+     * @param string[] $columns Names of the columns included in the composite index.
+     * @return string|null SQL query to drop the index, or null when the active driver does not implement composite indexes.
+     */
+    public function getQueryDropCompositeIndex($table_name, $columns) {
         return null;
     }
 

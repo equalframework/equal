@@ -56,7 +56,8 @@ final class DBManipulatorSqlSrv extends DBManipulator {
     public function connect($auto_select=true) {
         $result = false;
         if(!function_exists('sqlsrv_connect')) {
-            throw new \Exception('Missing mandatory driver (sqlsrv).', EQ_ERROR_UNKNOWN_SERVICE);
+            trigger_error('SQL::Missing mandatory driver (sqlsrv).', EQ_REPORT_ERROR);
+            throw new \Exception('missing_dependency', EQ_ERROR_UNKNOWN_SERVICE);
         }
         if($this->canConnect()) {
             // prevent warnings from raising errors
@@ -85,7 +86,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
                 $result = true;
             }
             elseif( ($errors = sqlsrv_errors()) != null) {
-                trigger_error("SQL::".implode(';', array_map(function($a) {return "{$a['SQLSTATE']}, {$a['code']}, {$a['message']}";}, $errors)), QN_REPORT_ERROR);
+                trigger_error("SQL::".implode(';', array_map(function($a) {return "{$a['SQLSTATE']}, {$a['code']}, {$a['message']}";}, $errors)), EQ_REPORT_ERROR);
             }
 
             foreach($this->members as $member) {
@@ -96,7 +97,7 @@ final class DBManipulatorSqlSrv extends DBManipulator {
             }
         }
         else {
-            trigger_error("SQL::DBMS host unreachable", QN_REPORT_ERROR);
+            trigger_error("SQL::DBMS host unreachable", EQ_REPORT_ERROR);
         }
         if(!$result) {
             return false;
@@ -242,6 +243,11 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return "CREATE INDEX idx_{$column} ON [$table_name] ($column);";
     }
 
+    public function getQueryDropCompositeIndex($table_name, $columns) {
+        $index_name = $this->getCompositeIndexName($columns);
+        return "DROP INDEX [{$index_name}] ON [{$table_name}];";
+    }
+
     public function getQueryAddUniqueConstraint($table_name, $columns) {
         return "ALTER TABLE [$table_name] ADD CONSTRAINT ".implode('_', array_merge(['AK'], $columns))." UNIQUE (".implode(',', $columns).");";
     }
@@ -249,7 +255,8 @@ final class DBManipulatorSqlSrv extends DBManipulator {
     public function getQueryAddRecords($table_name, $fields, $values) {
         $sql = '';
         if (!is_array($fields) || !is_array($values)) {
-            throw new \Exception(__METHOD__.' : at least one parameter is missing', QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__.' : at least one parameter is missing', EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         $vals = [];
         foreach ($values as $val_array) {
@@ -273,10 +280,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         $sql = '';
         // test values and types
         if(empty($table)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'table' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'table' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         if(empty($fields)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'fields' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'fields' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         // UPDATE clause
@@ -300,19 +309,21 @@ final class DBManipulatorSqlSrv extends DBManipulator {
      * @throws \Exception If the query fails.
      */
     function sendQuery($query, $sql_operation='') {
-        trigger_error("SQL::$query", QN_REPORT_DEBUG);
+        trigger_error("SQL::$query", EQ_REPORT_DEBUG);
 
         if(!strlen($query)) {
-            trigger_error("SQL::ignoring empty query", QN_REPORT_DEBUG);
+            trigger_error("SQL::ignoring empty query", EQ_REPORT_DEBUG);
             return;
         }
 
         if(($result = sqlsrv_query($this->dbms_handler, $query)) === false) {
-            if( ($errors = sqlsrv_errors() ) != null) {
-                $errors = reset($errors);
-                $errors = ((isset($errors['code']))?'('.$errors['code'].') ':'').((isset($errors['message']))?$errors['message']:'');
+            $errors = 'unknown error';
+            if( ($sqlsrv_errors = sqlsrv_errors() ) != null) {
+                $sqlsrv_error = reset($sqlsrv_errors);
+                $errors = ((isset($sqlsrv_error['code']))?'('.$sqlsrv_error['code'].') ':'').((isset($sqlsrv_error['message']))?$sqlsrv_error['message']:'');
             }
-            throw new \Exception(__METHOD__.' : query failure. '.$errors.'. For query: "'.$query.'"', QN_ERROR_SQL);
+            trigger_error("SQL::error while executing query: {$errors}", EQ_REPORT_ERROR);
+            throw new \Exception('sql_query_failure', EQ_ERROR_SQL);
         }
         // everything went well: perform additional operations (replication & info about query result)
         else {
@@ -464,10 +475,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
 
         // check params consistency
         if(empty($tables)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'tables' array is empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'tables' array is empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         if(!empty($conditions) && !is_array($conditions)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         // normalize columns and ids arrays

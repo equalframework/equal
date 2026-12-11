@@ -45,6 +45,7 @@ use equal\organic\Service;
  * @method string getQueryAddColumn(string $table_name, string $column_name, array $def) Build a column creation query.
  * @method string getQueryAddIndex(string $table_name, string $column) Build an index creation query.
  * @method string getQueryAddCompositeIndex(string $table_name, array $columns) Build a composite index creation query.
+ * @method string|null getQueryDropCompositeIndex(string $table_name, array $columns) Build a composite index removal query.
  * @method string getQueryAddUniqueConstraint(string $table_name, $columns) Build a unique constraint creation query.
  * @method string getQueryAddRecords(string $table, array $fields, array $values) Build a records insertion query.
  * @method string getQuerySetRecords(string $table, array $fields) Build a records update query.

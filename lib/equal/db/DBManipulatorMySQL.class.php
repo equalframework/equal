@@ -214,7 +214,7 @@ final class DBManipulatorMySQL extends DBManipulator {
     }
 
     public function getQueryDropCompositeIndex($table_name, $columns) {
-        $index_name = 'idx_' . implode('_', $columns ?? []);
+        $index_name = $this->getCompositeIndexName($columns);
         return "ALTER TABLE `{$table_name}` DROP INDEX `{$index_name}`;";
     }
 
@@ -225,7 +225,8 @@ final class DBManipulatorMySQL extends DBManipulator {
     public function getQueryAddRecords($table, $fields, $values) {
         $sql = '';
         if (!is_array($fields) || !is_array($values)) {
-            throw new \Exception(__METHOD__.' : at least one parameter is missing', QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__.' : at least one parameter is missing', EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         $cols = '';
         $vals = '';
@@ -252,10 +253,12 @@ final class DBManipulatorMySQL extends DBManipulator {
         $sql = '';
         // test values and types
         if(empty($table)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'table' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'table' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         if(empty($fields)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'fields' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'fields' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         // UPDATE clause
         $sql = 'UPDATE `'.$table.'`';
@@ -276,18 +279,18 @@ final class DBManipulatorMySQL extends DBManipulator {
      * @throws \Exception
      */
     public function sendQuery($query) {
-        trigger_error("SQL::$query", QN_REPORT_DEBUG);
+        trigger_error("SQL::$query", EQ_REPORT_DEBUG);
 
         if(!strlen($query)) {
-            trigger_error("SQL::ignoring empty query", QN_REPORT_DEBUG);
+            trigger_error("SQL::ignoring empty query", EQ_REPORT_DEBUG);
             return;
         }
 
         try {
             if(($result = mysqli_query($this->dbms_handler, $query)) === false) {
                 $error_msg = mysqli_error($this->dbms_handler);
-                trigger_error("SQL::error while executing query: {$error_msg}", QN_REPORT_ERROR);
-                throw new \Exception(__METHOD__.' : query failure ('.$error_msg.') for query: "'.$query.'"', QN_ERROR_SQL);
+                trigger_error("SQL::error while executing query: {$error_msg}", EQ_REPORT_ERROR);
+                throw new \Exception('sql_query_failure', EQ_ERROR_SQL);
             }
             // everything went well: perform additional operations (replication & info about query result)
             else {
@@ -312,7 +315,10 @@ final class DBManipulatorMySQL extends DBManipulator {
             }
         }
         catch(\Exception $e) {
-            throw new \Exception($e->getMessage().' ('.$e->getCode().')', QN_ERROR_SQL);
+            if($e->getMessage() !== 'sql_query_failure' || $e->getCode() !== EQ_ERROR_SQL) {
+                trigger_error('SQL::'.__METHOD__.' : query failure ('.$e->getCode().'): '.$e->getMessage(), EQ_REPORT_ERROR);
+            }
+            throw new \Exception('sql_query_failure', EQ_ERROR_SQL);
         }
         return $result;
     }
@@ -457,14 +463,16 @@ final class DBManipulatorMySQL extends DBManipulator {
 
         // test values and types
         if(empty($tables)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'tables' is empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'tables' is empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         /* irrelevant
-        if(!empty($fields) && !is_array($fields)) throw new \Exception(__METHOD__." : unable to build sql query, parameter 'fields' is not an array.", QN_ERROR_SQL);
-        if(!empty($ids) && !is_array($ids)) throw new \Exception(__METHOD__." : unable to build sql query, parameter 'ids' is not an array.", QN_ERROR_SQL);
+        if(!empty($fields) && !is_array($fields)) throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
+        if(!empty($ids) && !is_array($ids)) throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         */
         if(!empty($conditions) && !is_array($conditions)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         // SELECT clause
