@@ -241,7 +241,10 @@ class Reporter extends Service {
 
         $filepath = EQ_LOG_STORAGE_DIR . '/equal.log';
 
-        $is_new = !file_exists($filepath);
+        if(!is_file($filepath)) {
+            $logging_failed = true;
+            return;
+        }
 
         // append message to log file
         $result = @file_put_contents($filepath, json_encode($error_json, JSON_PARTIAL_OUTPUT_ON_ERROR) . PHP_EOL, FILE_APPEND | LOCK_EX);
@@ -249,12 +252,6 @@ class Reporter extends Service {
         if($result === false) {
             $logging_failed = true;
             return;
-        }
-
-        // #memo - when created using CLI, file is assigned with current UID (which might prevent the HTTP service to access it)
-        // #todo - create empty equal.log file at install (`init_fs`)
-        if($is_new) {
-            @chmod($filepath, 0666);
         }
     }
 
