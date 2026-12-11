@@ -463,12 +463,24 @@ namespace config {
         if(isset($constants_schema[$property]) && $constants_schema[$property]['type'] == 'integer') {
             // handle binary masks on arbitrary values or pre-defined constants
             if( is_string($value) && (strpos($value, '|') !== false || strpos($value, '&') !== false) ) {
-                try {
-                    $value = eval("return $value;");
-                }
-                catch(\Exception $e) {
-                    // ignore parse errors
-                }
+                $extract = function(string $value): int {
+                    return array_reduce(
+                        preg_split('/\s*\|\s*/', $value),
+                        fn($or, $part) => $or | array_reduce(
+                            preg_split('/\s*&\s*/', $part),
+                            function($and, $name) {
+                                $name = trim($name);
+                                if(!\defined($name)) {
+                                    throw new \RuntimeException('unknown_constant');
+                                }
+                                return $and & \constant($name);
+                            },
+                            ~0
+                        ),
+                        0
+                    );
+                };
+                $value = $extract($value);
             }
             else {
                 // #memo - this code might be reached before registering autoloader (i.e. for instant settings)
