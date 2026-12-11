@@ -11,8 +11,7 @@ $params = eQual::announce([
     'params'        => [],
     'constants'     => ['FILE_STORAGE_MODE', 'HTTP_PROCESS_USERNAME'],
     'access'        => [
-        'visibility'    => 'protected',
-        'groups'        => ['admins']
+        'visibility'    => 'private'
     ]
 ]);
 
@@ -107,5 +106,14 @@ foreach($paths as $item) {
 
     chmod($path, $perms);
 }
+
+$log_file = EQ_LOG_STORAGE_DIR.'/equal.log';
+
+if(!file_exists($log_file) && !touch($log_file)) {
+    throw new Exception(serialize(['file_creation_error' => "unable to create $log_file"]), EQ_ERROR_UNKNOWN);
+}
+
+chgrp($log_file, $gid);
+chmod($log_file, 0660);
 
 // no error, exit code will be 0
