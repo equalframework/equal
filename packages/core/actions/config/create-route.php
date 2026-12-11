@@ -26,7 +26,7 @@ $packages = eQual::run('get', 'config_packages');
     ],
     'access'        => [
         'visibility'    => 'protected',
-        'groups'        => ['users']
+        'groups'        => ['admins']
     ],
     'response'      => [
         'charset'       => 'utf-8',

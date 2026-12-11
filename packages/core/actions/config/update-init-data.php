@@ -31,6 +31,10 @@ use equal\fs\FSManipulator;
             'required'      => true
         ]
     ],
+    'access'        => [
+        'visibility'    => 'protected',
+        'groups'        => ['admins']
+    ],
     'response'      => [
         'content-type'  => 'text/plain',
         'charset'       => 'UTF-8',

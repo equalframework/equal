@@ -27,7 +27,7 @@
     ],
     'access'        => [
         'visibility'    => 'protected',
-        'groups'        => ['users']
+        'groups'        => ['admins']
     ],
     'response'      => [
         'charset'       => 'utf-8',

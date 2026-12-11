@@ -37,7 +37,7 @@
     ],
     'access'        => [
         'visibility'    => 'protected',
-        'groups'        => ['users']
+        'groups'        => ['admins']
     ],
     'providers'     => ['context']
 ]);

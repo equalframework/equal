@@ -24,6 +24,10 @@ use PhpParser\{Node, NodeTraverser, NodeVisitorAbstract, ParserFactory, NodeFind
             'required'      => true
         ]
     ],
+    'access'        => [
+        'visibility'    => 'protected',
+        'groups'        => ['admins']
+    ],
     'response'      => [
         'content-type'  => 'text/plain',
         'charset'       => 'UTF-8',
