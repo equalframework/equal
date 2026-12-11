@@ -88,7 +88,7 @@ $tests = [
         'assert'      => fn($state) => $state[0] === $state[1] && $state[2] === false && $state[3] === true
     ],
     '1004' => [
-        'description' => 'Keep composite index names deterministic within the MySQL and PostgreSQL length limits.',
+        'description' => 'Keep composite index names deterministic within the shared 63-character limit.',
         'act'         => function() {
             $mysql = DBConnection::create('MYSQL');
             $postgres = DBConnection::create('POSTGRESQL');
@@ -101,7 +101,7 @@ $tests = [
             ];
         },
         'assert'      => fn($names) => $names === [
-            'idx_account_id_status', 'idx_'.str_repeat('a', 60), 'idx_'.md5('idx_'.str_repeat('a', 61)),
+            'idx_account_id_status', 'idx_'.md5('idx_'.str_repeat('a', 60)), 'idx_'.md5('idx_'.str_repeat('a', 61)),
             'idx_'.str_repeat('a', 59), 'idx_'.md5('idx_'.str_repeat('a', 60))
         ]
     ],
