@@ -58,7 +58,7 @@ class Service extends Singleton {
      *
      * @return class-string<Model>
      */
-    protected function getModelDependency(string $name): string {
+    protected function resolveModelDependency(string $name): string {
         $dependencies = static::getModelDependencies();
 
         if(!isset($dependencies[$name]) || !is_string($dependencies[$name])) {

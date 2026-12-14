@@ -93,7 +93,7 @@ $authenticator_data = base64_decode($params['authenticator_data']);
 $signature = base64_decode($params['signature']);
 
 // Ensure that the challenge token was emitted by this server before using its payload.
-if(!$auth->verifyToken($params['auth_token'], constant('AUTH_SECRET_KEY'))) {
+if(!$auth->verifyToken($params['auth_token'])) {
     throw new Exception('invalid_token', EQ_ERROR_INVALID_PARAM);
 }
 

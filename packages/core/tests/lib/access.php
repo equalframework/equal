@@ -240,6 +240,30 @@ $tests = [
                 },
         ],
 
+    '0302' => [
+            'description'       => "Prevent a non-root user from adding itself to the admins group.",
+            'arrange'           => function() {
+                    return User::create(['login' => 'user_test_admins@example.com', 'password' => 'abcd1#234'])->first()['id'];
+                },
+            'act'               => function($user_id) use($providers) {
+                    try {
+                        $providers['auth']->su($user_id);
+                        User::id($user_id)->update(['groups_ids' => [EQ_ROOT_GROUP_ID]]);
+                    }
+                    catch(\Exception $e) {
+                        return [$e->getMessage(), $e->getCode()];
+                    }
+                    finally {
+                        $providers['auth']->su();
+                    }
+                    return null;
+                },
+            'expected'          => ['forbidden_field', EQ_ERROR_NOT_ALLOWED],
+            'rollback'          => function() {
+                    User::search(['login', '=', 'user_test_admins@example.com'])->delete(true);
+                }
+        ],
+
     '0303' => [
             'description'       => "Check if a user can update its own profile fields.",
             'help'              => "Create a user, then check that this user can update firstname, lastname and password on its own User object.",

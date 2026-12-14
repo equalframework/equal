@@ -155,7 +155,7 @@ if($passkey['user_id']['id'] !== intval($params['user_handle'])) {
 }
 
 // ensure that the token has been emitted by this server
-if(!$auth->verifyToken($params['auth_token'], constant('AUTH_SECRET_KEY'))) {
+if(!$auth->verifyToken($params['auth_token'])) {
     throw new Exception("invalid_token", EQ_ERROR_INVALID_PARAM);
 }
 

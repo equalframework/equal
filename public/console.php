@@ -7,19 +7,52 @@
     License:  GNU LGPL 3 license <http://www.gnu.org/licenses/>
 */
 error_reporting(0);
+
 define('MAX_LOG_READ_BYTES', 100 * 1000 * 1000);
 define('DEFAULT_THREAD_LIMIT', 100);
 define('MAX_THREAD_LIMIT', 1000);
 define('DEFAULT_LINE_LIMIT', 250);
 define('MAX_LINE_LIMIT', 1000);
 define('LOG_REVERSE_READ_BLOCK_BYTES', 1024 * 1024);
+define('LOGS_STORAGE_DIR', __DIR__ . '/../log');
+
+$csp_nonce = base64_encode(random_bytes(16));
+
+header('Cache-Control: no-store');
+header("Content-Security-Policy: default-src 'self'; script-src 'nonce-{$csp_nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+header('X-Content-Type-Options: nosniff');
+
+function console_resolve_log_file(?string $log_storage_dir, string $filename): ?string {
+    if($log_storage_dir === null || !preg_match('/^equal\.log(?:\.\d+)?$/', $filename)) {
+        return null;
+    }
+
+    $candidate = $log_storage_dir . '/' . $filename;
+    if(is_link($candidate)) {
+        return null;
+    }
+
+    $resolved_file = realpath($candidate);
+    if($resolved_file === false || !is_file($resolved_file)) {
+        return null;
+    }
+
+    $normalized_file = str_replace('\\', '/', $resolved_file);
+    $normalized_storage_dir = rtrim(str_replace('\\', '/', $log_storage_dir), '/');
+    if(strpos($normalized_file, $normalized_storage_dir . '/') !== 0) {
+        return null;
+    }
+
+    return $resolved_file;
+}
 
 function console_require_basic_auth(): void {
-    $config_file = '../config/config.json';
+    $config_candidate = __DIR__ . '/../config/config.json';
+    $config_file = is_link($config_candidate) ? false : realpath($config_candidate);
 
     $env_mode = 'production';
 
-    if(file_exists($config_file)) {
+    if($config_file !== false && is_file($config_file)) {
         $config = json_decode(file_get_contents($config_file), true);
         $env_mode = is_array($config) ? ($config['ENV_MODE'] ?? 'production') : 'production';
     }
@@ -31,6 +64,9 @@ function console_require_basic_auth(): void {
     $expected_pass = getenv('EQ_HOST_PASS');
     if($expected_pass === false || $expected_pass === '') {
         $expected_pass = getenv('EQ_DB_PASS');
+    }
+    if($expected_pass === false || $expected_pass === '') {
+        $expected_pass = $config['DB_PASSWORD'];
     }
 
     $user = $_SERVER['PHP_AUTH_USER'] ?? null;
@@ -46,7 +82,11 @@ function console_require_basic_auth(): void {
         }
     }
 
-    if($expected_pass !== false && $user === 'root' && is_string($pass) && hash_equals($expected_pass, $pass)) {
+    if($expected_pass !== false
+        && $user === 'root'
+        && is_string($pass)
+        && hash_equals($expected_pass, $pass)
+    ) {
         return;
     }
 
@@ -58,17 +98,25 @@ function console_require_basic_auth(): void {
 // enforce minimalist HTTP Basic auth (failures will increase fail2ban eq-login filter)
 console_require_basic_auth();
 
+$log_storage_dir = null;
+if(!is_link(LOGS_STORAGE_DIR)) {
+    $resolved_log_storage_dir = realpath(LOGS_STORAGE_DIR);
+    if($resolved_log_storage_dir !== false && is_dir($resolved_log_storage_dir)) {
+        $log_storage_dir = $resolved_log_storage_dir;
+    }
+}
+
 // get log file, using variation from URL, if any
-$log_file = (isset($_GET['f']) && strlen($_GET['f'])) ? basename($_GET['f']) : 'equal.log';
+$log_file = isset($_GET['f']) && is_string($_GET['f']) && $_GET['f'] !== '' ? $_GET['f'] : 'equal.log';
 if(!preg_match('/^equal\.log(?:\.\d+)?$/', $log_file)) {
     $log_file = 'equal.log';
 }
 
 // retrieve logs history (variations on filename)
 $log_variations = [];
-foreach(glob('../log/equal.log*') ?: [] as $file) {
+foreach(($log_storage_dir === null ? [] : glob($log_storage_dir . '/' . 'equal.log*')) ?: [] as $file) {
     $file = basename($file);
-    if(preg_match('/^equal\.log(?:\.\d+)?$/', $file)) {
+    if(console_resolve_log_file($log_storage_dir, $file) !== null) {
         $log_variations[] = $file;
     }
 }
@@ -86,10 +134,11 @@ $log_options = implode(PHP_EOL, array_map(function($file) use($log_file) {
     $escaped_file = htmlspecialchars($file, ENT_QUOTES, 'UTF-8');
     return '<option value="'.$escaped_file.'" '.(($log_file === $file)?'selected':'').'>'.$escaped_file.'</option>';
 }, $log_variations));
+$log_path = console_resolve_log_file($log_storage_dir, $log_file);
 
 
 // no param given: frond-end App provider
-$is_data_request = isset($_GET['api']) || isset($_GET['thread_id']) || isset($_GET['empty-file']);
+$is_data_request = isset($_GET['api']) || isset($_GET['thread_id']);
 if(!$is_data_request) {
     echo '
         <!DOCTYPE html>
@@ -728,7 +777,7 @@ if(!$is_data_request) {
                 font-size: 13px;
             }
         </style>
-        <script>
+        <script nonce="'.$csp_nonce.'">
             const THREAD_PAGE_SIZE = 1000;
             const LINE_PAGE_SIZE = 1000;
             const QUICK_FILTER_LEVELS = ["SYSTEM", "DEBUG", "INFO", "WARNING", "ERROR"];
@@ -1386,10 +1435,6 @@ if(!$is_data_request) {
                     feed(getFormParams());
                 });
 
-                document.getElementById("emptyFile").addEventListener("click", function() {
-                    feed({...getFormParams(), "empty-file": true});
-                });
-
                 syncCheckboxSelects();
                 await feed(getFormParams());
             });
@@ -1462,7 +1507,6 @@ if(!$is_data_request) {
                             <label>File</label>
                             <div class="bar"></div>
                         </div>
-                        <button id="emptyFile" class="material-icon-button" type="button" title="Empty file"><i class="fa fa-trash-o"></i></button>
                     </div>
                 </div>
             </form>
@@ -1675,15 +1719,7 @@ else {
         }
     }
 
-    if(file_exists('../log/' . $log_file)) {
-
-        if(isset($_GET['empty-file']) && $_GET['empty-file'] === 'true') {
-            $f = fopen('../log/' . $log_file, "r+");
-            ftruncate($f, 0);
-            fclose($f);
-            die(json_encode($response));
-        }
-
+    if($log_path !== null) {
         // get query from URL, if any
         $query = $_GET['q'] ?? '';
         $item_offset = console_int_param('offset', 0, PHP_INT_MAX);
@@ -1691,10 +1727,10 @@ else {
             ? console_int_param('limit', DEFAULT_LINE_LIMIT, MAX_LINE_LIMIT)
             : console_int_param('limit', DEFAULT_THREAD_LIMIT, MAX_THREAD_LIMIT);
 
-        $filesize = filesize('../log/' . $log_file);
+        $filesize = filesize($log_path);
 
         // read raw data from log file
-        if($f = fopen('../log/'.$log_file, 'r')) {
+        if($filesize !== false && ($f = fopen($log_path, 'r')) !== false) {
             // Limit each request to a bounded window to prevent overload.
             $max_read_bytes = constant('MAX_LOG_READ_BYTES');
 

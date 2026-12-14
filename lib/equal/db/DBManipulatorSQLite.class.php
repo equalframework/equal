@@ -412,15 +412,8 @@ final class DBManipulatorSQLite extends DBManipulator {
         return $result->fetchArray(SQLITE3_ASSOC);
     }
 
-    /**
-     * Escapes a string containing the name of an object's field to match the SQL notation : `table`.`field` or `field`
-     *
-     * @param string $field_name
-     * @return string
-     */
-    private static function escapeFieldName($field_name) {
-        $parts = explode('.', str_replace('`', '', $field_name));
-        return (count($parts) > 1)?"`{$parts[0]}`.`{$parts[1]}`":"`{$parts[0]}`";
+    protected static function escapeIdentifier($identifier) {
+        return '`' . str_replace('`', '``', (string) $identifier) . '`';
     }
 
     /**
@@ -455,9 +448,10 @@ final class DBManipulatorSQLite extends DBManipulator {
             }
             // value is any other kind of string
             else {
-                if(substr($value, 0, 3) == "h0x") {
+                $hex = self::extractBinaryHexadecimalValue($value);
+                if(!is_null($hex)) {
                     // hexadecimal string that must be stored as a binary value
-                    $result = "X'".substr($value, 3)."'";
+                    $result = "X'".$hex."'";
                 }
                 else {
                     // regular string that must be escaped
@@ -595,7 +589,7 @@ final class DBManipulatorSQLite extends DBManipulator {
                 $order = [$order => 'ASC'];
             }
             foreach($order as $field => $sort) {
-                $order_clause[] = self::escapeFieldName($field).' '.$sort;
+                $order_clause[] = self::escapeFieldName($field).' '.self::normalizeSortDirection($sort);
             }
             $sql .= ' ORDER BY '.implode(',', $order_clause);
         }

@@ -39,12 +39,12 @@ use equal\orm\DomainCondition;
         ],
         'order' => [
             'type'          => 'string',
-            'description'   => 'Column(s) to use for sorting results.',
+            'description'   => 'Field to use for sorting results, or comma-separated fields for multiple sorting criteria.',
             'default'       => 'id'
         ],
         'sort' => [
             'type'          => 'string',
-            'description'   => 'The direction  (i.e. \'asc\' or \'desc\').',
+            'description'   => 'Sort direction (\'asc\' or \'desc\') applied to all fields, or comma-separated directions matched to fields by position.',
             'default'       => 'asc'
         ],
         'start' => [
@@ -222,6 +222,11 @@ if($has_id_clause) {
 $sort = [];
 $sort_parts  = explode(',', str_replace(' ', '', $params['sort']));
 $order_parts = explode(',', str_replace(' ', '', $params['order']));
+
+foreach($sort_parts as $index => $sort_part) {
+    $sort_part = strtolower($sort_part);
+    $sort_parts[$index] = in_array($sort_part, ['asc', 'desc'], true) ? $sort_part : 'asc';
+}
 
 foreach($order_parts as $index => $order) {
     $order_sort = (count($sort_parts) > $index)? $sort_parts[$index] : $sort_parts[count($sort_parts)-1];
