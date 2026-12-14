@@ -27,6 +27,8 @@ Project-specific ownership can be supplied without hard-coding it in the core ac
 
 Directory targets are processed recursively. The action rejects paths outside the selected package, skips symbolic links and dependency directories, validates the generated PHP, checks formatter idempotence, and writes changed files atomically.
 
+In check mode, `WOULD FORMAT` means the file differs from canonical formatting but was not written. The response sets `changed` to `0`, reports the number of pending files in `would_change`, and lists the applicable formatting rules under `details`. In write mode, successfully replaced files are reported as `FORMATTED` and counted in `changed`.
+
 ## All PHP files
 
 ### Leading file comment spacing
@@ -122,6 +124,32 @@ protected static function oncreate($self, $values) {
 }
 ```
 
+Put a model method's opening brace on the same line as its declaration:
+
+```php
+public static function getColumns() {
+    // ...
+}
+```
+
+Do not use an Allman-style opening brace for model methods:
+
+```php
+// Incorrect
+public static function getColumns()
+{
+    // ...
+}
+```
+
+Use the same brace placement for the model class declaration:
+
+```php
+class Parameter extends Model {
+    // ...
+}
+```
+
 Keep the implementations of `getModelTable()` and `getModelScope()` unchanged. These methods intentionally remain flexible; in common cases, prefer the `HasOwnTable` and `IsNotScoped` traits.
 
 ### Column descriptors
@@ -142,6 +170,36 @@ public static function getColumns(): array {
 
     ];
 }
+```
+
+Treat the attributes from every field descriptor in the same `getColumns()` method as one alignment group. Find the longest quoted attribute key across all fields and use the first four-column tab stop strictly after it as the minimum shared `=>` column. If every existing attribute is already consistently aligned to the same wider four-column stop, preserve that wider alignment instead of moving arrows left for no readability benefit. Normalize inconsistent alignment to the minimum shared column. Pad with spaces; do not use literal tab characters.
+
+For example, when one field contains `foreign_object`, attributes in every field align with it:
+
+```php
+'object_class' => [
+    'type'              => 'string',
+    'usage'             => 'text/plain:128',
+    'description'       => 'Class of the targeted entity.'
+],
+
+'message_model_id' => [
+    'type'              => 'many2one',
+    'description'       => 'Identifier of the targeted model.',
+    'foreign_object'    => 'core\alert\MessageModel',
+    'required'          => true
+],
+```
+
+For an array-valued `selection`, keep end-of-line comments attached to their selection items and use the first four-column tab stop strictly after the longest item, including its comma, as the minimum comment column. If every comment is already aligned to the same wider four-column stop, preserve that column instead of moving the comments left. Normalize inconsistent or off-grid comments to the minimum column. Preserve whether the final commented item has a trailing comma.
+
+```php
+'selection'         => [
+    'notice',       // weight = 1
+    'warning',      // weight = 2
+    'important',    // weight = 3
+    'error'         // weight = 4
+],
 ```
 
 Order known field attributes as follows:

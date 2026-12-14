@@ -9,7 +9,8 @@
 [$params, $providers] = eQual::announce([
     'description'   => 'Checks or formats PHP files using the eQual package formatting rules.',
     'help'          => "The target path is relative to the selected package. Directories are processed recursively.\n"
-                        ."Check mode never writes files; write mode atomically replaces only files whose formatting changes.",
+                        ."Check mode reports files that would be formatted and the applicable rules without writing them. "
+                        ."Write mode atomically replaces only files whose formatting changes.",
     'params'        => [
         'package' => [
             'type'          => 'string',
@@ -284,7 +285,11 @@ $splitArrayItems = static function(string $source, ?array &$inline_comments = nu
                     }
                     $inline_comments[count($items) - 1] = [
                         'text'      => rtrim(substr($source, $comment_start, $comment_end - $comment_start)),
-                        'separator' => true
+                        'separator' => true,
+                        'column'    => $comment_start
+                            -(($comment_line_start = strrpos(substr($source, 0, $comment_start), "\n")) === false
+                                ? 0
+                                : $comment_line_start + 1)
                     ];
 
                     if(
@@ -314,7 +319,11 @@ $splitArrayItems = static function(string $source, ?array &$inline_comments = nu
             $items[] = $item;
             $inline_comments[count($items) - 1] = [
                 'text'      => rtrim(substr($source, $trailing_line_comment_start)),
-                'separator' => false
+                'separator' => false,
+                'column'    => $trailing_line_comment_start
+                    -(($comment_line_start = strrpos(substr($source, 0, $trailing_line_comment_start), "\n")) === false
+                        ? 0
+                        : $comment_line_start + 1)
             ];
         }
         return $items;
@@ -549,7 +558,8 @@ $alignItems = static function(array $items, int $indent, ?int $maximum_key_lengt
 $formatNestedArray = static function(
     string $item,
     int $item_indent,
-    bool $only_with_inline_comments = false
+    bool $only_with_inline_comments = false,
+    bool $preserve_aligned_comment_column = false
 ) use($alignItems, $findClosingBracket, $splitArrayItems): string {
     if(!preg_match('/^\s*([\'\"])([^\'\"\r\n]+)\1\s*=>\s*\[/', $item, $matches)) {
         return $item;
@@ -586,6 +596,15 @@ $formatNestedArray = static function(
     $comment_column = $maximum_commented_line_length > 0
         ? $maximum_commented_line_length + (4 - ($maximum_commented_line_length % 4))
         : 0;
+    if($preserve_aligned_comment_column && $inline_comments) {
+        $existing_comment_columns = array_values(array_unique(array_column($inline_comments, 'column')));
+        if(
+            count($existing_comment_columns) === 1
+            && $existing_comment_columns[0] % 4 === 0
+        ) {
+            $comment_column = max($comment_column, $existing_comment_columns[0]);
+        }
+    }
 
     $formatted_items = [];
     foreach($items as $index => $nested_item) {
@@ -883,14 +902,26 @@ $isModelClassSource = static function(string $source): bool {
     return false;
 };
 
-$formatModelClass = static function(string $source) use(
+$formatModelClass = static function(string $source, array &$changes) use(
     $alignItems,
     $findClosingBracket,
+    $formatNestedArray,
     $itemKey,
     $reorderKnownFirstItems,
     $reorderKnownItems,
     $splitArrayItems
 ): string {
+    $normalized_class_declaration = preg_replace_callback(
+        '/(\b(?:(?:abstract|final|readonly)\s+)*class\s+[A-Za-z_][A-Za-z0-9_]*[^\{]*?)[ \t]*\R[ \t]*\{/',
+        static fn(array $matches): string => rtrim($matches[1]).' {',
+        $source,
+        1
+    );
+    if($normalized_class_declaration !== $source) {
+        $changes[] = 'model class opening brace placement';
+        $source = $normalized_class_declaration;
+    }
+
     $arrayItemParts = static function(string $item) use($findClosingBracket): ?array {
         if(!preg_match('/^\s*([\'\"])([^\'\"\r\n]+)\1\s*=>\s*\[/', $item, $matches)) {
             return null;
@@ -921,7 +952,8 @@ $formatModelClass = static function(string $source) use(
         int $indent,
         array $order,
         bool $known_first = true,
-        ?callable $transform = null
+        ?callable $transform = null,
+        ?int $maximum_key_length = null
     ) use(
         $alignItems,
         $arrayItemParts,
@@ -945,7 +977,7 @@ $formatModelClass = static function(string $source) use(
         $items = $known_first
             ? $reorderKnownFirstItems($items, $order)
             : $reorderKnownItems($items, $order);
-        $items = $alignItems($items, $indent + 4);
+        $items = $alignItems($items, $indent + 4, $maximum_key_length);
 
         return $buildArrayItem($parts, implode(",\n", $items), $indent);
     };
@@ -956,12 +988,58 @@ $formatModelClass = static function(string $source) use(
         array $order,
         bool $blank_lines = false,
         bool $known_first = true,
-        ?callable $transform = null
-    ) use($formatDescriptorItem, $splitArrayItems): string {
+        ?callable $transform = null,
+        bool $shared_alignment = false
+    ) use($arrayItemParts, $formatDescriptorItem, $itemKey, $splitArrayItems): string {
         $items = $splitArrayItems($inner);
+        $maximum_key_length = null;
+        if($shared_alignment) {
+            $maximum_key_length = 0;
+            $existing_arrow_columns = [];
+            $existing_alignment_complete = true;
+            foreach($items as $item) {
+                $parts = $arrayItemParts($item);
+                if($parts === null) {
+                    continue;
+                }
+                foreach($splitArrayItems($parts['inner']) as $nested_item) {
+                    $key = $itemKey($nested_item);
+                    if($key !== null) {
+                        $maximum_key_length = max($maximum_key_length, strlen($key) + 2);
+                        if(preg_match(
+                            '/^([\'\"])([^\'\"\r\n]+)\1([ \t]*)=>/',
+                            ltrim($nested_item),
+                            $alignment_matches
+                        )) {
+                            $existing_arrow_columns[] = strlen($alignment_matches[1].$alignment_matches[2].$alignment_matches[1])
+                                +strlen($alignment_matches[3]);
+                        }
+                        else {
+                            $existing_alignment_complete = false;
+                        }
+                    }
+                }
+            }
+            $existing_arrow_columns = array_values(array_unique($existing_arrow_columns));
+            if(
+                $existing_alignment_complete
+                && count($existing_arrow_columns) === 1
+                && $existing_arrow_columns[0] % 4 === 0
+            ) {
+                // alignItems() places the arrow at the next four-column stop after the supplied key length.
+                $maximum_key_length = max($maximum_key_length, $existing_arrow_columns[0] - 4);
+            }
+        }
         foreach($items as $index => $item) {
             $items[$index] = str_repeat(' ', $indent)
-                .$formatDescriptorItem($item, $indent, $order, $known_first, $transform);
+                .$formatDescriptorItem(
+                    $item,
+                    $indent,
+                    $order,
+                    $known_first,
+                    $transform,
+                    $maximum_key_length
+                );
         }
 
         return implode($blank_lines ? ",\n\n" : ",\n", $items);
@@ -1186,13 +1264,50 @@ $formatModelClass = static function(string $source) use(
     ];
     $rights_order = ['EQ_R_READ', 'EQ_R_UPDATE', 'EQ_R_DELETE', 'EQ_R_MANAGE'];
 
+    $model_method_changes = [
+        'getColumns'           => 'getColumns() field spacing and descriptor order',
+        'getConstraints'       => 'getConstraints() descriptor order',
+        'getFlags'             => 'getFlags() flag order',
+        'getRoles'             => 'getRoles() descriptor and rights order',
+        'getPolicies'          => 'getPolicies() descriptor order',
+        'getOperationPolicies' => 'getOperationPolicies() operation layout and order',
+        'getWorkflow'          => 'getWorkflow() descriptor order',
+        'getActions'           => 'getActions() descriptor order'
+    ];
+
     foreach($methods as $index => $method) {
+        $normalized_declaration = preg_replace_callback(
+            '/\)([ \t]*(?::[^\{\r\n]+)?)[ \t]*\R[ \t]*\{/',
+            static fn(array $matches): string => ')'.rtrim($matches[1]).' {',
+            $method['text'],
+            1
+        );
+        if($normalized_declaration !== $method['text']) {
+            $changes[] = 'model method opening brace placement';
+        }
+        $method['text'] = $normalized_declaration;
+        $methods[$index]['text'] = $normalized_declaration;
+
         switch($method['name']) {
             case 'getColumns':
                 $methods[$index]['text'] = $formatReturnArray(
                     $method['text'],
-                    static function(string $inner) use($field_order, $formatDescriptorCollection): string {
-                        $formatted = $formatDescriptorCollection($inner, 12, $field_order, true);
+                    static function(string $inner) use(
+                        $field_order,
+                        $formatDescriptorCollection,
+                        $formatNestedArray
+                    ): string {
+                        $formatted = $formatDescriptorCollection(
+                            $inner,
+                            12,
+                            $field_order,
+                            true,
+                            true,
+                            static fn(string $item, ?string $key): string => $key === 'selection'
+                                ? $formatNestedArray($item, 16, true, true)
+                                : $item,
+                            true
+                        );
                         return $formatted !== '' ? "\n".$formatted."\n" : '';
                     }
                 );
@@ -1332,6 +1447,12 @@ $formatModelClass = static function(string $source) use(
                 );
                 break;
         }
+        if(
+            $methods[$index]['text'] !== $method['text']
+            && isset($model_method_changes[$method['name']])
+        ) {
+            $changes[] = $model_method_changes[$method['name']];
+        }
     }
 
     $exact_order = [
@@ -1425,6 +1546,10 @@ $formatModelClass = static function(string $source) use(
         $ordered_methods,
         static fn(array $left, array $right): int => $left['rank'] <=> $right['rank'] ?: $left['index'] <=> $right['index']
     );
+
+    if(array_column($methods, 'name') !== array_column($ordered_methods, 'name')) {
+        $changes[] = 'model method order';
+    }
 
     for($index = count($methods) - 1; $index >= 0; --$index) {
         $source = substr_replace(
@@ -1648,6 +1773,7 @@ $formatSource = static function(
     string $source,
     string $copyright,
     array &$errors,
+    array &$changes,
     bool $format_model_class = false
 ) use(
     $formatAnnouncement,
@@ -1658,6 +1784,7 @@ $formatSource = static function(
     $newline = str_contains($source, "\r\n") ? "\r\n" : "\n";
     $source = str_replace("\r\n", "\n", $source);
 
+    $before = $source;
     if(preg_match('/\A(<\?php[ \t]*\n)([ \t]*\/\*.*?\*\/)(?:[ \t]*\n)*/s', $source, $header_match)) {
         $comment = $header_match[2];
         if($copyright !== '') {
@@ -1685,7 +1812,11 @@ $formatSource = static function(
             strlen($header_match[0])
         );
     }
+    if($source !== $before) {
+        $changes[] = 'leading file comment spacing or copyright';
+    }
 
+    $before = $source;
     $source = preg_replace_callback(
         '/^(?:use\s+[^;\r\n]+;\n)+/m',
         static function(array $matches): string {
@@ -1695,7 +1826,11 @@ $formatSource = static function(
         },
         $source
     );
+    if($source !== $before) {
+        $changes[] = 'use statement order';
+    }
 
+    $before = $source;
     $tokens = token_get_all($source);
     $source = '';
     foreach($tokens as $token) {
@@ -1710,14 +1845,33 @@ $formatSource = static function(
             $source .= $token;
         }
     }
-
-    $source = $formatAnnouncement($source);
-    $source = $formatProviders($source, $errors);
-    $source = $formatHttpResponseChains($source);
-    if($format_model_class) {
-        $source = $formatModelClass($source);
+    if($source !== $before) {
+        $changes[] = 'legacy QN_* constants';
     }
+
+    $before = $source;
+    $source = $formatAnnouncement($source);
+    if($source !== $before) {
+        $changes[] = 'controller announcement';
+    }
+    $before = $source;
+    $source = $formatProviders($source, $errors);
+    if($source !== $before) {
+        $changes[] = 'provider declarations';
+    }
+    $before = $source;
+    $source = $formatHttpResponseChains($source);
+    if($source !== $before) {
+        $changes[] = 'HTTP response chain';
+    }
+    if($format_model_class) {
+        $source = $formatModelClass($source, $changes);
+    }
+    $before = $source;
     $source = rtrim($source, "\n")."\n";
+    if($source !== $before) {
+        $changes[] = 'trailing newline';
+    }
 
     if($newline === "\r\n") {
         $source = str_replace("\n", "\r\n", $source);
@@ -1727,7 +1881,9 @@ $formatSource = static function(
 };
 
 $result = [];
+$details = [];
 $changed = 0;
+$would_change = 0;
 $errors_count = 0;
 
 foreach($files as $file) {
@@ -1740,21 +1896,25 @@ foreach($files as $file) {
     }
 
     $format_errors = [];
+    $format_changes = [];
     $format_model_class = str_ends_with(strtolower($file), '.class.php')
         && $isModelClassSource($source);
     $formatted = $formatSource(
         $source,
         $params['copyright'],
         $format_errors,
+        $format_changes,
         $format_model_class
     );
     if(!$format_errors) {
         $idempotence_errors = [];
+        $idempotence_changes = [];
         if(
             $formatSource(
                 $formatted,
                 $params['copyright'],
                 $idempotence_errors,
+                $idempotence_changes,
                 $format_model_class
             ) !== $formatted
         ) {
@@ -1783,9 +1943,14 @@ foreach($files as $file) {
         continue;
     }
 
-    ++$changed;
+    $file_details = [
+        'file'    => $relative_path,
+        'changes' => array_values(array_unique($format_changes))
+    ];
     if(!$params['write']) {
-        $result[] = "CHANGE - {$relative_path}.";
+        ++$would_change;
+        $details[] = $file_details;
+        $result[] = "WOULD FORMAT - {$relative_path}. Run again with --write=true to apply.";
         continue;
     }
 
@@ -1823,6 +1988,8 @@ foreach($files as $file) {
         continue;
     }
 
+    ++$changed;
+    $details[] = $file_details;
     $result[] = "FORMATTED - {$relative_path}.";
 }
 
@@ -1833,13 +2000,16 @@ if(!$files) {
 $context
     ->httpResponse()
     ->body([
-        'result'  => $result,
-        'files'   => count($files),
-        'changed' => $changed,
-        'errors'  => $errors_count
+        'mode'         => $params['write'] ? 'write' : 'check',
+        'result'       => $result,
+        'details'      => $details,
+        'files'        => count($files),
+        'changed'      => $changed,
+        'would_change' => $would_change,
+        'errors'       => $errors_count
     ])
     ->send();
 
-if($errors_count > 0 || (!$params['write'] && $changed > 0)) {
+if($errors_count > 0 || (!$params['write'] && $would_change > 0)) {
     exit(1);
 }
