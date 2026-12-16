@@ -638,6 +638,7 @@ Notable options:
 | `widget.header.actions.ACTION.OPEN` | Enables/disables the open button. |
 | `widget.header.actions.ACTION.SELECT` | Enables/disables advanced selection. |
 | `widget.header: false` or `widget.header.actions: false` | Disables create/open/select. |
+| `widget.preload` | Set to `false` to avoid loading the first five options while the input is empty. Omitted or `true` preserves the default preload. |
 | `component` | Delegates creation to an application component. |
 
 In edit mode, the widget allows:

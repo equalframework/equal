@@ -97,6 +97,17 @@ The widget displays a field representing a many-to-one relationship.
 | ------------ | --------- | ----------------------------------------------------------- |
 | `domain`     | `array`   | [Domain](../../../core-development/data-rules-processing/domains.md) conditions affecting display.                |
 | `autoselect` | `boolean` | If `true`, automatically selects the only available option. |
+| `preload`    | `boolean` | If `false`, waits for a search term instead of loading the first five options when the empty input receives focus. Defaults to `true`. |
+
+```json
+{
+  "type": "field",
+  "value": "customer_id",
+  "widget": {
+    "preload": false
+  }
+}
+```
 
 **Edit Mode vs View Mode**
 

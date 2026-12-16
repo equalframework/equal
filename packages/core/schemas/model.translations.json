@@ -142,6 +142,19 @@
             }
           ]
         },
+        "filters": {
+          "oneOf": [
+            {
+              "type": "array"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/labeledTextEntry"
+              }
+            }
+          ]
+        },
         "routes": {
           "oneOf": [
             {
