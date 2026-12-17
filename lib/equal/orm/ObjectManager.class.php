@@ -2697,7 +2697,7 @@ class ObjectManager extends Service {
                 if(is_string($field) && strpos($field, '.') > 0) {
                     [$root_field, $sub_path] = explode('.', $field, 2);
 
-                    // Dot fields are handled in a dedicated step.
+                    // dot fields are handled in a dedicated step
                     unset($fields[$key]);
 
                     if($sub_path === '' || !isset($schema[$root_field])) {
