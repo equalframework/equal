@@ -91,6 +91,34 @@ foreach($parents as $entity) {
     }
 }
 
+// fallback on default view translations for nested translatable elements
+if(isset($result['view']) && is_array($result['view'])) {
+    foreach($result['view'] as $view_id => &$view_translation) {
+        $parts = explode('.', $view_id, 2);
+        if(count($parts) !== 2 || $parts[1] === 'default' || !is_array($view_translation)) {
+            continue;
+        }
+
+        $default_view_id = $parts[0].'.default';
+        if(!isset($result['view'][$default_view_id]) || !is_array($result['view'][$default_view_id])) {
+            continue;
+        }
+
+        foreach($result['view'][$default_view_id] as $property => $default_translation) {
+            if(!is_array($default_translation) || $default_translation === []) {
+                continue;
+            }
+            if(!isset($view_translation[$property]) || $view_translation[$property] === []) {
+                $view_translation[$property] = $default_translation;
+            }
+            elseif(is_array($view_translation[$property])) {
+                $view_translation[$property] = array_replace_recursive($default_translation, $view_translation[$property]);
+            }
+        }
+    }
+    unset($view_translation);
+}
+
 $context
     ->httpResponse()
     ->body($result)
