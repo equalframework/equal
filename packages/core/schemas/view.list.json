@@ -101,7 +101,7 @@
           "value": {},
           "domain": {
             "type": "array",
-            "description": "Domain of the filter formated as [field, operator, value] array"
+            "description": "Domain of the filter formatted as [field, operator, value] array"
           }
         }
       },
