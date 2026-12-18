@@ -2694,10 +2694,21 @@ class ObjectManager extends Service {
             // check fields validity
             foreach($fields as $key => $field) {
                 // handle fields with 'dot' notation
-                if(strpos($field, '.') > 0) {
-                    $dot_fields[] = $field;
-                    // drop dot fields (they are handled in dedicated step)
+                if(is_string($field) && strpos($field, '.') > 0) {
+                    [$root_field, $sub_path] = explode('.', $field, 2);
+
+                    // dot fields are handled in a dedicated step
                     unset($fields[$key]);
+
+                    if($sub_path === '' || !isset($schema[$root_field])) {
+                        trigger_error(
+                            "ORM::unknown field '$root_field.$sub_path' for class '$class'",
+                            EQ_REPORT_WARNING
+                        );
+                        continue;
+                    }
+
+                    $dot_fields[] = $field;
                 }
                 // invalid field
                 elseif(!isset($schema[$field])) {
@@ -2809,6 +2820,13 @@ class ObjectManager extends Service {
                 foreach($sub_fields as $sub_path) {
                     // retrieve final type of targeted field
                     $f = $model->getField($field);
+                    if(!$f) {
+                        trigger_error(
+                            "ORM::unknown field '$field' for class '$class'",
+                            EQ_REPORT_WARNING
+                        );
+                        continue;
+                    }
                     $descriptor = $f->getDescriptor();
                     if(!$descriptor || !isset($descriptor['result_type']) || !isset($descriptor['foreign_object'])) {
                         // ignore invalid descriptors

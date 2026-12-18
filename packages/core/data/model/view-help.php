@@ -92,7 +92,7 @@ while(true) {
 }
 
 if(!is_null($file) && file_exists($file)) {
-    if(($result = @file_get_contents($file)) === null) {
+    if(($result = @file_get_contents($file)) === false) {
         throw new Exception("unable_to_read_file", EQ_ERROR_INVALID_CONFIG);
     }
 }
