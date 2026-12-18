@@ -9,7 +9,8 @@
 [$params, $providers] = eQual::announce([
     'description'   => 'Checks or formats PHP files using the eQual package formatting rules.',
     'help'          => "The target path is relative to the selected package. Directories are processed recursively.\n"
-                        ."Check mode never writes files; write mode atomically replaces only files whose formatting changes.",
+                        ."Check mode reports files that would be formatted and the applicable rules without writing them. "
+                        ."Write mode atomically replaces only files whose formatting changes.",
     'params'        => [
         'package' => [
             'type'          => 'string',
@@ -284,7 +285,11 @@ $splitArrayItems = static function(string $source, ?array &$inline_comments = nu
                     }
                     $inline_comments[count($items) - 1] = [
                         'text'      => rtrim(substr($source, $comment_start, $comment_end - $comment_start)),
-                        'separator' => true
+                        'separator' => true,
+                        'column'    => $comment_start
+                            -(($comment_line_start = strrpos(substr($source, 0, $comment_start), "\n")) === false
+                                ? 0
+                                : $comment_line_start + 1)
                     ];
 
                     if(
@@ -314,7 +319,11 @@ $splitArrayItems = static function(string $source, ?array &$inline_comments = nu
             $items[] = $item;
             $inline_comments[count($items) - 1] = [
                 'text'      => rtrim(substr($source, $trailing_line_comment_start)),
-                'separator' => false
+                'separator' => false,
+                'column'    => $trailing_line_comment_start
+                    -(($comment_line_start = strrpos(substr($source, 0, $trailing_line_comment_start), "\n")) === false
+                        ? 0
+                        : $comment_line_start + 1)
             ];
         }
         return $items;
@@ -499,6 +508,29 @@ $reorderKnownItems = static function(array $items, array $order) use($itemKey): 
     return $items;
 };
 
+$reorderKnownFirstItems = static function(array $items, array $order) use($itemKey): array {
+    $rank = array_flip($order);
+    $known = [];
+    $unknown = [];
+
+    foreach($items as $index => $item) {
+        $key = $itemKey($item);
+        if($key !== null && isset($rank[$key])) {
+            $known[] = ['item' => $item, 'index' => $index, 'rank' => $rank[$key]];
+        }
+        else {
+            $unknown[] = $item;
+        }
+    }
+
+    usort(
+        $known,
+        static fn(array $left, array $right): int => $left['rank'] <=> $right['rank'] ?: $left['index'] <=> $right['index']
+    );
+
+    return array_merge(array_column($known, 'item'), $unknown);
+};
+
 $alignItems = static function(array $items, int $indent, ?int $maximum_key_length = null) use($itemKey): array {
     $detected_maximum_key_length = 0;
     foreach($items as $item) {
@@ -526,7 +558,8 @@ $alignItems = static function(array $items, int $indent, ?int $maximum_key_lengt
 $formatNestedArray = static function(
     string $item,
     int $item_indent,
-    bool $only_with_inline_comments = false
+    bool $only_with_inline_comments = false,
+    bool $preserve_aligned_comment_column = false
 ) use($alignItems, $findClosingBracket, $splitArrayItems): string {
     if(!preg_match('/^\s*([\'\"])([^\'\"\r\n]+)\1\s*=>\s*\[/', $item, $matches)) {
         return $item;
@@ -563,6 +596,15 @@ $formatNestedArray = static function(
     $comment_column = $maximum_commented_line_length > 0
         ? $maximum_commented_line_length + (4 - ($maximum_commented_line_length % 4))
         : 0;
+    if($preserve_aligned_comment_column && $inline_comments) {
+        $existing_comment_columns = array_values(array_unique(array_column($inline_comments, 'column')));
+        if(
+            count($existing_comment_columns) === 1
+            && $existing_comment_columns[0] % 4 === 0
+        ) {
+            $comment_column = max($comment_column, $existing_comment_columns[0]);
+        }
+    }
 
     $formatted_items = [];
     foreach($items as $index => $nested_item) {
@@ -824,6 +866,703 @@ $formatAnnouncement = static function(string $source) use(
         .$tail;
 };
 
+$isModelClassSource = static function(string $source): bool {
+    $imports = [];
+    if(preg_match_all(
+        '/^\s*use\s+([\\\\A-Za-z_][\\\\A-Za-z0-9_]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?\s*;/mi',
+        $source,
+        $use_matches,
+        PREG_SET_ORDER
+    )) {
+        foreach($use_matches as $use_match) {
+            $import = ltrim($use_match[1], '\\');
+            $parts = explode('\\', $import);
+            $alias = $use_match[2] ?? end($parts);
+            $imports[strtolower($alias)] = $import;
+        }
+    }
+
+    if(!preg_match(
+        '/\bclass\s+[A-Za-z_][A-Za-z0-9_]*\s+extends\s+([\\\\A-Za-z_][\\\\A-Za-z0-9_]*)/i',
+        $source,
+        $class_match
+    )) {
+        return false;
+    }
+
+    $parent = ltrim($class_match[1], '\\');
+    if(strcasecmp($parent, 'equal\\orm\\Model') === 0) {
+        return true;
+    }
+    if(!str_contains($parent, '\\')) {
+        return isset($imports[strtolower($parent)])
+            && strcasecmp($imports[strtolower($parent)], 'equal\\orm\\Model') === 0;
+    }
+
+    return false;
+};
+
+$formatModelClass = static function(string $source, array &$changes) use(
+    $alignItems,
+    $findClosingBracket,
+    $formatNestedArray,
+    $itemKey,
+    $reorderKnownFirstItems,
+    $reorderKnownItems,
+    $splitArrayItems
+): string {
+    $normalized_class_declaration = preg_replace_callback(
+        '/(\b(?:(?:abstract|final|readonly)\s+)*class\s+[A-Za-z_][A-Za-z0-9_]*[^\{]*?)[ \t]*\R[ \t]*\{/',
+        static fn(array $matches): string => rtrim($matches[1]).' {',
+        $source,
+        1
+    );
+    if($normalized_class_declaration !== $source) {
+        $changes[] = 'model class opening brace placement';
+        $source = $normalized_class_declaration;
+    }
+
+    $arrayItemParts = static function(string $item) use($findClosingBracket): ?array {
+        if(!preg_match('/^\s*([\'\"])([^\'\"\r\n]+)\1\s*=>\s*\[/', $item, $matches)) {
+            return null;
+        }
+
+        $open_position = strpos($item, '[', strlen($matches[0]) - 1);
+        $close_position = $findClosingBracket($item, $open_position);
+        if($close_position === null) {
+            return null;
+        }
+
+        return [
+            'key'    => $matches[2],
+            'head'   => "'{$matches[2]}' => [",
+            'inner'  => substr($item, $open_position + 1, $close_position - $open_position - 1),
+            'suffix' => trim(substr($item, $close_position + 1))
+        ];
+    };
+
+    $buildArrayItem = static function(array $parts, string $inner, int $indent): string {
+        return $parts['head']
+            .($inner !== '' ? "\n".$inner."\n".str_repeat(' ', $indent) : '')
+            .']'.$parts['suffix'];
+    };
+
+    $formatDescriptorItem = static function(
+        string $item,
+        int $indent,
+        array $order,
+        bool $known_first = true,
+        ?callable $transform = null,
+        ?int $maximum_key_length = null
+    ) use(
+        $alignItems,
+        $arrayItemParts,
+        $buildArrayItem,
+        $itemKey,
+        $reorderKnownFirstItems,
+        $reorderKnownItems,
+        $splitArrayItems
+    ): string {
+        $parts = $arrayItemParts($item);
+        if($parts === null) {
+            return trim($item);
+        }
+
+        $items = $splitArrayItems($parts['inner']);
+        foreach($items as $index => $nested_item) {
+            if($transform !== null) {
+                $items[$index] = $transform($nested_item, $itemKey($nested_item));
+            }
+        }
+        $items = $known_first
+            ? $reorderKnownFirstItems($items, $order)
+            : $reorderKnownItems($items, $order);
+        $items = $alignItems($items, $indent + 4, $maximum_key_length);
+
+        return $buildArrayItem($parts, implode(",\n", $items), $indent);
+    };
+
+    $formatDescriptorCollection = static function(
+        string $inner,
+        int $indent,
+        array $order,
+        bool $blank_lines = false,
+        bool $known_first = true,
+        ?callable $transform = null,
+        bool $shared_alignment = false
+    ) use($arrayItemParts, $formatDescriptorItem, $itemKey, $splitArrayItems): string {
+        $items = $splitArrayItems($inner);
+        $maximum_key_length = null;
+        if($shared_alignment) {
+            $maximum_key_length = 0;
+            $existing_arrow_columns = [];
+            $existing_alignment_complete = true;
+            foreach($items as $item) {
+                $parts = $arrayItemParts($item);
+                if($parts === null) {
+                    continue;
+                }
+                foreach($splitArrayItems($parts['inner']) as $nested_item) {
+                    $key = $itemKey($nested_item);
+                    if($key !== null) {
+                        $maximum_key_length = max($maximum_key_length, strlen($key) + 2);
+                        if(preg_match(
+                            '/^([\'\"])([^\'\"\r\n]+)\1([ \t]*)=>/',
+                            ltrim($nested_item),
+                            $alignment_matches
+                        )) {
+                            $existing_arrow_columns[] = strlen($alignment_matches[1].$alignment_matches[2].$alignment_matches[1])
+                                +strlen($alignment_matches[3]);
+                        }
+                        else {
+                            $existing_alignment_complete = false;
+                        }
+                    }
+                }
+            }
+            $existing_arrow_columns = array_values(array_unique($existing_arrow_columns));
+            if(
+                $existing_alignment_complete
+                && count($existing_arrow_columns) === 1
+                && $existing_arrow_columns[0] % 4 === 0
+            ) {
+                // alignItems() places the arrow at the next four-column stop after the supplied key length.
+                $maximum_key_length = max($maximum_key_length, $existing_arrow_columns[0] - 4);
+            }
+        }
+        foreach($items as $index => $item) {
+            $items[$index] = str_repeat(' ', $indent)
+                .$formatDescriptorItem(
+                    $item,
+                    $indent,
+                    $order,
+                    $known_first,
+                    $transform,
+                    $maximum_key_length
+                );
+        }
+
+        return implode($blank_lines ? ",\n\n" : ",\n", $items);
+    };
+
+    $formatReturnArray = static function(string $method, callable $formatter) use($findClosingBracket): string {
+        if(!preg_match('/\breturn\s*\[/', $method, $return_match, PREG_OFFSET_CAPTURE)) {
+            return $method;
+        }
+
+        $open_position = $return_match[0][1] + strlen($return_match[0][0]) - 1;
+        $close_position = $findClosingBracket($method, $open_position);
+        if($close_position === null) {
+            return $method;
+        }
+
+        $line_start = strrpos(substr($method, 0, $return_match[0][1]), "\n");
+        $line_start = $line_start === false ? 0 : $line_start + 1;
+        $return_indent = substr($method, $line_start, $return_match[0][1] - $line_start);
+        $inner = $formatter(substr($method, $open_position + 1, $close_position - $open_position - 1));
+
+        return substr_replace(
+            $method,
+            $inner !== '' ? "\n".$inner."\n".$return_indent : '',
+            $open_position + 1,
+            $close_position - $open_position - 1
+        );
+    };
+
+    $sortBitmask = static function(string $expression, array $order): string {
+        $parts = preg_split('/\s*\|\s*/', trim($expression));
+        if(!$parts || count($parts) < 2) {
+            return trim($expression);
+        }
+
+        $rank = array_flip($order);
+        $known = [];
+        $unknown = [];
+        foreach($parts as $index => $part) {
+            $part = trim($part);
+            if(isset($rank[$part])) {
+                $known[] = ['value' => $part, 'index' => $index, 'rank' => $rank[$part]];
+            }
+            else {
+                $unknown[] = $part;
+            }
+        }
+        usort(
+            $known,
+            static fn(array $left, array $right): int => $left['rank'] <=> $right['rank'] ?: $left['index'] <=> $right['index']
+        );
+
+        return implode(' | ', array_merge(array_column($known, 'value'), $unknown));
+    };
+
+    $formatConstraintCollection = null;
+    $formatConstraintCollection = static function(string $inner, int $indent) use(
+        &$formatConstraintCollection,
+        $arrayItemParts,
+        $buildArrayItem,
+        $formatDescriptorItem,
+        $itemKey,
+        $splitArrayItems
+    ): string {
+        $items = $splitArrayItems($inner);
+        foreach($items as $index => $item) {
+            $parts = $arrayItemParts($item);
+            if($parts === null) {
+                $items[$index] = str_repeat(' ', $indent).trim($item);
+                continue;
+            }
+
+            $nested_items = $splitArrayItems($parts['inner']);
+            $nested_keys = array_values(array_filter(array_map($itemKey, $nested_items)));
+            if(array_intersect($nested_keys, ['message', 'function'])) {
+                $formatted = $formatDescriptorItem($item, $indent, ['message', 'function']);
+            }
+            else {
+                $formatted = $buildArrayItem(
+                    $parts,
+                    $formatConstraintCollection($parts['inner'], $indent + 4),
+                    $indent
+                );
+            }
+            $items[$index] = str_repeat(' ', $indent).$formatted;
+        }
+
+        return implode(",\n", $items);
+    };
+
+    $tokens = [];
+    $offset = 0;
+    foreach(token_get_all($source) as $token) {
+        $text = is_array($token) ? $token[1] : $token;
+        $tokens[] = [
+            'id'    => is_array($token) ? $token[0] : null,
+            'text'  => $text,
+            'start' => $offset,
+            'end'   => $offset + strlen($text)
+        ];
+        $offset += strlen($text);
+    }
+
+    $class_open = null;
+    foreach($tokens as $index => $token) {
+        if($token['id'] !== T_CLASS) {
+            continue;
+        }
+        for($cursor = $index + 1, $count = count($tokens); $cursor < $count; ++$cursor) {
+            if($tokens[$cursor]['text'] === '{') {
+                $class_open = $cursor;
+                break 2;
+            }
+        }
+    }
+    if($class_open === null) {
+        return $source;
+    }
+
+    $methods = [];
+    $depth = 1;
+    $member_start = $tokens[$class_open]['end'];
+    $token_count = count($tokens);
+    for($index = $class_open + 1; $index < $token_count && $depth > 0; ++$index) {
+        $token = $tokens[$index];
+
+        if($depth === 1 && $token['id'] === T_FUNCTION) {
+            $name = null;
+            for($cursor = $index + 1; $cursor < $token_count; ++$cursor) {
+                if($tokens[$cursor]['id'] === T_STRING) {
+                    $name = $tokens[$cursor]['text'];
+                    break;
+                }
+                if($tokens[$cursor]['text'] === '(') {
+                    break;
+                }
+            }
+            if($name === null) {
+                continue;
+            }
+
+            $method_end_index = null;
+            for($cursor = $index + 1; $cursor < $token_count; ++$cursor) {
+                if($tokens[$cursor]['text'] === ';') {
+                    $method_end_index = $cursor;
+                    break;
+                }
+                if($tokens[$cursor]['text'] !== '{') {
+                    continue;
+                }
+                $method_depth = 1;
+                for(++$cursor; $cursor < $token_count; ++$cursor) {
+                    if($tokens[$cursor]['text'] === '{') {
+                        ++$method_depth;
+                    }
+                    elseif($tokens[$cursor]['text'] === '}') {
+                        --$method_depth;
+                        if($method_depth === 0) {
+                            $method_end_index = $cursor;
+                            break;
+                        }
+                    }
+                }
+                break;
+            }
+            if($method_end_index === null) {
+                continue;
+            }
+
+            $leading = substr($source, $member_start, $token['start'] - $member_start);
+            $method_start = $member_start + strspn($leading, " \t\r\n");
+            $method_end = $tokens[$method_end_index]['end'];
+            $methods[] = [
+                'name'  => $name,
+                'start' => $method_start,
+                'end'   => $method_end,
+                'text'  => substr($source, $method_start, $method_end - $method_start)
+            ];
+            $member_start = $method_end;
+            $index = $method_end_index;
+            continue;
+        }
+
+        if($token['text'] === '{') {
+            ++$depth;
+        }
+        elseif($token['text'] === '}') {
+            --$depth;
+            if($depth === 1) {
+                $member_start = $token['end'];
+            }
+        }
+        elseif($depth === 1 && $token['text'] === ';') {
+            $member_start = $token['end'];
+        }
+    }
+
+    if(!$methods) {
+        return $source;
+    }
+
+    $field_order = [
+        'type',
+        'result_type',
+        'usage',
+        'selection',
+        'description',
+        'help',
+        'foreign_object',
+        'foreign_field',
+        'rel_table',
+        'rel_local_key',
+        'rel_foreign_key',
+        'function',
+        'relation',
+        'store',
+        'instant',
+        'readonly',
+        'visible',
+        'domain',
+        'required'
+    ];
+    $rights_order = ['EQ_R_READ', 'EQ_R_UPDATE', 'EQ_R_DELETE', 'EQ_R_MANAGE'];
+
+    $model_method_changes = [
+        'getColumns'           => 'getColumns() field spacing and descriptor order',
+        'getConstraints'       => 'getConstraints() descriptor order',
+        'getFlags'             => 'getFlags() flag order',
+        'getRoles'             => 'getRoles() descriptor and rights order',
+        'getPolicies'          => 'getPolicies() descriptor order',
+        'getOperationPolicies' => 'getOperationPolicies() operation layout and order',
+        'getWorkflow'          => 'getWorkflow() descriptor order',
+        'getActions'           => 'getActions() descriptor order'
+    ];
+
+    foreach($methods as $index => $method) {
+        $normalized_declaration = preg_replace_callback(
+            '/\)([ \t]*(?::[^\{\r\n]+)?)[ \t]*\R[ \t]*\{/',
+            static fn(array $matches): string => ')'.rtrim($matches[1]).' {',
+            $method['text'],
+            1
+        );
+        if($normalized_declaration !== $method['text']) {
+            $changes[] = 'model method opening brace placement';
+        }
+        $method['text'] = $normalized_declaration;
+        $methods[$index]['text'] = $normalized_declaration;
+
+        switch($method['name']) {
+            case 'getColumns':
+                $methods[$index]['text'] = $formatReturnArray(
+                    $method['text'],
+                    static function(string $inner) use(
+                        $field_order,
+                        $formatDescriptorCollection,
+                        $formatNestedArray
+                    ): string {
+                        $formatted = $formatDescriptorCollection(
+                            $inner,
+                            12,
+                            $field_order,
+                            true,
+                            true,
+                            static fn(string $item, ?string $key): string => $key === 'selection'
+                                ? $formatNestedArray($item, 16, true, true)
+                                : $item,
+                            true
+                        );
+                        return $formatted !== '' ? "\n".$formatted."\n" : '';
+                    }
+                );
+                break;
+            case 'getConstraints':
+                $methods[$index]['text'] = $formatReturnArray(
+                    $method['text'],
+                    static fn(string $inner): string => $formatConstraintCollection($inner, 12)
+                );
+                break;
+            case 'getFlags':
+                $methods[$index]['text'] = preg_replace_callback(
+                    '/(\breturn\s+)([^;\r\n]+)(\s*;)/',
+                    static fn(array $matches): string => $matches[1]
+                        .$sortBitmask($matches[2], ['EQ_FLAG_SYSTEM', 'EQ_FLAG_PRIVATE', 'EQ_FLAG_AUDIT'])
+                        .$matches[3],
+                    $method['text'],
+                    1
+                );
+                break;
+            case 'getRoles':
+                $methods[$index]['text'] = $formatReturnArray(
+                    $method['text'],
+                    static fn(string $inner): string => $formatDescriptorCollection(
+                        $inner,
+                        12,
+                        ['description', 'implied_by', 'rights'],
+                        false,
+                        true,
+                        static function(string $item, ?string $key) use($sortBitmask, $rights_order): string {
+                            if($key !== 'rights') {
+                                return $item;
+                            }
+                            return preg_replace_callback(
+                                '/^([ \t]*[\'\"]rights[\'\"]\s*=>\s*)(.+)$/s',
+                                static fn(array $matches): string => $matches[1].$sortBitmask($matches[2], $rights_order),
+                                $item,
+                                1
+                            );
+                        }
+                    )
+                );
+                break;
+            case 'getPolicies':
+                $methods[$index]['text'] = $formatReturnArray(
+                    $method['text'],
+                    static fn(string $inner): string => $formatDescriptorCollection(
+                        $inner,
+                        12,
+                        ['description', 'function']
+                    )
+                );
+                break;
+            case 'getOperationPolicies':
+                $methods[$index]['text'] = $formatReturnArray(
+                    $method['text'],
+                    static function(string $inner) use($alignItems, $findClosingBracket, $splitArrayItems): string {
+                        $order = ['EQ_R_CREATE', 'EQ_R_READ', 'EQ_R_UPDATE', 'EQ_R_DELETE', 'EQ_R_MANAGE'];
+                        $rank = array_flip($order);
+                        $known = [];
+                        $unknown = [];
+                        foreach($splitArrayItems($inner) as $item_index => $item) {
+                            if(preg_match('/^\s*(EQ_R_[A-Z_]+)\s*=>\s*\[/', $item, $matches)) {
+                                $open_position = strpos($item, '[', strlen($matches[0]) - 1);
+                                $close_position = $findClosingBracket($item, $open_position);
+                                if($close_position !== null) {
+                                    $scopes = $alignItems(
+                                        $splitArrayItems(substr($item, $open_position + 1, $close_position - $open_position - 1)),
+                                        16
+                                    );
+                                    $item = $matches[1].' => ['
+                                        .($scopes ? "\n".implode(",\n", $scopes)."\n            " : '')
+                                        .']'.trim(substr($item, $close_position + 1));
+                                }
+                                if(isset($rank[$matches[1]])) {
+                                    $known[] = ['item' => $item, 'index' => $item_index, 'rank' => $rank[$matches[1]]];
+                                    continue;
+                                }
+                            }
+                            $unknown[] = $item;
+                        }
+                        usort(
+                            $known,
+                            static fn(array $left, array $right): int => $left['rank'] <=> $right['rank'] ?: $left['index'] <=> $right['index']
+                        );
+                        $items = array_merge(array_column($known, 'item'), $unknown);
+
+                        return implode(",\n", array_map(
+                            static fn(string $item): string => '            '.trim($item),
+                            $items
+                        ));
+                    }
+                );
+                break;
+            case 'getWorkflow':
+                $methods[$index]['text'] = $formatReturnArray(
+                    $method['text'],
+                    static fn(string $inner): string => $formatDescriptorCollection(
+                        $inner,
+                        12,
+                        ['description', 'icon', 'transitions'],
+                        false,
+                        true,
+                        static function(string $item, ?string $key) use(
+                            $arrayItemParts,
+                            $buildArrayItem,
+                            $formatDescriptorCollection
+                        ): string {
+                            if($key !== 'transitions') {
+                                return $item;
+                            }
+                            $parts = $arrayItemParts($item);
+                            if($parts === null) {
+                                return $item;
+                            }
+                            return $buildArrayItem(
+                                $parts,
+                                $formatDescriptorCollection(
+                                    $parts['inner'],
+                                    20,
+                                    ['description', 'help', 'policies', 'watch', 'onbefore', 'onafter', 'domain', 'status']
+                                ),
+                                16
+                            );
+                        }
+                    )
+                );
+                break;
+            case 'getActions':
+                $methods[$index]['text'] = $formatReturnArray(
+                    $method['text'],
+                    static fn(string $inner): string => $formatDescriptorCollection(
+                        $inner,
+                        12,
+                        ['description', 'policies', 'function']
+                    )
+                );
+                break;
+        }
+        if(
+            $methods[$index]['text'] !== $method['text']
+            && isset($model_method_changes[$method['name']])
+        ) {
+            $changes[] = $model_method_changes[$method['name']];
+        }
+    }
+
+    $exact_order = [
+        'constants',
+        'getModelTable',
+        'getModelScope',
+        'getName',
+        'getDescription',
+        'getLink',
+        'getColumns',
+        'getUniques',
+        'getIndexes',
+        'getConstraints',
+        'getFlags',
+        'getCapabilities',
+        'getRoles',
+        'getPolicies',
+        'getOperationPolicies',
+        'getWorkflow',
+        'getActions'
+    ];
+    $exact_rank = array_flip($exact_order);
+    $lifecycle_order = [
+        'oncreate',
+        'onaftercreate',
+        'onbeforeinstantiate',
+        'oninstantiate',
+        'onafterinstantiate',
+        'onbeforeupdate',
+        'onupdate',
+        'onafterupdate',
+        'onclone',
+        'onbeforedelete',
+        'ondelete',
+        'onafterdelete'
+    ];
+    $lifecycle_rank = array_flip($lifecycle_order);
+
+    $methodRank = static function(string $name) use($exact_rank, $lifecycle_rank): int {
+        if(isset($exact_rank[$name])) {
+            $rank = $exact_rank[$name];
+            if($name === 'getOperationPolicies') {
+                return 1500;
+            }
+            if($name === 'getWorkflow') {
+                return 1600;
+            }
+            if($name === 'getActions') {
+                return 1800;
+            }
+            return $rank * 100;
+        }
+        if(isset($lifecycle_rank[$name])) {
+            return 2400 + $lifecycle_rank[$name];
+        }
+        if(str_starts_with($name, 'policy')) {
+            return 1400;
+        }
+        if(str_starts_with($name, 'onbefore') || str_starts_with($name, 'onafter')) {
+            return 1700;
+        }
+        if(str_starts_with($name, 'do')) {
+            return 1900;
+        }
+        if(str_starts_with($name, 'generate')) {
+            return 2000;
+        }
+        if(str_starts_with($name, 'calc')) {
+            return 2100;
+        }
+        if($name === 'onchange') {
+            return 2200;
+        }
+        if(
+            str_starts_with($name, 'onupdate')
+            || str_starts_with($name, 'onrevert')
+            || str_starts_with($name, 'ondetach')
+        ) {
+            return 2300;
+        }
+        return 100000;
+    };
+
+    foreach($methods as $index => &$method) {
+        $method['index'] = $index;
+        $method['rank'] = $methodRank($method['name']);
+    }
+    unset($method);
+    $ordered_methods = $methods;
+    usort(
+        $ordered_methods,
+        static fn(array $left, array $right): int => $left['rank'] <=> $right['rank'] ?: $left['index'] <=> $right['index']
+    );
+
+    if(array_column($methods, 'name') !== array_column($ordered_methods, 'name')) {
+        $changes[] = 'model method order';
+    }
+
+    for($index = count($methods) - 1; $index >= 0; --$index) {
+        $source = substr_replace(
+            $source,
+            $ordered_methods[$index]['text'],
+            $methods[$index]['start'],
+            $methods[$index]['end'] - $methods[$index]['start']
+        );
+    }
+
+    return $source;
+};
+
 $formatProviders = static function(string $source, array &$errors): string {
     $source = preg_replace_callback(
         '/list\s*\(\s*((?:[\'\"][^\'\"]+[\'\"]\s*=>\s*\$[A-Za-z_][A-Za-z0-9_]*\s*,?\s*)+)\)\s*=\s*\$providers\s*;/',
@@ -1030,14 +1769,22 @@ $formatProviders = static function(string $source, array &$errors): string {
     return $source;
 };
 
-$formatSource = static function(string $source, string $copyright, array &$errors) use(
+$formatSource = static function(
+    string $source,
+    string $copyright,
+    array &$errors,
+    array &$changes,
+    bool $format_model_class = false
+) use(
     $formatAnnouncement,
     $formatHttpResponseChains,
+    $formatModelClass,
     $formatProviders
 ): string {
     $newline = str_contains($source, "\r\n") ? "\r\n" : "\n";
     $source = str_replace("\r\n", "\n", $source);
 
+    $before = $source;
     if(preg_match('/\A(<\?php[ \t]*\n)([ \t]*\/\*.*?\*\/)(?:[ \t]*\n)*/s', $source, $header_match)) {
         $comment = $header_match[2];
         if($copyright !== '') {
@@ -1065,7 +1812,11 @@ $formatSource = static function(string $source, string $copyright, array &$error
             strlen($header_match[0])
         );
     }
+    if($source !== $before) {
+        $changes[] = 'leading file comment spacing or copyright';
+    }
 
+    $before = $source;
     $source = preg_replace_callback(
         '/^(?:use\s+[^;\r\n]+;\n)+/m',
         static function(array $matches): string {
@@ -1075,7 +1826,11 @@ $formatSource = static function(string $source, string $copyright, array &$error
         },
         $source
     );
+    if($source !== $before) {
+        $changes[] = 'use statement order';
+    }
 
+    $before = $source;
     $tokens = token_get_all($source);
     $source = '';
     foreach($tokens as $token) {
@@ -1090,11 +1845,33 @@ $formatSource = static function(string $source, string $copyright, array &$error
             $source .= $token;
         }
     }
+    if($source !== $before) {
+        $changes[] = 'legacy QN_* constants';
+    }
 
+    $before = $source;
     $source = $formatAnnouncement($source);
+    if($source !== $before) {
+        $changes[] = 'controller announcement';
+    }
+    $before = $source;
     $source = $formatProviders($source, $errors);
+    if($source !== $before) {
+        $changes[] = 'provider declarations';
+    }
+    $before = $source;
     $source = $formatHttpResponseChains($source);
+    if($source !== $before) {
+        $changes[] = 'HTTP response chain';
+    }
+    if($format_model_class) {
+        $source = $formatModelClass($source, $changes);
+    }
+    $before = $source;
     $source = rtrim($source, "\n")."\n";
+    if($source !== $before) {
+        $changes[] = 'trailing newline';
+    }
 
     if($newline === "\r\n") {
         $source = str_replace("\n", "\r\n", $source);
@@ -1104,7 +1881,9 @@ $formatSource = static function(string $source, string $copyright, array &$error
 };
 
 $result = [];
+$details = [];
 $changed = 0;
+$would_change = 0;
 $errors_count = 0;
 
 foreach($files as $file) {
@@ -1117,10 +1896,28 @@ foreach($files as $file) {
     }
 
     $format_errors = [];
-    $formatted = $formatSource($source, $params['copyright'], $format_errors);
+    $format_changes = [];
+    $format_model_class = str_ends_with(strtolower($file), '.class.php')
+        && $isModelClassSource($source);
+    $formatted = $formatSource(
+        $source,
+        $params['copyright'],
+        $format_errors,
+        $format_changes,
+        $format_model_class
+    );
     if(!$format_errors) {
         $idempotence_errors = [];
-        if($formatSource($formatted, $params['copyright'], $idempotence_errors) !== $formatted) {
+        $idempotence_changes = [];
+        if(
+            $formatSource(
+                $formatted,
+                $params['copyright'],
+                $idempotence_errors,
+                $idempotence_changes,
+                $format_model_class
+            ) !== $formatted
+        ) {
             $format_errors[] = 'non_idempotent_result';
         }
         $format_errors = array_merge($format_errors, $idempotence_errors);
@@ -1146,9 +1943,14 @@ foreach($files as $file) {
         continue;
     }
 
-    ++$changed;
+    $file_details = [
+        'file'    => $relative_path,
+        'changes' => array_values(array_unique($format_changes))
+    ];
     if(!$params['write']) {
-        $result[] = "CHANGE - {$relative_path}.";
+        ++$would_change;
+        $details[] = $file_details;
+        $result[] = "WOULD FORMAT - {$relative_path}. Run again with --write=true to apply.";
         continue;
     }
 
@@ -1186,6 +1988,8 @@ foreach($files as $file) {
         continue;
     }
 
+    ++$changed;
+    $details[] = $file_details;
     $result[] = "FORMATTED - {$relative_path}.";
 }
 
@@ -1196,13 +2000,16 @@ if(!$files) {
 $context
     ->httpResponse()
     ->body([
-        'result'  => $result,
-        'files'   => count($files),
-        'changed' => $changed,
-        'errors'  => $errors_count
+        'mode'         => $params['write'] ? 'write' : 'check',
+        'result'       => $result,
+        'details'      => $details,
+        'files'        => count($files),
+        'changed'      => $changed,
+        'would_change' => $would_change,
+        'errors'       => $errors_count
     ])
     ->send();
 
-if($errors_count > 0 || (!$params['write'] && $changed > 0)) {
+if($errors_count > 0 || (!$params['write'] && $would_change > 0)) {
     exit(1);
 }
