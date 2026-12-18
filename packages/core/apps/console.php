@@ -76,7 +76,7 @@ $styles = [
  * example $level = "WARNING" returns yellow color
  */
 $style_level = function (string $level) use($styles) {
-    if(!is_null($level)) {
+    if(!empty($level)) {
         switch(strtoupper($level)) {
             case 'WARNING':
             case E_USER_WARNING:
@@ -179,7 +179,7 @@ $thread_filter = function (array $thread, array $params) {
     if(isset($params['mode']) && $params['mode'] !== '') {
         return (strcasecmp($thread['mode'], $params['mode']) == 0);
     }
-    if(isset($params['level']) && isset($params['level']) != '') {
+    if(isset($params['level']) && $params['level'] !== '') {
         return (strcasecmp($thread['level'], $params['level']) == 0);
     }
     if(isset($params['thread_id']) && $params['thread_id'] != '') {

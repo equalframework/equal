@@ -49,7 +49,7 @@ $tests = [
                     fclose($client);
                 }
                 PHP;
-            $process = proc_open([PHP_BINARY, '-r', $script], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+            $process = proc_open([PHP_BINARY, '-r', $script], [1 => ['pipe', 'w'], 2 => ['file', 'php://stderr', 'w']], $pipes);
             if(!is_resource($process)) {
                 throw new RuntimeException('Unable to start the HTTP fixture.');
             }

@@ -575,7 +575,7 @@ foreach($classes as $class) {
             $called_class = $class_name;
             $called_method = $descriptor[$callback_attribute];
 
-            if($count < 1 || $count > 2) {
+            if($count > 2) {
                 $result[] = "ERROR - ORM - Class $class_name: Field $field has invalid $callback_attribute property ({$descriptor[$callback_attribute]}) ($class_filename)";
             }
             else {

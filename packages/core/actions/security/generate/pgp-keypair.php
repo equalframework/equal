@@ -136,7 +136,7 @@ try {
 
     foreach($fingerprint_output as $line) {
         $fields = explode(':', $line);
-        if(($fields[0] ?? '') === 'fpr' && !empty($fields[9])) {
+        if($fields[0] === 'fpr' && !empty($fields[9])) {
             $fingerprint = $fields[9];
             break;
         }

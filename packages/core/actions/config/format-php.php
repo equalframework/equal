@@ -725,7 +725,7 @@ $formatParamsItem = static function(string $item) use(
     }
 
     return substr($item, 0, $open_position + 1)
-        .($formatted_parameters ? "\n".implode(",\n", $formatted_parameters)."\n" : '')
+        ."\n".implode(",\n", $formatted_parameters)."\n"
         .'    ]'.trim(substr($item, $close_position + 1));
 };
 
@@ -1003,22 +1003,17 @@ $formatProviders = static function(string $source, array &$errors): string {
         return $source;
     }
 
-    if($declarations) {
-        $variable_column = count($declarations) === 1
-            ? $maximum_type_length + 1
-            : $maximum_type_length + (4 - ($maximum_type_length % 4));
-        $lines = ['/**'];
-        foreach($declarations as $declaration) {
-            $lines[] = ' * @var '.$declaration['type']
-                .str_repeat(' ', $variable_column - strlen($declaration['type']))
-                .$declaration['variable'];
-        }
-        $lines[] = ' */';
-        $new_docblock = implode("\n", $lines)."\n";
+    $variable_column = count($declarations) === 1
+        ? $maximum_type_length + 1
+        : $maximum_type_length + (4 - ($maximum_type_length % 4));
+    $lines = ['/**'];
+    foreach($declarations as $declaration) {
+        $lines[] = ' * @var '.$declaration['type']
+            .str_repeat(' ', $variable_column - strlen($declaration['type']))
+            .$declaration['variable'];
     }
-    else {
-        $new_docblock = '';
-    }
+    $lines[] = ' */';
+    $new_docblock = implode("\n", $lines)."\n";
 
     if($docblock !== null) {
         $source = substr_replace($source, $new_docblock, $docblock_position, strlen($docblock));
@@ -1127,7 +1122,7 @@ foreach($files as $file) {
     }
 
     try {
-        token_get_all($formatted, TOKEN_PARSE);
+        PhpToken::tokenize($formatted, TOKEN_PARSE);
     }
     catch(ParseError $error) {
         $format_errors[] = 'invalid_php_result';

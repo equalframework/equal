@@ -176,7 +176,7 @@ class HttpRequest extends HttpMessage {
             }
 
             // build HTTP response object
-            if(!isset($http_response_header) || !is_array($http_response_header)) {
+            if(!isset($http_response_header)) {
                 $error = error_get_last();
                 trigger_error(
                     "PHP::Unable to send HTTP request to `{$uri}` : " . ($error['message'] ?? ''),

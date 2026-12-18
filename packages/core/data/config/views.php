@@ -146,6 +146,9 @@ function recurse_dir($directory, $extension, $parent_name='') {
             }
             elseif(pathinfo($node, PATHINFO_EXTENSION) == $extension) {
                 $entity = (strlen($parent_name)?$parent_name.'\\':'').$entity_name;
+                $result[] = $entity.':'.$view_id;
+
+                /*
                 try {
                     // #memo - ! can be controller or class
                     // $entity::getType();
@@ -161,6 +164,7 @@ function recurse_dir($directory, $extension, $parent_name='') {
                         $result[] = str_replace('\\', '_', $entity).':'.$view_id;
                     }
                 }
+                */
             }
         }
     }

@@ -33,7 +33,7 @@
 ['context' => $context] = $providers;
 
 $parts = explode('.', $params['view_id'], 2);
-if(count($parts) !== 2 || !isset($parts[0]) || !strlen($parts[0]) || !isset($parts[1]) || !strlen($parts[1])) {
+if(count($parts) !== 2 || !strlen($parts[0]) || !strlen($parts[1])) {
     throw new Exception('invalid_view_id', EQ_ERROR_INVALID_PARAM);
 }
 

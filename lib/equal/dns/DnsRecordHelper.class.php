@@ -22,14 +22,18 @@ class DnsRecordHelper {
      *     type?: string,
      *     value?: string,
      *     target?: string,
-     *     ttl?: int|string
+     *     ttl?: int|string,
+     *     priority?: mixed,
+     *     options?: array
      * } $record
      * @param array{
      *     allowed_zones?: string[]|string,
      *     supported_types?: string[],
-     *     min_ttl?: int
+     *     min_ttl?: int,
+     *     default_ttl?: int
      * } $options
      * @return array{zone: string, name: string, subdomain: string, fqdn: string, type: string, value: string, target: string, ttl: int, priority: mixed, options: array}
+     * @throws \Exception
      */
     public static function normalizeRecord(array $record, array $options = []): array {
         $allowed_zones = self::normalizeStringList($options['allowed_zones'] ?? []);

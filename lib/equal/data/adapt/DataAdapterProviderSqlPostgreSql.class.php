@@ -10,6 +10,12 @@ namespace equal\data\adapt;
 use equal\orm\UsageFactory;
 
 class DataAdapterProviderSqlPostgreSql implements AdapterProvider {
+
+    /**
+     * Every configured type must declare a default adapter.
+     *
+     * @var array<string, array{default: class-string<DataAdapter>, ...<string, class-string<DataAdapter>>}>
+     */
     const CONFIG = [
         'number' => [
             'default' => 'equal\data\adapt\adapters\sql\DataAdapterSqlInteger',

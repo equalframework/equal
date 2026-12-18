@@ -125,19 +125,29 @@ $tests = [
                     echo 'execution continued';
                     PHP;
 
-                $process = proc_open(
-                    [PHP_BINARY, '-d', 'log_errors=0', '-r', $script, '--', $log_dir],
-                    [1 => ['pipe', 'w'], 2 => ['redirect', 1]],
-                    $pipes,
-                    EQ_BASEDIR
-                );
-                if(!is_resource($process)) {
-                    throw new RuntimeException('Unable to start the Reporter test process.');
+                $output_stream = tmpfile();
+                if($output_stream === false) {
+                    throw new RuntimeException('Unable to open a temporary stream for the Reporter test process.');
+                }
+                try {
+                    $process = proc_open(
+                        [PHP_BINARY, '-d', 'log_errors=0', '-r', $script, '--', $log_dir],
+                        [1 => $output_stream, 2 => $output_stream],
+                        $pipes,
+                        EQ_BASEDIR
+                    );
+                    if(!is_resource($process)) {
+                        throw new RuntimeException('Unable to start the Reporter test process.');
+                    }
+
+                    $exit_code = proc_close($process);
+                    rewind($output_stream);
+                    $output = stream_get_contents($output_stream);
+                }
+                finally {
+                    fclose($output_stream);
                 }
 
-                $output = stream_get_contents($pipes[1]);
-                fclose($pipes[1]);
-                $exit_code = proc_close($process);
                 $lines = is_file($log_path) ? file($log_path, FILE_IGNORE_NEW_LINES) : [];
                 $entries = array_map(fn($line) => json_decode($line, true, 512, JSON_THROW_ON_ERROR), $lines);
 

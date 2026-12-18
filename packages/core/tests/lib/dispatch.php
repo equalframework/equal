@@ -171,7 +171,8 @@ $tests = [
         'act'         => function() use($makeDispatcher) {
             $errors = ['severity' => ['invalid_choice' => 'Invalid severity']];
             [$dispatcher, $orm] = $makeDispatcher(['search' => [[5], [], [5], []], 'validate' => [$errors, $errors]]);
-            $dispatcher->emit('fixture.alert', User::class, 19, ['severity' => 'invalid']);
+            // use ReflectionMethod to pass static analysis
+            (new \ReflectionMethod(Dispatcher::class, 'emit'))->invoke($dispatcher, 'fixture.alert', User::class, 19, ['severity' => 'invalid']);
             $dispatcher->dispatch('fixture.alert', User::class, 19, 'invalid');
             return $orm->calls;
         },

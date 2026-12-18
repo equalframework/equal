@@ -158,11 +158,6 @@ class Usage {
     }
 
     /**
-     * Associative array mapping accepted subtypes
-     * @var array */
-    private $variations = [];
-
-    /**
      * @param string $usage_str   Usage string: string describing the usage.
      *
      * @example
@@ -196,11 +191,11 @@ class Usage {
             // store original usage string
             $this->usage_str = $usage_str;
             // assign parts to dedicated members
-            $this->type = isset($matches[1]) ? $matches[1] : '';
-            $this->is_array = isset($matches[2]) && strlen($matches[2]);
-            $this->size = (isset($matches[3]) && strlen($matches[3])) ? intval($matches[3]) : 0;
-            $this->subtype = isset($matches[4])?$matches[4] : '';
-            $tree = isset($matches[6]) ? $matches[6] : '';
+            $this->type = $matches[1];
+            $this->is_array = !empty($matches[2]);
+            $this->size = strlen($matches[3]) ? intval($matches[3]) : 0;
+            $this->subtype = $matches[4];
+            $tree = $matches[6] ?? '';
             if(strlen($tree) > 0) {
                 $this->subtype .= '.' . $tree;
             }

@@ -175,10 +175,10 @@ class DnsRfc implements DnsProviderInterface {
             }
         }
         finally {
-            if(is_string($key_file) && file_exists($key_file)) {
+            if(file_exists($key_file)) {
                 unlink($key_file);
             }
-            if(is_string($script_file) && file_exists($script_file)) {
+            if(file_exists($script_file)) {
                 unlink($script_file);
             }
         }

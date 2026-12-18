@@ -217,7 +217,7 @@ for($i = 0; $i < $qty; $i++) {
             if($field_value_forced) {
                 $new_entity[$field] = $params['fields'][$field];
             }
-            elseif($field_has_generate_function && method_exists($params['entity'], $field_descriptor['generation'])) {
+            elseif($field_has_generate_function) {
                 $new_entity[$field] = $params['entity']::{$field_descriptor['generation']}();
             }
             else {

@@ -19,10 +19,6 @@ $params = eQual::announce([
     ]
 ]);
 
-if(!is_callable('get_loaded_extensions')) {
-    throw new Exception("missing_dependency", EQ_ERROR_INVALID_CONFIG);
-}
-
 $extensions = get_loaded_extensions();
 
 // mandatory PHP extensions

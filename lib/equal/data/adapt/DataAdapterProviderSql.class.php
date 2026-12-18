@@ -8,12 +8,18 @@
 namespace equal\data\adapt;
 
 class DataAdapterProviderSql implements AdapterProvider {
+
+    /**
+     * Maps each supported database engine to its adapter provider class.
+     *
+     * @var array<string, class-string<AdapterProvider>>
+     */
     const CONFIG = [
-        'MYSQL'     => 'equal\data\adapt\DataAdapterProviderSqlMySql',
-        'MARIADB'   => 'equal\data\adapt\DataAdapterProviderSqlMySql',
-        'SQLSRV'    => 'equal\data\adapt\DataAdapterProviderSqlSqlSrv',
-        'SQLITE'    => 'equal\data\adapt\DataAdapterProviderSqlSqlite',
-        'POSTGRESQL' => 'equal\data\adapt\DataAdapterProviderSqlPostgreSql'
+        'MYSQL'         => 'equal\data\adapt\DataAdapterProviderSqlMySql',
+        'MARIADB'       => 'equal\data\adapt\DataAdapterProviderSqlMySql',
+        'SQLSRV'        => 'equal\data\adapt\DataAdapterProviderSqlSqlSrv',
+        'SQLITE'        => 'equal\data\adapt\DataAdapterProviderSqlSqlite',
+        'POSTGRESQL'    => 'equal\data\adapt\DataAdapterProviderSqlPostgreSql'
     ];
 
     /**

@@ -19,7 +19,7 @@ class DateReference {
     /**
      * Parse a descriptor and assign `$date` member to the retrieved date (as a timestamp)
      *
-     * @param string $descriptor
+     * @param string|int $descriptor
      *   - either a string representing a date in ISO format (ISO 8601)
      *   - either a string representing the description of a date, wit a format relating to NOW
      *
@@ -47,36 +47,34 @@ class DateReference {
                 $date = new \DateTime();
 
                 $origin = $matches[1];
-                $offset = isset($matches[3]) && $matches[3] !== '' ? (int)$matches[3] : 1;
-                $interval = isset($matches[4]) ? $matches[4] : null;
+                $offset = $matches[3] !== '' ? (int) $matches[3] : 1;
+                $interval = $matches[4];
                 $method = isset($matches[6]) ? $matches[6] : null;
                 $args = isset($matches[7]) ? $matches[7] : '';
 
                 if($origin === 'prev') {
                     $offset = -$offset;
                 }
-                if($interval) {
-                    $sign = ($offset >= 0 ? '+' : '');
-                    switch($interval) {
-                        case 'day':
-                            $date->modify($sign.$offset.' day');
-                            break;
-                        case 'week':
-                            $date->modify($sign.$offset.' week');
-                            break;
-                        case 'month':
-                            $date->modify($sign.$offset.' month');
-                            break;
-                        case 'quarter':
-                            $date->modify($sign.($offset * 3).' month');
-                            break;
-                        case 'semester':
-                            $date->modify($sign.($offset * 6).' month');
-                            break;
-                        case 'year':
-                            $date->modify($sign.$offset.' year');
-                            break;
-                    }
+                $sign = ($offset >= 0 ? '+' : '');
+                switch($interval) {
+                    case 'day':
+                        $date->modify($sign.$offset.' day');
+                        break;
+                    case 'week':
+                        $date->modify($sign.$offset.' week');
+                        break;
+                    case 'month':
+                        $date->modify($sign.$offset.' month');
+                        break;
+                    case 'quarter':
+                        $date->modify($sign.($offset * 3).' month');
+                        break;
+                    case 'semester':
+                        $date->modify($sign.($offset * 6).' month');
+                        break;
+                    case 'year':
+                        $date->modify($sign.$offset.' year');
+                        break;
                 }
 
                 if($method) {
@@ -92,37 +90,37 @@ class DateReference {
                                     break;
                                 case 'quarter':
                                     $quarter_start = (int)(($month - 1) / 3) * 3 + 1;
-                                    $date->setDate($date->format('Y'), $quarter_start, 1);
+                                    $date->setDate((int) $date->format('Y'), $quarter_start, 1);
                                     break;
                                 case 'semester':
                                     $semester_start = $month <= 6 ? 1 : 7;
-                                    $date->setDate($date->format('Y'), $semester_start, 1);
+                                    $date->setDate((int) $date->format('Y'), $semester_start, 1);
                                     break;
                                 case 'year':
-                                    $date->setDate($date->format('Y'), 1, 1);
+                                    $date->setDate((int) $date->format('Y'), 1, 1);
                                     break;
                             }
                             break;
                         case 'last':
                             switch($interval) {
                                 case 'week':
-                                    $date->setISODate((int)$date->format('o'), (int)$date->format('W'), 7);
+                                    $date->setISODate((int) $date->format('o'), (int) $date->format('W'), 7);
                                     break;
                                 case 'month':
                                     $date->modify('last day of this month');
                                     break;
                                 case 'quarter':
                                     $quarter_end = (int)(($month - 1) / 3) * 3 + 3;
-                                    $date->setDate($date->format('Y'), $quarter_end, 1);
+                                    $date->setDate((int) $date->format('Y'), $quarter_end, 1);
                                     $date->modify('last day of this month');
                                     break;
                                 case 'semester':
                                     $semester_end = $month <= 6 ? 6 : 12;
-                                    $date->setDate($date->format('Y'), $semester_end, 1);
+                                    $date->setDate((int) $date->format('Y'), $semester_end, 1);
                                     $date->modify('last day of this month');
                                     break;
                                 case 'year':
-                                    $date->setDate($date->format('Y'), 12, 31);
+                                    $date->setDate((int) $date->format('Y'), 12, 31);
                                     break;
                             }
                             break;
@@ -147,22 +145,22 @@ class DateReference {
                                     $end->modify('last day of this month');
                                     break;
                                 case 'quarter':
-                                    $current_month = (int)$start->format('n');
-                                    $quarter_start = (int)(($current_month - 1) / 3) * 3 + 1;
+                                    $current_month = (int) $start->format('n');
+                                    $quarter_start = (int) (($current_month - 1) / 3) * 3 + 1;
                                     $quarter_end = $quarter_start + 2;
-                                    $start->setDate($start->format('Y'), $quarter_start, 1);
-                                    $end->setDate($start->format('Y'), $quarter_end, 1)->modify('last day of this month');
+                                    $start->setDate((int) $start->format('Y'), $quarter_start, 1);
+                                    $end->setDate((int) $start->format('Y'), $quarter_end, 1)->modify('last day of this month');
                                     break;
                                 case 'semester':
-                                    $current_month = (int)$start->format('n');
+                                    $current_month = (int) $start->format('n');
                                     $semester_start = $current_month <= 6 ? 1 : 7;
                                     $semester_end = $semester_start + 5;
-                                    $start->setDate($start->format('Y'), $semester_start, 1);
-                                    $end->setDate($start->format('Y'), $semester_end, 1)->modify('last day of this month');
+                                    $start->setDate((int) $start->format('Y'), $semester_start, 1);
+                                    $end->setDate((int) $start->format('Y'), $semester_end, 1)->modify('last day of this month');
                                     break;
                                 case 'year':
-                                    $start->setDate($start->format('Y'), 1, 1);
-                                    $end->setDate($start->format('Y'), 12, 31);
+                                    $start->setDate((int) $start->format('Y'), 1, 1);
+                                    $end->setDate((int) $start->format('Y'), 12, 31);
                                     break;
                             }
 

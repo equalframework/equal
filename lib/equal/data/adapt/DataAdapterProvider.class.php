@@ -11,6 +11,11 @@ use equal\organic\Service;
 
 class DataAdapterProvider extends Service implements AdapterProvider {
 
+    /**
+     * Maps each supported format alias to its adapter class.
+     *
+     * @var array{JSON: class-string<DataAdapter>, SQL: class-string<DataAdapter>, TXT: class-string<DataAdapter>}
+     */
     const CONFIG = [
         'JSON'      => 'equal\data\adapt\DataAdapterJson',
         'SQL'       => 'equal\data\adapt\DataAdapterSql',
@@ -36,8 +41,6 @@ class DataAdapterProvider extends Service implements AdapterProvider {
      *
      */
     public function get(string $content_type): DataAdapter {
-        static $adapters = [];
-
         /** @var DataAdapter|null $adapterInstance */
         $adapterInstance = null;
 
@@ -50,31 +53,13 @@ class DataAdapterProvider extends Service implements AdapterProvider {
 
         // $params = $matches[4];
         if( ($type == 'application' && $subtype == 'json') || strcasecmp($type, 'JSON') == 0 ) {
-            if(isset($adapters['JSON'])) {
-                $adapterInstance = $adapters['JSON'];
-            }
-            elseif(isset(self::CONFIG['JSON'])) {
-                $adapter = self::CONFIG['JSON'];
-                $adapterInstance = new $adapter;
-            }
+            $adapterInstance = new (self::CONFIG['JSON'])();
         }
         elseif( ($type == 'application' && $subtype == 'sql') || strcasecmp($type, 'SQL') == 0 ) {
-            if(isset($adapters['SQL'])) {
-                $adapterInstance = $adapters['SQL'];
-            }
-            elseif(isset(self::CONFIG['SQL'])) {
-                $adapter = self::CONFIG['SQL'];
-                $adapterInstance = new $adapter;
-            }
+            $adapterInstance = new (self::CONFIG['SQL'])();
         }
         elseif($type == 'text' || strcasecmp($type, 'TXT') == 0) {
-            if(isset($adapters['TXT'])) {
-                $adapterInstance = $adapters['TXT'];
-            }
-            elseif(isset(self::CONFIG['TXT'])) {
-                $adapter = self::CONFIG['TXT'];
-                $adapterInstance = new $adapter;
-            }
+            $adapterInstance = new (self::CONFIG['TXT'])();
         }
 
         return $adapterInstance;

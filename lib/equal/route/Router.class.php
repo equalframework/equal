@@ -39,13 +39,9 @@ class Router  extends Service {
     // routes providers
     private $providers;
 
-    // resolved route
-    private $route;
-
 
     public function __construct() {
         $this->providers = [];
-        $this->route = [];
     }
 
     // resolve all providers and return existing routes (first declaration prevails)

@@ -136,9 +136,6 @@ foreach($classes as $class) {
         }
 
         $adapter = $dap->get($f->getContentType());
-        if(!$adapter) {
-            throw new Exception('unresolved_adapter', EQ_ERROR_INVALID_CONFIG);
-        }
 
         $usage = $f->getUsage();
         $type = $adapter->castOutType($usage);
@@ -186,33 +183,33 @@ foreach($classes as $class) {
     // handle indexes - only at table creation / first init of the class
     if(count($columns_diff) === count($columns_full)) {
         $map_indexed_columns = [];
-        if(method_exists($model, 'getUnique')) {
-            $constraints = (array) $model->getUnique();
 
-            foreach($constraints as $unique_fields) {
+        // generate supporting indexes for the model's unique constraints
+        $constraints = (array) $model->getUnique();
+        foreach($constraints as $unique_fields) {
 
-                $unique_fields = (array) $unique_fields;
-                // only keep fields that actually exist in schema
-                $unique_fields = array_values(array_filter(
-                    $unique_fields,
-                    fn($field) => isset($schema[$field])
-                ));
+            $unique_fields = (array) $unique_fields;
+            // only keep fields that actually exist in schema
+            $unique_fields = array_values(array_filter(
+                $unique_fields,
+                fn($field) => isset($schema[$field])
+            ));
 
-                if(empty($unique_fields)) {
-                    continue;
-                }
+            if(empty($unique_fields)) {
+                continue;
+            }
 
-                $map_indexed_columns[$unique_fields[0]] = true;
+            $map_indexed_columns[$unique_fields[0]] = true;
 
-                $index_name = $db->getCompositeIndexName($unique_fields);
+            $index_name = $db->getCompositeIndexName($unique_fields);
 
-                if(!isset($map_processed_indexes[$table][$index_name])) {
-                    // create composite index
-                    $result[] = $db->getQueryAddCompositeIndex($table, $unique_fields);
-                    $map_processed_indexes[$table][$index_name] = true;
-                }
+            if(!isset($map_processed_indexes[$table][$index_name])) {
+                // create composite index
+                $result[] = $db->getQueryAddCompositeIndex($table, $unique_fields);
+                $map_processed_indexes[$table][$index_name] = true;
             }
         }
+
         // second pass for fields with 'unique' attribute
         foreach($columns_diff as $field) {
             $descriptor = $schema[$field];
@@ -231,33 +228,33 @@ foreach($classes as $class) {
                 }
             }
         }
-        if(method_exists($model, 'getIndexes')) {
-            $indexes = (array) $model->getIndexes();
 
-            foreach($indexes as $index_fields) {
+        // generate indexes declared by the model
+        $indexes = (array) $model->getIndexes();
+        foreach($indexes as $index_fields) {
 
-                $index_fields = (array) $index_fields;
+            $index_fields = (array) $index_fields;
 
-                // keep only fields present in schema
-                $index_fields = array_values(array_filter(
-                    $index_fields,
-                    fn($field) => isset($schema[$field])
-                ));
+            // keep only fields present in schema
+            $index_fields = array_values(array_filter(
+                $index_fields,
+                fn($field) => isset($schema[$field])
+            ));
 
-                if(empty($index_fields)) {
-                    continue;
-                }
+            if(empty($index_fields)) {
+                continue;
+            }
 
-                $map_indexed_columns[$index_fields[0]] = true;
+            $map_indexed_columns[$index_fields[0]] = true;
 
-                $index_name = $db->getCompositeIndexName($index_fields);
+            $index_name = $db->getCompositeIndexName($index_fields);
 
-                if(!isset($map_processed_indexes[$table][$index_name])) {
-                    $result[] = $db->getQueryAddCompositeIndex($table, $index_fields);
-                    $map_processed_indexes[$table][$index_name] = true;
-                }
+            if(!isset($map_processed_indexes[$table][$index_name])) {
+                $result[] = $db->getQueryAddCompositeIndex($table, $index_fields);
+                $map_processed_indexes[$table][$index_name] = true;
             }
         }
+
         // add default index used by ORM searches
         $index_fields = ['model', 'state', 'deleted', 'id'];
         if(empty(array_diff($index_fields, array_keys($schema)))) {

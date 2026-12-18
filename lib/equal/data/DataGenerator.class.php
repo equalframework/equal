@@ -184,7 +184,7 @@ class DataGenerator {
 
     public static function hexadecimal(int $length): string {
         $num_bytes = ceil($length / 2);
-        $random_bytes = random_bytes($num_bytes);
+        $random_bytes = random_bytes((int) $num_bytes);
         $hexadecimal_string = bin2hex($random_bytes);
 
         return substr($hexadecimal_string, 0, $length);
@@ -236,9 +236,9 @@ class DataGenerator {
     }
 
     public static function time(): string {
-        $hours = str_pad(mt_rand(0, 23), 2, '0', STR_PAD_LEFT);
-        $minutes = str_pad(mt_rand(0, 59), 2, '0', STR_PAD_LEFT);
-        $seconds = str_pad(mt_rand(0, 59), 2, '0', STR_PAD_LEFT);
+        $hours = str_pad((string) mt_rand(0, 23), 2, '0', STR_PAD_LEFT);
+        $minutes = str_pad((string) mt_rand(0, 59), 2, '0', STR_PAD_LEFT);
+        $seconds = str_pad((string) mt_rand(0, 59), 2, '0', STR_PAD_LEFT);
 
         return $hours . ':' . $minutes . ':' . $seconds;
     }
@@ -352,7 +352,7 @@ class DataGenerator {
         }
 
         $mod97 = bcmod($iban_numeric, '97');
-        $check_digits = str_pad(98 - $mod97, 2, '0', STR_PAD_LEFT);
+        $check_digits = str_pad((string) (98 - $mod97), 2, '0', STR_PAD_LEFT);
 
         return $country_code . $check_digits . $bank_code . $account_number;
     }

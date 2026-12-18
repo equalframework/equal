@@ -86,11 +86,8 @@ $extractData = function(array $params) {
 };
 
 $extractLang = function(array $params) {
-    if(isset($params['lang'])) {
-        return $params['lang'] ?? constant('DEFAULT_LANG');
-    }
-
-    return $params['data']['lang'] ?? constant('DEFAULT_LANG');
+    return $params['lang'] ??
+        ($params['data']['lang'] ?? constant('DEFAULT_LANG'));
 };
 
 /**

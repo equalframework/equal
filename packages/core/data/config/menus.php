@@ -77,6 +77,9 @@ function recurse_dir($directory, $extension, $parent_name='') {
                 $result = array_merge($result, recurse_dir($node, $extension, (strlen($parent_name)?$parent_name.'\\'.$filename:$filename)));
             }
             elseif(pathinfo($node, PATHINFO_EXTENSION) == $extension) {
+                $result[] = $view_id;
+
+                /*
                 $entity = (strlen($parent_name)?$parent_name.'\\':'').$entity_name;
                 try {
                     // #memo - ! can be controller or class
@@ -93,6 +96,7 @@ function recurse_dir($directory, $extension, $parent_name='') {
                         $result[] = str_replace('\\', '_', $entity).':'.$view_id;
                     }
                 }
+                */
             }
         }
     }

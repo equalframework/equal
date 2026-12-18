@@ -23,13 +23,11 @@ class HttpResponse extends HttpMessage {
             $this->setProtocol($parts[0]);
         }
         else {
-            if(isset($parts[0])) {
-                if(is_numeric($parts[0])) {
-                    $this->setStatus($parts[0]);
-                }
-                else {
-                    $this->setProtocol($parts[0]);
-                }
+            if(is_numeric($parts[0])) {
+                $this->setStatus($parts[0]);
+            }
+            else {
+                $this->setProtocol($parts[0]);
             }
         }
 
@@ -37,7 +35,7 @@ class HttpResponse extends HttpMessage {
 
     private static function arrayToXml(\SimpleXMLElement &$object, array $data) {
         foreach ($data as $key => $value) {
-            if (is_array($value)) {
+            if(is_array($value)) {
                 if(is_numeric($key)) {
                     $new_object = $object->addChild('elem');
                     $new_object->addAttribute('id', $key);

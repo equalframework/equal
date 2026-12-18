@@ -37,7 +37,7 @@ class MailerSmtp extends Mailer {
             // setup SMTP settings
             $transport = new \Swift_SmtpTransport(
                 $host,
-                $port,
+                (int) $port,
                 $encryption
             );
 
