@@ -140,7 +140,7 @@ foreach($fields as $field) {
     $sheet->setCellValue($column.$row, $field);
     $sheet->getColumnDimension($column)->setAutoSize(true);
     $sheet->getStyle($column.$row)->getFont()->setBold(true);
-    ++$column;
+    $column = str_increment($column);
 }
 
 foreach($values as $odata) {
@@ -148,7 +148,7 @@ foreach($values as $odata) {
     $column = 'A';
     foreach($fields as $field) {
         $sheet->setCellValue($column.$row, $odata[$field]);
-        ++$column;
+        $column = str_increment($column);
     }
 }
 

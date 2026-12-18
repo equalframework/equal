@@ -584,7 +584,7 @@ $tests = [
                         && $payload['amr'] === ['pwd', 'otp']
                         && !array_key_exists('acr', $payload)
                         && $auth->getAuthLevel($token) === 2
-                        && $auth->verifyToken($legacy_token, constant('AUTH_SECRET_KEY'))
+                        && $auth->verifyToken($legacy_token)
                         && $legacy_level === 1
                         && $unchanged_legacy_payload === $legacy_payload;
                 }
@@ -1229,6 +1229,20 @@ $tests = [
                     if(is_array($result) && isset($result['token_id'])) {
                         core\security\AccessToken::id($result['token_id'])->delete(true);
                     }
+                }
+        ],
+
+    '0131' => [
+            'description'       =>  'Retrieve the authentication secret internally when verifying a JWT.',
+            'return'            =>  ['boolean'],
+            'expected'          =>  true,
+            'act'               =>  function () {
+                    ['auth' => $auth] = eQual::inject(['auth']);
+
+                    $method = new ReflectionMethod($auth, 'verifyToken');
+
+                    return $method->getNumberOfParameters() === 1
+                        && $auth->verifyToken('invalid') === false;
                 }
         ]
 ];

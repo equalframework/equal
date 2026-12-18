@@ -1,0 +1,35 @@
+parameters:
+    treatPhpDocTypesAsCertain: false
+    dynamicConstantNames:
+        AUTH_SECRET_KEY: mixed
+        AUTH_TOKEN_HTTPS: mixed
+        AUTH_ACCESS_TOKEN_VALIDITY: mixed
+        CIPHER_KEY: mixed
+        DEBUG_LEVEL: mixed
+        DEFAULT_LANG: mixed
+        DEFAULT_RIGHTS: mixed
+        DB_DBMS: mixed
+        DB_REPLICATION: mixed
+        EMAIL_SMTP_ACCOUNT_EMAIL: mixed
+        ENV_MODE: mixed
+        E_USER_ERROR: mixed
+        EQ_R_CREATE: mixed
+        EQ_R_READ: mixed
+        EQ_R_UPDATE: mixed
+        EQ_R_DELETE: mixed
+        EQ_R_MANAGE: mixed
+        EQ_R_ALL: mixed
+        EQ_REPORT_ERROR: mixed
+        EQ_ERROR_INVALID_CONFIG: mixed
+        EMAIL_TRANSPORT: mixed
+        FILE_STORAGE_MODE: mixed
+        QN_REPORT_ERROR: mixed
+        LOGGING_ENABLED: mixed
+        USER_ACCOUNT_VALIDATION: mixed
+    paths:
+        - ../lib
+        - ../packages
+    bootstrapFiles:
+        - ../eq.lib.php
+    scanFiles:
+        - ../run.php

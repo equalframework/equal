@@ -9,7 +9,7 @@ namespace equal\data\adapt\adapters\sql\sqlite;
 
 use equal\data\adapt\adapters\sql\DataAdapterSqlArray;
 
-class DataAdapterSqlArraySqLite extends DataAdapterSqlArray {
+class DataAdapterSqlArraySqlite extends DataAdapterSqlArray {
 
     public function getType() {
         return 'sql/array';

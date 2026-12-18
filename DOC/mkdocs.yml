@@ -68,7 +68,7 @@ nav:
           - 'Concepts & Services':
                - 'Programming Paradigm': 'application-developers/core-development/concepts/programming-paradigm.md'
                - 'Services': 'application-developers/core-development/concepts/services.md'
-               - 'Settings': 'application-developers/core-development/concepts/settings.md'
+               - 'Settings & Classification': 'application-developers/core-development/concepts/settings.md'
           - 'Entities & Persistence':
                - 'Entities Overview': 'application-developers/core-development/entities-persistence/entities.md'
                - 'Fields': 'application-developers/core-development/entities-persistence/fields.md'
@@ -165,9 +165,17 @@ nav:
           - 'How to Help': 'community/contribution-guide/how-to-help.md'
           - 'Licensing guidelines': 'community/contribution-guide/licensing-guidelines.md'
           - 'PR workflow': 'community/contribution-guide/pr-workflow.md'
-          - 'Tests & coverage': 'community/contribution-guide/tests-coverage.md'
+      - 'Engineering Tooling':
+          - 'Overview': 'community/engineering-tooling/overview.md'
+          - 'Development environment': 'community/engineering-tooling/development-environment.md'
+          - 'CI/CD': 'community/engineering-tooling/ci-cd.md'
+          - 'Code quality': 'community/engineering-tooling/code-quality.md'
+          - 'Code coverage': 'community/engineering-tooling/code-coverage.md'
+          - 'Dependency tracking': 'community/engineering-tooling/dependency-tracking.md'
+          - 'Documentation tooling': 'community/engineering-tooling/documentation-tooling.md'
       - 'Internal Architecture':
           - 'Framework internals': 'community/internal-architecture/framework-internals.md'
+          - 'Authentication internals': 'community/internal-architecture/authentication.md'
   - 'Help & Support':
       - 'Troubleshooting & Diagnostics': 
           - 'Common issues': 'help-support/troubleshooting-diagnostic/common-issues.md'

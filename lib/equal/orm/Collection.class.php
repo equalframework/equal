@@ -939,7 +939,7 @@ class Collection implements \Iterator, \Countable {
      * @return  Collection  Returns the current Collection.
      * @example $newObject = MyClass::create(['name'=>'test','code'=>3])->first();
      */
-    public function create(array $values=null, $lang=null) {
+    public function create(?array $values=null, $lang=null) {
 
         $user_id = $this->am->userId();
 
@@ -1001,7 +1001,7 @@ class Collection implements \Iterator, \Countable {
      *
      * @return  Collection  Returns the current Collection.
      */
-    public function draft(array $values=null, $lang=null) {
+    public function draft(?array $values=null, $lang=null) {
         $user_id = $this->am->userId();
 
         // 1) sanitize and retrieve necessary values
@@ -1579,15 +1579,18 @@ class Collection implements \Iterator, \Countable {
      * If no workflow is defined, the call is ignored (no action is taken).
      * If there is no match or if there are some conditions on the transition that are not met, it returns an error code.
      *
+     * @param   string      $transition     Name of the requested workflow transition.
+     * @param   boolean     $strict         Whether objects already matching the target status must preserve the existing error behavior.
+     *
      * @return  Collection  returns the current instance (allowing calls chaining)
      */
-    public function transition($transition) {
+    public function transition($transition, $strict=false) {
         trigger_error("ORM::performing transition '{$transition}' on '{$this->class}'", EQ_REPORT_DEBUG);
         // retrieve targeted identifiers
         $ids = $this->ids();
         if(count($ids)) {
             // attempt to perform transition
-            $can_transition = $this->orm->transition($this->class, $ids, $transition);
+            $can_transition = $this->orm->transition($this->class, $ids, $transition, $strict);
             if($can_transition < 0) {
                 trigger_error("ORM::unexpected error for transition '{$transition}' on '{$this->class}' objects:".$this->orm->getLastError(), EQ_REPORT_WARNING);
                 throw new \Exception('transition_failed', $can_transition);
@@ -1602,12 +1605,12 @@ class Collection implements \Iterator, \Countable {
 
     /**
      * Attempts to perform a specific action to a series of objects.
-     * If no workflow is defined, the call is ignored (no action is taken).
-     * If there is no match or if there are some conditions on the transition that are not met, it returns an error code.
+     * The action must be declared by the model and define a handler function.
      *
      * @param   string      $action       Name of the requested action.
      * @param   array       $values       Associative array mapping arbitrary keys with their values, that can be used to relay arguments.
      * @return  Collection  returns the current instance (allowing calls chaining)
+     * @throws  \Exception  If the action is unknown, invalid, or forbidden by its policies.
      */
     public function do($action, $values=[]) {
         trigger_error("ORM::performing action '{$action}' on '{$this->class}'", EQ_REPORT_DEBUG);
@@ -1630,6 +1633,7 @@ class Collection implements \Iterator, \Countable {
             }
             else {
                 trigger_error("ORM::unknown or missing function for action `$action` requested on `{$this->class}`", EQ_REPORT_WARNING);
+                throw new \Exception(serialize(['invalid_action' => 'unknown_action']), EQ_ERROR_INVALID_PARAM);
             }
         }
         return $this;

@@ -292,13 +292,15 @@ foreach($m2m_tables as $table => $columns) {
 
         $adapter = $dap->get('number/natural');
 
+        // #memo - keep m2m keys nullable because another package can later use the relation table
+        //  as a model table and model creation can temporarily leave relational fields unset;
+        //  the ORM remains responsible for writing complete m2m rows
         $result[] = $db->getQueryAddColumn($table, $column, [
             'type'      => $adapter->castOutType(),
-            'null'      => false
+            'null'      => true
         ]);
         $map_processed_columns[$table][$column] = true;
     }
-    // #todo - there is a particular case here: if an entity (with more fields) is associated with this m2m table (defined either before or after)
     $result[] = $db->getQueryAddUniqueConstraint($table, $columns);
     // add an empty record (required for JOIN conditions on empty tables)
     $result[] = $db->getQueryAddRecords($table, $columns, [array_fill(0, count($columns), 0)]);

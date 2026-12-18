@@ -49,7 +49,9 @@ $tests = [
     '1103' => [
             'description'   =>  "Request a non-existing entity that matches an existing parent",
             'act'           =>  function () use($orm) {
-                    $list = 'demo\core\User'::search()->get(true);
+                    /** @var class-string $demo_core_user_class */
+                    $demo_core_user_class = 'demo\core\User';
+                    $list = $demo_core_user_class::search()->get(true);
                     $model = $orm->getModel('demo\core\User');
                     return $list;
                 },
