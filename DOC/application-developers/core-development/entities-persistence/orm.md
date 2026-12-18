@@ -245,7 +245,7 @@ To store objects, the ORM utilizes a dedicated table in the database following t
 
 However, it is also possible to have inheritance that is distinct from the table assignment in the database.
 
-For example, the classes `sale\customer\Customer` and `identity\Contact` both inherit from the class `identity\Partner`. However, they are distinct objects which are preferable not to mix. In such cases, it is possible to manually define the table to be used for a class via the `getModelTable()` method.
+When concrete descendants share inherited behavior but must remain distinct persistence models, each class can explicitly define its table through the `getModelTable()` method.
 
 ### Model Storage and Discrimination
 
