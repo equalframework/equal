@@ -99,9 +99,9 @@
             "enum": ["contains", "eq", "gt", "gte", "lt", "lte", "in", "like"]
           },
           "value": {},
-          "clause": {
+          "domain": {
             "type": "array",
-            "description": "Alternative filter format as [field, operator, value] array"
+            "description": "Domain of the filter formated as [field, operator, value] array"
           }
         }
       },
