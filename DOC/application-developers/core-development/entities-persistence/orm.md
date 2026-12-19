@@ -123,6 +123,21 @@ public static function getColumns() {
 }
 ```
 
+#### Overriding an Inherited Field
+
+When a child model overrides an inherited field, its descriptor replaces the parent descriptor as a whole. The child must therefore repeat the complete field definition, including every property that must remain effective.
+
+Do not build a partial override from the parent descriptor:
+
+```php
+'operation_assignment' => array_replace(
+    ParentModel::getColumns()['operation_assignment'],
+    ['dependents' => ['is_reconcilable']]
+)
+```
+
+Instead, declare the complete descriptor in the child model. This keeps the resulting schema explicit and prevents an ancestor change from silently altering the child field.
+
 ---
 
 ## Default Values

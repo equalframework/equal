@@ -5,7 +5,7 @@
 5. Determine whether the entity must extend `equal\\orm\\Model` directly or an existing package/core class.
 6. Identify whether the entity is standalone, a line/detail entity, a taxonomy/reference entity, or a workflow/business entity.
 7. Define the class in `{package}/classes/{namespace}/{Entity}.class.php`.
-8. Implement `getColumns()` using the package conventions for field names, descriptions, usages, selections, defaults, and relations.
+8. Implement `getColumns()` using the package conventions for field names, descriptions, usages, selections, defaults, and relations. When overriding an inherited field, repeat its complete descriptor; do not merge a partial descriptor with `Parent::getColumns()`.
 9. Add a human-readable `name` field strategy if package conventions expect one, including a stored computed field when appropriate.
 10. Define required scalar fields first, then relations (`many2one`, `one2many`, `many2many`), then computed or alias fields.
 11. Add `description`, `required`, `readonly`, `selection`, `usage`, `default`, `domain`, `visible`, `sort`, and `order` metadata where relevant.
@@ -13,10 +13,10 @@
 13. Add computed fields only when needed, and ensure they declare `result_type`, `relation`, `store`, and `dependents` consistently.
 14. Avoid side effects inside computed logic, especially `update()` calls.
 15. Add uniqueness rules with `getUnique()` when the entity has a natural or business key.
-16. Declare generic READ, UPDATE, and DELETE business rules through `getOperationPolicies()` and named policies. CREATE policies currently apply when cloning into the target class; `Collection::create()` does not yet evaluate them. Use field constraints for value validation and named actions or workflow transitions for dedicated business operations. Do not introduce new `cancreate()`, `canread()`, `canupdate()`, `candelete()`, or `canclone()` guards because they are deprecated.
-17. When the entity needs synchronization logic, expose it as a named ORM action in `getActions()` and trigger it with `$self->do('action_name')` from hooks instead of calling a private helper directly.
+16. Declare generic CREATE, READ, UPDATE, and DELETE business rules through `getOperationPolicies()` and named policies. `EQ_R_CREATE` is the policy-based replacement for `cancreate()`: it accepts a direct policy list or the global `*` rule, receives sanitized submitted values with no target ids, and does not support field scopes. Add a CREATE policy only when creation genuinely requires a contextual authorization rule. Use field constraints for value validation and named actions or workflow transitions for dedicated business operations. Prefer a business workflow with at least `pending` and `validated` states when creation would otherwise require special validation actions. Do not introduce new `cancreate()`, `canread()`, `canupdate()`, `candelete()`, or `canclone()` guards because they are deprecated.
+17. In model callbacks, prefer `$self`, which already carries the affected identifiers and current language, and request injectable services only when needed. For automatic assignments that belong to activation of an instance, prefer `onafterinstantiate()`. When the entity needs reusable synchronization logic, expose it as a named ORM action in `getActions()` and trigger it with `$self->do('action_name')` from hooks instead of calling a private helper directly.
 18. Avoid adding public helper methods unless an existing consumer or stable cross-entity API clearly requires them.
-19. Add entity actions in `getActions()` only when there is an actual business operation to expose.
+19. Add entity actions in `getActions()` only when there is an actual business operation to expose. Name policies as boolean predicates with `is_...`, `has_...`, or `can_...` whenever possible. Every `function` declared by a new action entry must name a protected static method implemented in the same class.
 20. If actions are added, implement the corresponding methods and add their translations.
 21. Create the default form view in `{package}/views/{namespace}/{Entity}.form.default.json`.
 22. Create the default list view in `{package}/views/{namespace}/{Entity}.list.default.json`.

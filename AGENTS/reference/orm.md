@@ -6,8 +6,13 @@ Key rules:
 
 - Prefer existing package model patterns before introducing new abstractions.
 - Use `getColumns()` for fields and keep field metadata coherent with nearby entities.
+- When overriding an inherited field, repeat its complete descriptor; do not merge a partial descriptor with `Parent::getColumns()`.
 - Avoid side effects in computed fields, especially `update()` calls.
+- In model callbacks, prefer `$self`, which carries the affected identifiers and current language, and request injectable services only when needed.
+- Prefer `onafterinstantiate()` for automatic assignments that belong to activation of an instance.
 - For synchronization logic, prefer a named ORM action in `getActions()` and trigger it with `$self->do('action_name')` from hooks.
+- Name policies as boolean predicates with `is_...`, `has_...`, or `can_...` whenever possible, while keeping them specific to the business rule.
+- Every `function` declared by a new `getActions()` entry must name a protected static method implemented in the same class.
 - Avoid new public helper methods unless a stable existing consumer or cross-entity API requires them.
 - Preserve policy, error-key, hook, and action behavior when changing existing models.
 - After changing `packages/{package}/classes/*.class.php`, check DB access and reinitialize the impacted package as described in `AGENTS.md`.

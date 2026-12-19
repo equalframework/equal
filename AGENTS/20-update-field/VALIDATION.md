@@ -3,6 +3,7 @@
 ## Structure Validation
 
 - [ ] The field exists (or is intentionally introduced/removed) in the intended entity.
+- [ ] An inherited field override repeats the complete descriptor and does not merge a partial descriptor from `Parent::getColumns()`.
 - [ ] The field type and options are valid for the business intent.
 - [ ] Relation updates point to existing entities/fields and preserve consistency.
 - [ ] Computed/derived field dependencies were updated and remain complete.

@@ -16,6 +16,8 @@
 
 ## Inline ORM Action Validation
 
+- [ ] Policy names use a specific boolean predicate with `is_...`, `has_...`, or `can_...` whenever possible.
+- [ ] Every new action `function` names a protected static method implemented in the same class.
 - [ ] Every foreseeable business precondition is checked by a declared policy.
 - [ ] Policies cover the current state, required values, required relations, related-object compatibility, and all targeted objects.
 - [ ] Policies do not create, update, or delete business objects.

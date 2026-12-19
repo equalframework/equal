@@ -22,6 +22,14 @@
 22. For model synchronization logic, prefer a named ORM action triggered with `$self->do('action_name')` from hooks instead of a private helper call.
 23. Do not add public model helper methods unless an existing consumer or stable cross-entity API clearly requires them.
 
+## Model conventions
+
+- When overriding an inherited field, repeat its complete descriptor. Do not construct a partial override with `array_replace()` or another merge against `Parent::getColumns()`.
+- Name policies as boolean predicates whenever possible: `is_...` or `has_...` for states and characteristics, and `can_...` for rights or permitted operations. Keep names business-specific; avoid generic names such as `can_update` or `can_delete`.
+- In model callbacks, prefer the injected `$self` collection, which carries the affected identifiers and current language. Request `$orm`, `$auth`, `$dispatch`, `$context` or other injectable services only when needed.
+- For automatic assignments that belong to activation of an instance, prefer `onafterinstantiate()`. Policies authorize operations and must not perform assignments; computed functions must remain side-effect free.
+- Every `function` declared by a new entry in an overridden `getActions()` map must name a protected static method implemented in that same class.
+
 ## Framework and package boundaries
 
 24. Treat `packages/core/**` as application package code that is off-limits unless explicitly requested.

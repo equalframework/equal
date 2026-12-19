@@ -80,25 +80,27 @@ Policies are methods defined at the entity level, describing the authorization l
 
 Policies are represented as an associative array mapping policy names with policy handlers. Policy handlers return an associative array mapping error IDs with their descriptions. If the returned array is empty, the action is allowed.
 
+Policy names should read as boolean predicates whenever possible: use `is_...` or `has_...` for states and characteristics, and `can_...` for rights or permitted operations. Keep names business-specific rather than repeating a generic CRUD verb.
+
 ```php
 public static function getPolicies() {
     return [
-        'updatable' => [
+        'can_update_entry' => [
             'description' => "",
-            'function' => 'policyUpdatable'
+            'function' => 'policyCanUpdateEntry'
         ],
-        'subscribable' => [ 
+        'can_subscribe' => [
             'description' => '',
-            'function' => 'policySubscribable'
+            'function' => 'policyCanSubscribe'
         ],
-        'publishable' => [
+        'can_publish' => [
             'description' => "Policy defining the rules for an object to be publishable.",
-            'function' => 'policyPublishable'
+            'function' => 'policyCanPublish'
         ]
     ];
 }
 
-public static function policySubscribable($self, $user_id) {
+protected static function policyCanSubscribe($self, $user_id, $access) {
     $result = [];
     $user = User::id($user_id)->read(['points'])->first();
     foreach($self as $id => $object) {

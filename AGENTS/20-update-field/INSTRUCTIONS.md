@@ -1,8 +1,8 @@
 1. Locate the entity class.
 2. Inspect nearby fields for conventions.
-3. Add or update the field definition.
+3. Add or update the complete field definition. When overriding an inherited field, repeat the full descriptor and do not merge a partial descriptor with `Parent::getColumns()` using `array_replace()` or a similar helper.
 4. Check field type, usage, default, required, readonly, relations, and dependents.
-5. When field hooks need synchronization logic, expose the behavior as a named ORM action in `getActions()` and trigger it with `$self->do('action_name')` instead of calling a private helper directly.
+5. In field hooks, prefer `$self`, which already carries the affected identifiers and current language, and request injectable services only when needed. When hooks need reusable synchronization logic, expose the behavior as a named ORM action in `getActions()` and trigger it with `$self->do('action_name')` instead of calling a private helper directly.
 6. Avoid adding public helper methods unless an existing consumer or stable cross-entity API clearly requires them.
 7. If renaming or removing a field, search for all references.
 8. Update impacted form views.

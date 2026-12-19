@@ -6,8 +6,11 @@
 - [ ] The namespace matches the file path and the class name matches the file name.
 - [ ] Entity metadata/configuration follows package ORM conventions.
 - [ ] Every declared field has a valid type and coherent options.
+- [ ] Every inherited field override repeats the complete descriptor without merging a partial parent definition.
 - [ ] Relation fields target existing entities and valid target fields.
 - [ ] Computed/derived fields declare complete and valid dependencies.
+- [ ] Policy names use a specific boolean predicate with `is_...`, `has_...`, or `can_...` whenever possible.
+- [ ] Every new action `function` names a protected static method implemented in the same class.
 
 ## Model Metadata Validation
 

@@ -161,25 +161,25 @@ class AssemblyExample extends \equal\orm\Model {
 
     public static function getPolicies() {
         return [
-            'publishable' => [
+            'can_publish' => [
                 'description' => 'Checks that the assembly can be published.',
-                'function'    => 'policyPublishable'
+                'function'    => 'policyCanPublish'
             ],
-            'items_order_refreshable' => [
+            'can_refresh_items_order' => [
                 'description' => 'Checks that agenda ordering can be refreshed.',
-                'function'    => 'policyItemsOrderRefreshable'
+                'function'    => 'policyCanRefreshItemsOrder'
             ]
         ];
     }
 
     public static function getActions() {
         return [
-            'publish' => ['description' => 'Publish the assembly.', 'policies' => ['publishable'], 'function' => 'doPublish'],
-            'refresh_items_order' => ['description' => 'Normalize agenda ordering.', 'policies' => ['items_order_refreshable'], 'function' => 'doRefreshItemsOrder']
+            'publish' => ['description' => 'Publish the assembly.', 'policies' => ['can_publish'], 'function' => 'doPublish'],
+            'refresh_items_order' => ['description' => 'Normalize agenda ordering.', 'policies' => ['can_refresh_items_order'], 'function' => 'doRefreshItemsOrder']
         ];
     }
 
-    protected static function policyPublishable($self): array {
+    protected static function policyCanPublish($self): array {
         $self->read(['status', 'assembly_date', 'assembly_items_ids']);
         foreach($self as $assembly) {
             if($assembly['status'] !== 'draft') {
@@ -195,7 +195,7 @@ class AssemblyExample extends \equal\orm\Model {
         return [];
     }
 
-    protected static function policyItemsOrderRefreshable($self): array {
+    protected static function policyCanRefreshItemsOrder($self): array {
         foreach($self as $id => $assembly) {
             if((int) $id <= 0) {
                 return ['id' => ['not_persisted' => 'Agenda ordering requires a persisted assembly.']];
