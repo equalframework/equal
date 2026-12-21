@@ -128,7 +128,7 @@ We can use `$self` (which is an instance of `Post`) and its method read() to get
 
 ```php
 
-     public static function calcAuthorFullName($self){
+     protected static function calcAuthorFullName($self){
         $result = [];
         $posts = $self->read(['id', 'creator' => ['fullname']]);
         foreach($posts as $id => $post) {
@@ -176,7 +176,7 @@ class Post extends Model {
         ];
     }
 
-    public static function calcAuthorFullName($self){
+    protected static function calcAuthorFullName($self){
         $result = [];
         $posts = $self->read(['id', 'creator' => ['fullname']]);
         foreach($posts as $id => $post) {

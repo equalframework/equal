@@ -111,6 +111,8 @@ Keep a `Collection` as a collection and iterate over it by default; do not call 
 
 ## 🚀 Inline Actions on Entities
 
+For all package model method visibility, naming, injection, and call conventions, follow `AGENTS/00-general/INSTRUCTIONS.md` and `AGENTS/reference/orm.md`.
+
 Name policies as boolean predicates whenever possible. Use `is_...` or `has_...` for states and characteristics, and `can_...` for rights or permitted operations. Keep names specific: prefer `can_publish` or `is_in_editable_state` over `publishable`, `editable_state`, or a generic `can_update`.
 
 Defined via `getActions()` inside the entity class:
@@ -195,9 +197,9 @@ self::syncPrimaryLang($self);
 
 Using ORM actions keeps business operations explicit, reusable, and consistent with the framework's execution model. It also makes synchronization behavior easier to trigger from other workflows, tests, controllers, or future batch operations.
 
-### Avoid Multiplying Public Helpers
+### Avoid Model Helpers
 
-Do not add public helper methods unless they are clearly required by an existing consumer or a stable cross-entity API.
+Avoid adding model helper methods and class constants. A necessary value-generation or calculation method may be private static, use the `compute` prefix, and accept arbitrary arguments.
 
 Avoid adding narrowly scoped helpers such as:
 
@@ -208,7 +210,7 @@ public static function getPrimaryLangCode(...)
 
 Prefer keeping business behavior inside model fields, actions, policies, or dedicated data providers depending on how the behavior is consumed.
 
-Unnecessary helpers increase the public API surface and make future refactoring harder. For model synchronization, a named ORM action is usually the better abstraction.
+For object behavior such as synchronization, use a named ORM action and invoke it through the ORM.
 
 ------
 

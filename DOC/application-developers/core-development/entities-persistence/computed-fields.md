@@ -203,9 +203,11 @@ class Permission extends Model {
 
 **Method Scope Guidelines:**
 
-- Use `protected` scope for computation methods to allow inheritance while preventing external access
-- Use meaningful method names that reflect the computation purpose (e.g., `calcRightsTxt`, `computeTotal`)
+- Implement computed field `function` handlers as `protected static` methods prefixed with `calc`, such as `calcRightsTxt` or `calcTotal`.
+- A separate value-generation or calculation method, when needed, may be `private static`, accept arbitrary arguments, and use the `compute` prefix; it is not the computed field handler.
 - Keep computation logic focused and avoid side effects
+
+See [Model class conventions](entities.md#model-class-conventions) for callback, action, and method conventions.
 
 ---
 

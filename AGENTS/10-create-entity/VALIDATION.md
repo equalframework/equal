@@ -11,6 +11,7 @@
 - [ ] Computed/derived fields declare complete and valid dependencies.
 - [ ] Policy names use a specific boolean predicate with `is_...`, `has_...`, or `can_...` whenever possible.
 - [ ] Every new action `function` names a protected static method implemented in the same class.
+- [ ] Model method visibility, prefixes, callback injection, policy composition, ORM action calls, helpers, and constants follow `AGENTS/00-general/INSTRUCTIONS.md` and `AGENTS/reference/orm.md`.
 
 ## Model Metadata Validation
 

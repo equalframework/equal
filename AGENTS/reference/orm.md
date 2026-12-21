@@ -4,6 +4,7 @@ Use this reference for `classes/*.class.php`, ORM hooks, synchronization logic, 
 
 Key rules:
 
+- Follow the model class conventions in [Entity documentation](../../DOC/application-developers/core-development/entities-persistence/entities.md#model-class-conventions) and `AGENTS/00-general/INSTRUCTIONS.md`; these take precedence over conflicting legacy package examples.
 - Prefer existing package model patterns before introducing new abstractions.
 - Use `getColumns()` for fields and keep field metadata coherent with nearby entities.
 - When overriding an inherited field, repeat its complete descriptor; do not merge a partial descriptor with `Parent::getColumns()`.
@@ -13,7 +14,7 @@ Key rules:
 - For synchronization logic, prefer a named ORM action in `getActions()` and trigger it with `$self->do('action_name')` from hooks.
 - Name policies as boolean predicates with `is_...`, `has_...`, or `can_...` whenever possible, while keeping them specific to the business rule.
 - Every `function` declared by a new `getActions()` entry must name a protected static method implemented in the same class.
-- Avoid new public helper methods unless a stable existing consumer or cross-entity API requires them.
+- Avoid model helpers and class constants; a necessary private static `compute...` method may generate or calculate values.
 - Preserve policy, error-key, hook, and action behavior when changing existing models.
 - After changing `packages/{package}/classes/*.class.php`, check DB access and reinitialize the impacted package as described in `AGENTS.md`.
 
