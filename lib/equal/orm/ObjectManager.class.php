@@ -23,6 +23,12 @@ class ObjectManager extends Service {
      */
     private $cache;
 
+    /** @var bool Whether this ORM owns the current transition transaction. */
+    private $transition_transaction_active = false;
+
+    /** @var \Throwable|null Failure of a nested transition, even if a caller catches it. */
+    private $transition_error = null;
+
     /**
      * Array for remembering which methods have been invoked during an 'update' cycle
      * @var array
@@ -1522,7 +1528,7 @@ class ObjectManager extends Service {
             // unstack global object_methods state
             $this->object_methods = $object_methods_state;
         }
-        catch(\Exception $e) {
+        catch(\Throwable $e) {
             // #memo - there is no depth limit so, exceptions must be relayed to caller
             // unstack global object_methods state
             $this->object_methods = $object_methods_state;
@@ -2096,7 +2102,7 @@ class ObjectManager extends Service {
                 $this->callonce($class, 'onafterinstantiate', (array) $id, ['state' => 'instance'], $lang);
             }
         }
-        catch(Exception $e) {
+        catch(\Exception $e) {
             trigger_error("ORM::".$e->getMessage(), EQ_REPORT_WARNING);
             $this->last_error = $e->getMessage();
             $res = $e->getCode();
@@ -2629,7 +2635,7 @@ class ObjectManager extends Service {
         catch(Exception $e) {
             trigger_error("ORM::".$e->getMessage(), EQ_REPORT_ERROR);
             $this->last_error = $e->getMessage();
-            $res = $e->getCode();
+            $res = $e->getCode() < 0 ? $e->getCode() : EQ_ERROR_UNKNOWN;
         }
 
         return $res;
@@ -3363,9 +3369,7 @@ class ObjectManager extends Service {
      * that every object has a current status, that the requested transition exists from
      * that status, and that the transition domain and policies are satisfied.
      *
-     * Transition execution is expected to remain all-or-nothing after this check.
-     * Workflow policies must therefore cover the business preconditions required by
-     * onbefore/onafter hooks, so that hooks do not fail after the transition has started.
+     * Workflow policies should cover the business preconditions required by hooks.
      *
      * @param   string  $class          Class name of the objects to test.
      * @param   array   $ids            Array of object identifiers.
@@ -3438,8 +3442,8 @@ class ObjectManager extends Service {
      * @param   string      $transition       Name of the requested workflow transition (signal).
      * @param   boolean     $strict           Whether objects already matching the target status must preserve the existing error behavior.
      *
-     * @return  mixed       Returns an associative array containing invalid fields with their associated error_message_id.
-     *                          An empty array means all fields are valid. In case of error, the method returns a negative integer.
+     * @return  array       Blocking policy errors, or an empty array on success.
+     * @throws  \Throwable If execution of the transition fails.
      */
     public function transition($class, $ids, $transition, $strict=false) {
         if(!$strict) {
@@ -3450,8 +3454,6 @@ class ObjectManager extends Service {
         }
         /** @var array */
         $res = $this->canTransition($class, $ids, $transition);
-        // Transition policies must cover every condition required by onbefore/onafter hooks
-        // so that, once the transition starts, no business inconsistency can interrupt it.
         if(count($res)) {
             // stop upon errors (all-or-nothing behavior)
             return $res;
@@ -3463,6 +3465,13 @@ class ObjectManager extends Service {
         $lang = constant('DEFAULT_LANG');
         // read status field for retrieved objects
         $objects = $this->read($class, $ids, ['status']);
+        $has_own_transaction = !$this->transition_transaction_active;
+        if($has_own_transaction) {
+            // A transaction opened outside the ORM cannot be managed safely here.
+            $this->getDbHandler()->beginTransaction();
+            $this->transition_transaction_active = true;
+            $this->transition_error = null;
+        }
         try {
             foreach($objects as $id => $object) {
                 // reaching this part means all objects have a status and a workflow in which given transition is defined and valid for requested mutation
@@ -3480,11 +3489,28 @@ class ObjectManager extends Service {
                     $this->callonce($class, $t_descr['onafter'], $id);
                 }
             }
+            if($has_own_transaction) {
+                if($this->transition_error !== null) {
+                    throw $this->transition_error;
+                }
+                $this->db->commitTransaction();
+            }
         }
-        catch(\Exception $e) {
-            trigger_error("ORM::".$e->getMessage(), EQ_REPORT_WARNING);
-            $this->last_error = $e->getMessage();
-            $res = $e->getCode();
+        catch(\Throwable $e) {
+            if(!$has_own_transaction) {
+                $this->transition_error = $this->transition_error ?? $e;
+                throw $e;
+            }
+            $this->db->rollbackTransaction();
+            // Hooks may have changed any cached object, not just the transition targets.
+            $this->cache = [];
+            throw $e;
+        }
+        finally {
+            if($has_own_transaction) {
+                $this->transition_transaction_active = false;
+                $this->transition_error = null;
+            }
         }
         return $res;
     }
