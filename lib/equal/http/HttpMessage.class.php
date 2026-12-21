@@ -396,9 +396,12 @@ class HttpMessage {
                 case 'text/xml':
                 case 'application/xml':
                     libxml_use_internal_errors(true);
-                    $xml = simplexml_load_string($body, "SimpleXMLElement", LIBXML_NOCDATA);
-                    if($xml !== false) {
-                        $body = self::xmlToArray($xml);
+                    // XXE hardening: refuse DTDs/entity declarations, and never allow network access while parsing
+                    if(stripos($body, '<!DOCTYPE') === false && stripos($body, '<!ENTITY') === false) {
+                        $xml = simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NOCDATA | LIBXML_NONET);
+                        if($xml !== false) {
+                            $body = self::xmlToArray($xml);
+                        }
                     }
                     break;
                 case 'text/plain':

@@ -774,7 +774,7 @@ class FSManipulator {
             return;
         }
 
-        if(!mkdir($directory, 0777, true)) {
+        if(!mkdir($directory, 0755, true)) {
             throw new \Exception("cannot_create_dir");
         }
     }
