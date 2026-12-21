@@ -21,6 +21,9 @@
             'required'      => true
         ]
     ],
+    'access'        => [
+        'visibility'    => 'private'
+    ],
     'response'      => [
         'content-type'  => 'text/plain',
         'charset'       => 'UTF-8',

@@ -25,6 +25,8 @@
 ## Model conventions
 
 - Apply these rules to package model classes; see `AGENTS/reference/orm.md` and `DOC/application-developers/core-development/entities-persistence/entities.md#model-class-conventions`.
+- Treat every `packages/{package}/classes/**/*.class.php` file as an ORM model definition. Never create a `Helper` class or place a general-purpose utility class in a package `classes/` directory.
+- Keep model-specific PHP logic in the model's own `.class.php` file, including fields, callbacks, policies, ORM actions, and calculations. Do not move model behavior to a companion helper class; controllers, data providers, views, and translations remain in their dedicated directories.
 - Keep `get...()` methods defined by `Model` public when overriding them, and reserve the `get` prefix for those public `Model` methods.
 - Do not introduce deprecated `cancreate()`, `canread()`, `canupdate()`, `candelete()`, or `canclone()` guards; use operation policies. Policy names such as `can_publish` remain appropriate.
 - Do not call a policy handler directly from another policy. Declare the required policies on the action or operation.

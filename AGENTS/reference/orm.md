@@ -5,6 +5,8 @@ Use this reference for `classes/*.class.php`, ORM hooks, synchronization logic, 
 Key rules:
 
 - Follow the model class conventions in [Entity documentation](../../DOC/application-developers/core-development/entities-persistence/entities.md#model-class-conventions) and `AGENTS/00-general/INSTRUCTIONS.md`; these take precedence over conflicting legacy package examples.
+- Every `packages/{package}/classes/**/*.class.php` file defines an ORM model; never create a `Helper` or general-purpose utility class in that tree.
+- Keep model-specific fields, callbacks, policies, ORM actions, and calculations in the model's own `.class.php` file rather than a companion helper.
 - Prefer existing package model patterns before introducing new abstractions.
 - Use `getColumns()` for fields and keep field metadata coherent with nearby entities.
 - When overriding an inherited field, repeat its complete descriptor; do not merge a partial descriptor with `Parent::getColumns()`.

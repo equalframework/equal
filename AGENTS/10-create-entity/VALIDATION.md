@@ -3,6 +3,8 @@
 ## Structure Validation
 
 - [ ] The new entity class was created at the expected ORM path for the target package.
+- [ ] Every new package `classes/**/*.class.php` file is an ORM model, not a `Helper` or general-purpose utility class.
+- [ ] Model-specific PHP logic remains in the model's own `.class.php` file.
 - [ ] The namespace matches the file path and the class name matches the file name.
 - [ ] Entity metadata/configuration follows package ORM conventions.
 - [ ] Every declared field has a valid type and coherent options.

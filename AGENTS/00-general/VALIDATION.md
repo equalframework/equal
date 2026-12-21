@@ -5,6 +5,8 @@
 - [ ] No unrelated files were changed.
 - [ ] Naming conventions match nearby package files.
 - [ ] Namespaces and paths are consistent.
+- [ ] Every added `packages/{package}/classes/**/*.class.php` file defines an ORM model; no `Helper` or general-purpose utility class was added there.
+- [ ] Model-specific PHP logic remains in the corresponding model `.class.php` file rather than a companion helper.
 - [ ] PHP syntax is valid for all touched PHP files (see validation procedures).
 - [ ] JSON syntax is valid for all touched JSON files (see validation procedures).
 - [ ] If any `classes/*.class.php` file was modified, `./equal.run --do=test_db-access` was run, or the environment limitation was recorded.

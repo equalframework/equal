@@ -26,7 +26,8 @@ use core\Translation;
         ]
     ],
     'access'        => [
-        'visibility'    => 'protected'
+        'visibility'    => 'protected',
+        'groups'        => ['admins']
     ],
     'response'      => [
         'content-type'  => 'application/json',

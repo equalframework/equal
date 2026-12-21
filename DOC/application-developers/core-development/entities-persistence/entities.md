@@ -62,6 +62,8 @@ class Category extends Model {
 
 These conventions apply to package model classes. Framework-provided methods remain part of the `Model` and `Collection` APIs.
 
+- Every `packages/{package}/classes/**/*.class.php` file defines an ORM model. Never create a `Helper` class or place a general-purpose utility class in a package `classes/` directory.
+- Keep PHP logic that belongs to a model in that model's `.class.php` file, including its fields, callbacks, policies, ORM actions, and calculations. Do not move model behavior into a companion helper class. HTTP controllers, data providers, views, and translations remain separate artifacts in their dedicated directories.
 - Keep `get...()` methods defined by `Model`, such as `getColumns()`, `getActions()`, and `getPolicies()`, public when overriding them. Reserve the `get` prefix for the public methods provided by `Model`.
 - Do not introduce the deprecated `cancreate()`, `canread()`, `canupdate()`, `candelete()`, or `canclone()` guards. Define operation policies instead. This does not prohibit policy names such as `can_publish`.
 - Prefer specific boolean policy names prefixed with `is_`, `can_`, or `has_`. Implement policy handlers as `protected static` methods prefixed with `policy`. Never call one policy handler directly from another; declare the required policies on the operation or action.

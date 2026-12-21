@@ -47,6 +47,8 @@ Each class:
 - Is located at `classes/{namespace}/Entity.class.php`
 - Defines fields via `getColumns()`
 
+Every `.class.php` file under a package `classes/` directory is an ORM model. Never create a `Helper` or general-purpose utility class there. Keep logic that belongs to a model in that model's own file; separate controllers, data providers, views, and translations continue to use their dedicated directories.
+
 ### Field Types
 
 | Type      | Description                   |

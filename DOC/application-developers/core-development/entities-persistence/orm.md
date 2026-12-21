@@ -105,6 +105,8 @@ The ORM implements methods allowing to:
 
 In the ORM system, object definitions are structured using classes that inherit from `equal\orm\Model`. This base class provides methods and properties that are common to all objects within the system.
 
+Inside a package, every file matching `packages/{package}/classes/**/*.class.php` is an ORM model definition. The `classes/` tree is not a location for service, utility, or `Helper` classes. Logic that belongs to a model should be declared in that model's own `.class.php` file; use the dedicated controller, data-provider, view, or translation directories only for their respective artifacts.
+
 #### Fields Definition
 
 Each model class must implement at least one mandatory method: `getColumns()`. This method is essential as it defines the model fields.

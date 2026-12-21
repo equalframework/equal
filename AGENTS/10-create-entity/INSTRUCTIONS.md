@@ -4,7 +4,7 @@
 4. Inspect nearby existing entity classes in the same package and namespace for inheritance, field naming, relation naming, validation, and view conventions.
 5. Determine whether the entity must extend `equal\\orm\\Model` directly or an existing package/core class.
 6. Identify whether the entity is standalone, a line/detail entity, a taxonomy/reference entity, or a workflow/business entity.
-7. Define the class in `{package}/classes/{namespace}/{Entity}.class.php`.
+7. Define the ORM model in `{package}/classes/{namespace}/{Entity}.class.php`. Never create a `Helper` or general-purpose utility class under a package `classes/` directory. Keep model-specific PHP logic in the model's own `.class.php` file.
 8. Implement `getColumns()` using the package conventions for field names, descriptions, usages, selections, defaults, and relations. When overriding an inherited field, repeat its complete descriptor; do not merge a partial descriptor with `Parent::getColumns()`.
 9. Add a human-readable `name` field strategy if package conventions expect one, including a stored computed field when appropriate.
 10. Define required scalar fields first, then relations (`many2one`, `one2many`, `many2many`), then computed or alias fields.
