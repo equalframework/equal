@@ -1592,11 +1592,7 @@ class Collection implements \Iterator, \Countable {
         if(count($ids)) {
             // attempt to perform transition
             $can_transition = $this->orm->transition($this->class, $ids, $transition, $strict);
-            if($can_transition < 0) {
-                trigger_error("ORM::unexpected error for transition '{$transition}' on '{$this->class}' objects:".$this->orm->getLastError(), EQ_REPORT_WARNING);
-                throw new \Exception('transition_failed', $can_transition);
-            }
-            elseif(count($can_transition)) {
+            if(count($can_transition)) {
                 throw new \Exception(serialize($can_transition), EQ_ERROR_INVALID_PARAM);
             }
         }
