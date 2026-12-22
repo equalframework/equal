@@ -99,7 +99,7 @@ else {
 
 // create folder if missing
 $dir = EQ_BASEDIR."/packages/{$package}/classes/".$nest;
-$d = mkdir($dir, 0777, true);
+$d = mkdir($dir, 0755, true);
 
 $f = fopen($file,"w");
 

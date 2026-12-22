@@ -313,6 +313,28 @@ $tests = [
         },
         'assert'      => fn($result) => $result === ['https://example.test/items', true, 'https://mirror.test/copy', false]
     ],
+    '3011' => [
+        'description' => 'Reject XML entity declarations and restore the previous libxml error handling setting.',
+        'act'         => function() {
+            $xml = '<!DOCTYPE root [<!ENTITY external SYSTEM "https://example.test/entity">]><root>&external;</root>';
+            $previous = libxml_use_internal_errors(false);
+            try {
+                $body = (new HttpRequest(
+                    'https://example.test/items', ['Content-Type' => 'application/xml'], $xml
+                ))->getBody();
+
+                return [$body, libxml_use_internal_errors()];
+            }
+            finally {
+                libxml_clear_errors();
+                libxml_use_internal_errors($previous);
+            }
+        },
+        'assert'      => fn($result) => $result === [
+            '<!DOCTYPE root [<!ENTITY external SYSTEM "https://example.test/entity">]><root>&external;</root>',
+            false
+        ]
+    ],
     '4001' => [
         'description' => 'Parse a response status line and resolve the reason phrase when given a numeric status.',
         'act'         => function() {

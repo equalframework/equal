@@ -69,7 +69,7 @@ if(file_exists($file)){
 $path = dirname($entity);
 
 if(!is_dir(EQ_BASEDIR."/packages/{$package}/views/{$path}")){
-    mkdir(EQ_BASEDIR."/packages/{$package}/views/{$path}", 0777, true);
+    mkdir(EQ_BASEDIR."/packages/{$package}/views/{$path}", 0755, true);
     if(!is_dir(EQ_BASEDIR."/packages/{$package}/views/{$path}")) {
         throw new Exception('file_access_denied', EQ_ERROR_UNKNOWN);
     }
