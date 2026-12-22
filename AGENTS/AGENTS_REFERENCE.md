@@ -107,7 +107,7 @@ The relation type alone does not determine the runtime value. The projection pas
 - with subfields, `many2one` yields a related `Model|null`, while `one2many` and `many2many` yield a `Collection`;
 - `toArray()` recursively converts models and nested collections to PHP arrays.
 
-Keep a `Collection` as a collection and iterate over it by default; do not call `get()` merely to iterate. When a PHP array is actually required, prefer the explicit `toArray()` method. Use PHP array functions only for array values and the ORM collection API only for `Collection` values. Never pass a `Collection` directly to a relational `update()`. Before generating or reviewing code that consumes a relation, read the complete rules and examples in `AGENTS/reference/orm.md`.
+Keep collections as `Collection` objects during processing, including in callbacks and controllers. Iterate with `foreach` or use the collection API directly. Use `toArray()` only when a PHP array is required. Use PHP array functions only for array values and the ORM collection API only for `Collection` values. Never pass a `Collection` directly to a relational `update()`. Before generating or reviewing code that consumes a relation, read the complete rules and examples in `AGENTS/reference/orm.md`.
 
 ------
 
@@ -155,7 +155,7 @@ If the required preconditions cannot be checked before mutation and the operatio
 
 ### ORM Actions and Synchronization Logic
 
-When a model needs to run synchronization logic, prefer exposing it as an ORM action instead of calling a private helper directly.
+Define reusable model synchronization as a named ORM action in `getActions()`.
 
 Recommended pattern:
 
@@ -183,7 +183,7 @@ protected static function doSyncPrimaryLang($self) {
 
 Every `function` declared by a new action entry must name a protected static method implemented in the same class. In callbacks and action methods, prefer `$self`, which carries the affected identifiers and current language; request additional injectable services only when needed.
 
-Trigger the action from hooks by chaining on `$self`:
+Always invoke entity actions through `->do('action_name')` on the target `Collection`. A hook can use the injected `$self` collection.
 
 ```php
 protected static function onupdateLangId($self) {
@@ -191,24 +191,13 @@ protected static function onupdateLangId($self) {
 }
 ```
 
-Avoid bypassing the ORM action entry point:
-
-```php
-self::syncPrimaryLang($self);
-```
-
 Using ORM actions keeps business operations explicit, reusable, and consistent with the framework's execution model. It also makes synchronization behavior easier to trigger from other workflows, tests, controllers, or future batch operations.
 
-### Avoid Model Helpers
+### Model Methods
 
-Avoid adding model helper methods and class constants. A necessary value-generation or calculation method may be private static, use the `compute` prefix, and accept arbitrary arguments.
+Do not add helper methods to entity classes. Avoid class constants.
 
-Avoid adding narrowly scoped helpers such as:
-
-```php
-public static function getUsedLangCodes(...)
-public static function getPrimaryLangCode(...)
-```
+Examples of helper methods include `getUsedLangCodes()` and `getPrimaryLangCode()`.
 
 Prefer keeping business behavior inside model fields, actions, policies, or dedicated data providers depending on how the behavior is consumed.
 

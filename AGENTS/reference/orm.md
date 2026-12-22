@@ -13,12 +13,18 @@ Key rules:
 - Avoid side effects in computed fields, especially `update()` calls.
 - In model callbacks, prefer `$self`, which carries the affected identifiers and current language, and request injectable services only when needed.
 - Prefer `onafterinstantiate()` for automatic assignments that belong to activation of an instance.
-- For synchronization logic, prefer a named ORM action in `getActions()` and trigger it with `$self->do('action_name')` from hooks.
+- Define reusable model synchronization as a named ORM action in `getActions()`. Always invoke entity actions through `->do('action_name')` on the target `Collection`, such as `$self` in a hook.
 - Name policies as boolean predicates with `is_...`, `has_...`, or `can_...` whenever possible, while keeping them specific to the business rule.
 - Every `function` declared by a new `getActions()` entry must name a protected static method implemented in the same class.
-- Avoid model helpers and class constants; a necessary private static `compute...` method may generate or calculate values.
+- Do not add helper methods to entity classes. Avoid class constants.
 - Preserve policy, error-key, hook, and action behavior when changing existing models.
 - After changing `packages/{package}/classes/*.class.php`, check DB access and reinitialize the impacted package as described in `AGENTS.md`.
+
+## Values passed to business methods
+
+Declare the complete associative array of values at the call to `create()`, `update()`, or another business method that accepts named values. Include every value the caller supplies, so readers can see which required fields are provided and which fields an update changes.
+
+Use `+`, `array_merge()`, `array_filter()`, `array_flip()`, or custom key transformations such as `array_flip_keys()` only for a necessary data transformation. When such a transformation is needed, make its purpose and any duplicate-key handling clear. See [explicit call values](../../DOC/application-developers/core-development/entities-persistence/collections/collections-best-practices.md#declare-call-values-explicitly) for an example.
 
 ## Relation values after `read()`
 
@@ -117,9 +123,15 @@ In this example:
 
 Re-evaluate the rule at each relation in the projection. A parent relation being a `Collection` does not make its scalar child relations models or collections.
 
+### Use adapted field values directly
+
+`DataAdapter::adaptIn()` converts input to the PHP representation selected by the field's usage. The model declares the usage explicitly or derives it from the field type. Use adapted values directly. For example, after `read(['organization_id'])` on an entity where that field is `many2one`, use `$invoice['organization_id']` as `int|null`. Casting to `int` would turn `null` into `0`.
+
+Use explicit conversion when required at a system boundary, such as when reading raw query results, files, third-party library values, or other data that bypasses the adapters. See the [ORM example](../../DOC/application-developers/core-development/entities-persistence/orm.md#use-adapted-field-values-directly).
+
 ### Keep collections iterable
 
-`Collection` is iterable. Keep it as a collection and iterate over it directly unless a downstream API explicitly requires a PHP array:
+Keep `Collection` objects throughout processing, including in callbacks and controllers. Iterate with `foreach` or use the collection API directly.
 
 ```php
 $collection->read([...]);

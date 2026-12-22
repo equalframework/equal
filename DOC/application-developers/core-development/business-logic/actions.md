@@ -2,7 +2,7 @@
 
 Actions are a convenient way to describe the operations available for a given entity, which can be manually applied to it. Each action can be associated with a series of [policies](../security-access/authorization-overview.md#policies) to automatically restrict its availability based on the context (e.g., user, object, collection).
 
-Actions can be invoked using the `::do($action)` method on any entity [Collection](../entities-persistence/collections/collections-overview.md). If the action is unknown or cannot be performed due to one or more broken policies, an exception is raised.
+Always invoke an entity action with `->do($action)` on the target [Collection](../entities-persistence/collections/collections-overview.md). If the action is unknown or cannot be performed due to one or more broken policies, an exception is raised.
 
 ## Defining Actions
 

@@ -118,12 +118,35 @@ Below is a basic implementation of the `getColumns()` method:
 ```php
 <?php
 [...]
-    
+
 public static function getColumns() {
     // Returns an empty array by default
     return [];
 }
 ```
+
+#### Use adapted field values directly
+
+When the ORM loads scalar field values, `DataAdapter::adaptIn()` converts them to the PHP representation selected by the field's usage. The model declares a usage explicitly or derives it from the field type. Use correctly adapted values directly so the declared type and any `null` value are preserved.
+
+For an invoice whose `organization_id` is a `many2one` field, reading it without relational subfields yields `int|null`.
+
+```php
+$self->read([
+    'id',
+    'organization_id'
+]);
+
+foreach($self as $id => $invoice) {
+    $organization_id = $invoice['organization_id'];
+
+    // ...
+}
+```
+
+Adding `(int)` to the assignment is redundant for an integer and would turn an absent relation (`null`) into `0`. If the operation requires an organization, check that the relation is present.
+
+Use an explicit conversion at system boundaries when the source does not guarantee the required type. This includes unadapted external data, raw query results, files, values from third-party libraries, and processing that bypasses the adapters.
 
 #### Overriding an Inherited Field
 

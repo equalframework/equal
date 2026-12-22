@@ -204,7 +204,7 @@ class Permission extends Model {
 **Method Scope Guidelines:**
 
 - Implement computed field `function` handlers as `protected static` methods prefixed with `calc`, such as `calcRightsTxt` or `calcTotal`.
-- A separate value-generation or calculation method, when needed, may be `private static`, accept arbitrary arguments, and use the `compute` prefix; it is not the computed field handler.
+- Keep the field calculation in its `calc` handler.
 - Keep computation logic focused and avoid side effects
 
 See [Model class conventions](entities.md#model-class-conventions) for callback, action, and method conventions.

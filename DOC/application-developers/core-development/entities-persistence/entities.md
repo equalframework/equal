@@ -28,7 +28,7 @@ namespace sale\catalog;
 use equal\orm\Model;
 
 class Category extends Model {
-    
+
     public static function getColumns() {
         return [
             'name' => [
@@ -41,12 +41,12 @@ class Category extends Model {
                 'type'              => 'string',
                 'description'       => "A few details about category purpose and usage."
             ],
-            
-            'product_models_ids' => [ 
-                'type'              => 'many2many', 
-                'foreign_object'    => 'sale\catalog\ProductModel', 
-                'foreign_field'     => 'categories_ids', 
-                'rel_table'         => 'sale_product_rel_productmodel_category', 
+
+            'product_models_ids' => [
+                'type'              => 'many2many',
+                'foreign_object'    => 'sale\catalog\ProductModel',
+                'foreign_field'     => 'categories_ids',
+                'rel_table'         => 'sale_product_rel_productmodel_category',
                 'rel_foreign_key'   => 'productmodel_id',
                 'rel_local_key'     => 'category_id',
                 'description'       => 'List of product models assigned to the category.'
@@ -67,12 +67,13 @@ These conventions apply to package model classes. Framework-provided methods rem
 - Keep `get...()` methods defined by `Model`, such as `getColumns()`, `getActions()`, and `getPolicies()`, public when overriding them. Reserve the `get` prefix for the public methods provided by `Model`.
 - Do not introduce the deprecated `cancreate()`, `canread()`, `canupdate()`, `candelete()`, or `canclone()` guards. Define operation policies instead. This does not prohibit policy names such as `can_publish`.
 - Prefer specific boolean policy names prefixed with `is_`, `can_`, or `has_`. Implement policy handlers as `protected static` methods prefixed with `policy`. Never call one policy handler directly from another; declare the required policies on the operation or action.
-- Declare an operation on the current objects as an action in `getActions()` rather than as a separate callable model method. Implement action handlers as `protected static` methods prefixed with `do` and invoke actions through `$self->do('action_name')` or `self::id($id)->do('action_name')`.
+- Declare an operation on the current objects as an action in `getActions()`. Implement action handlers as `protected static` methods prefixed with `do`. Always invoke entity actions through `->do('action_name')` on the target `Collection`, for example with `$self->do('action_name')` in a callback or `Entity::id($id)->do('action_name')` in a controller.
 - Do not call a method declared by the model class directly from another method using `self::...`. For object behavior, define and invoke an ORM action. This restriction does not prohibit framework APIs provided by `Model` or `Collection`, such as `self::id(...)`, or normal parent method calls.
 - In callbacks, prefer `$self`. Request `$orm` only when indispensable, by declaring it in the callback signature for framework injection.
-- Avoid creating helper methods, including helper handlers, and class constants. When a dedicated value-generation or calculation method is needed, it may be `private static`, take arbitrary arguments, and use the `compute` prefix.
+- Do not add helper methods to entity classes. Use ORM actions for business operations, policies for authorization, and field handlers for computed values. Avoid class constants.
+- Keep collections as `Collection` objects during processing, including in callbacks and controllers. Iterate over them directly or use the collection API. Use `toArray()` only when a PHP array is required. See the [best practices for collections](collections/collections-best-practices.md#keep-collections-during-processing).
 - Field `function` handlers for computed values use `protected static` methods prefixed with `calc`. Keep calculations free of side effects; see [Computed Fields](computed-fields.md).
-- Other newly declared callback and handler methods are `protected static`. The public `Model` overrides and private `compute...` methods described above are exceptions.
+- Use `protected static` for other newly declared callbacks and handlers.
 
 ## Entity Storage
 
