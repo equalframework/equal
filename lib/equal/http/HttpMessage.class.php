@@ -395,13 +395,41 @@ class HttpMessage {
                     break;
                 case 'text/xml':
                 case 'application/xml':
-                    libxml_use_internal_errors(true);
-                    // XXE hardening: refuse DTDs/entity declarations, and never allow network access while parsing
-                    if(stripos($body, '<!DOCTYPE') === false && stripos($body, '<!ENTITY') === false) {
-                        $xml = simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NOCDATA | LIBXML_NONET);
-                        if($xml !== false) {
+                    // use internal error handling while parsing and preserve the previous setting
+                    $previous_internal_errors = libxml_use_internal_errors(true);
+                    // discard errors left by previous XML operations
+                    libxml_clear_errors();
+                    try {
+                        // reject XML documents containing DTDs or entity declarations
+                        if(stripos($body, '<!DOCTYPE') !== false || stripos($body, '<!ENTITY') !== false) {
+                            break;
+                        }
+                        // prevent libxml from resolving external entities while parsing
+                        libxml_set_external_entity_loader(static function () { return null; });
+                        try {
+                            // preserve CDATA content and forbid network access
+                            $options = LIBXML_NOCDATA | LIBXML_NONET;
+                            // disable external entity loading on PHP 8.4+ with libxml 2.13+
+                            if(defined('LIBXML_NO_XXE')) {
+                                $options |= constant('LIBXML_NO_XXE');
+                            }
+                            // parse the XML body and ignore malformed input
+                            $xml = simplexml_load_string($body, 'SimpleXMLElement', $options);
+                            if($xml === false) {
+                                break;
+                            }
+                            // convert parsed XML to the associative body representation
                             $body = self::xmlToArray($xml);
                         }
+                        finally {
+                            // reset libxml to its default external entity loader
+                            libxml_set_external_entity_loader(null);
+                        }
+                    }
+                    finally {
+                        // discard parsing errors and restore the previous error handling setting
+                        libxml_clear_errors();
+                        libxml_use_internal_errors($previous_internal_errors);
                     }
                     break;
                 case 'text/plain':
