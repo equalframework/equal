@@ -7,6 +7,7 @@
 */
 namespace core;
 
+use core\security\factor\Password;
 use equal\orm\Collection;
 use equal\orm\Model;
 
@@ -56,9 +57,12 @@ class User extends Model {
             ],
 
             'password' => [
-                'type'              => 'string',
+                'type'              => 'computed',
+                'result_type'       => 'string',
                 'usage'             => 'password',
-                'onupdate'          => 'onupdatePassword'
+                'store'             => false,
+                'function'          => 'calcPassword',
+                'readonly'          => true
             ],
 
             'nickname' => [
@@ -228,6 +232,11 @@ class User extends Model {
 
     public static function getActions() {
         return [
+            'update_password' => [
+                'description'   => "Replace the user's password authentication factor.",
+                'policies'      => [],
+                'function'      => 'doUpdatePassword'
+            ],
             'validate' => [
                 'description'   => "Sets the validated flag to true.",
                 'policies'      => [],
@@ -239,6 +248,25 @@ class User extends Model {
                 'function'      => 'doSuspend'
             ]
         ];
+    }
+
+    protected static function doUpdatePassword($self, $values): void {
+        $password_hash = self::computePasswordHash($values['password']);
+
+        foreach($self as $id => $user) {
+            $old_passwords = Password::search([
+                ['user_id', '=', $id],
+                ['status', '=', 'active']
+            ]);
+
+            Password::create([
+                'user_id'       => $id,
+                'password_hash' => $password_hash,
+                'label'         => 'Password'
+            ]);
+
+            $old_passwords->transition('revoke');
+        }
     }
 
     /**
@@ -274,30 +302,29 @@ class User extends Model {
             $self->read(['state']);
             foreach($self as $id => $user) {
                 $state = isset($values['state']) ? $values['state'] : $user['state'];
-                $self->update([
-                    'state'     => $state,
-                    'password'  => self::computePasswordHash($values['password'])
-                ]);
+                $self->update(['state' => $state]);
             }
+
+            $self->do('update_password', ['password' => $values['password']]);
         }
     }
 
-    /**
-     * Filter method for password updates.
-     * Make sure password is encrypted when stored to DB.
-     * If not encrypted yet, password is hashed using CRYPT_BLOWFISH algorithm.
-     * (This has to be done after password assign, in order to be able to validate the constraints set on password field.)
-     *
-     * @param   $orm    Object  Instance of the ObjectManager Service
-     * @param   $ids    array   List of User objects identifiers
-     */
-    protected static function onupdatePassword($orm, $ids) {
-        $values = $orm->read(self::getType(), $ids, ['password']);
-        foreach($values as $id => $user) {
-            if(substr($user['password'], 0, 4) != '$2y$') {
-                $orm->update(self::getType(), $id, ['password' => self::computePasswordHash($user['password'])]);
+    protected static function calcPassword($self) {
+        $result = [];
+        foreach($self as $id => $user) {
+            $password = Password::search([
+                ['user_id', '=', $id],
+                ['status', '=', 'active']
+            ])
+                ->read(['password_hash'])
+                ->first();
+
+            if($password) {
+                $result[$id] = $password['password_hash'];
             }
         }
+
+        return $result;
     }
 
     /**
@@ -414,8 +441,8 @@ class User extends Model {
 
             EQ_R_UPDATE => [
                 'root'      => true,
-                'creator'   => ['name', 'firstname', 'lastname', 'fullname', 'language', 'password', 'groups_ids'],
-                'self'      => ['name', 'firstname', 'lastname', 'fullname', 'language', 'password']
+                'creator'   => ['name', 'firstname', 'lastname', 'fullname', 'language', 'groups_ids'],
+                'self'      => ['name', 'firstname', 'lastname', 'fullname', 'language']
             ],
 
             EQ_R_DELETE => [

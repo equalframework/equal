@@ -86,11 +86,8 @@ if(!$user_id || ($target_user_id !== $user_id && !$access->hasGroup('admins', $u
 // update target user using root account
 try {
     $auth->su();
-    // #memo - User::onchangePassword method makes sure `password` is hashed
     User::id($target_user_id)
-        ->update([
-            'password' => $params['password']
-        ]);
+        ->do('update_password', ['password' => $params['password']]);
 }
 finally {
     $auth->su($user_id);
