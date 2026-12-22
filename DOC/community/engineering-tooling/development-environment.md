@@ -35,7 +35,7 @@ equal/
 └── .docker/
     └── dev/
         ├── 000-default.conf
-        ├── Dockerfile
+        ├── Dockerfile-8.5
         ├── docker-compose.yml
         └── setup.sh
 ~~~
@@ -85,7 +85,7 @@ Command-line values act as prompt defaults unless **--non-interactive** is suppl
 
 ## Dockerfile
 
-The included **.docker/dev/Dockerfile** contains:
+The included **.docker/dev/Dockerfile-8.5** contains:
 
 ~~~dockerfile
 FROM php:8.5-apache

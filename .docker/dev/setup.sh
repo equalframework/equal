@@ -262,6 +262,8 @@ if [[ $interactive == true ]]; then
 fi
 
 [[ $php_version =~ ^[0-9]+\.[0-9]+$ ]] || fail 'PHP version must use major.minor format, for example 8.5.'
+dockerfile_template=$script_dir/Dockerfile-$php_version
+[[ -f $dockerfile_template ]] || fail "Dockerfile template does not exist: $dockerfile_template"
 validate_port 'HTTP port' "$http_port"
 validate_port 'Database port' "$db_host_port"
 validate_port 'SMTP port' "$smtp_host_port"
@@ -306,7 +308,7 @@ done
 temp_dir=$(mktemp -d /tmp/equal-dev-setup.XXXXXX)
 trap 'rm -rf "$temp_dir"' EXIT
 
-cp "$script_dir/Dockerfile" "$temp_dir/Dockerfile"
+cp "$dockerfile_template" "$temp_dir/Dockerfile"
 cp "$script_dir/docker-compose.yml" "$temp_dir/docker-compose.yml"
 cp "$script_dir/000-default.conf" "$temp_dir/000-default.conf"
 
