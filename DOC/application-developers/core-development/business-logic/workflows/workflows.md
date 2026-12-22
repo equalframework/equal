@@ -117,6 +117,8 @@ Manual transitions are triggered explicitly by controllers or user actions.
 3. If no match exists or no transition has all conditions fulfilled, an error is thrown.
 4. If a match exists with all conditions fulfilled, the status is updated. If a `function` property exists, it is called with the current object.
 
+For business workflows, prefer explicit transition actions and restrict ordinary updates to `status` so callers cannot bypass the checks and mutations that establish business guarantees. The availability of a direct status update does not itself guarantee that the full business transition has been performed.
+
 **Signal-based transition**: A controller can invoke a transition by emitting a signal using `ORM::transition(transition_id)`:
 
 1. Retrieve the workflow and find the descriptor for the current status.
@@ -191,6 +193,39 @@ Variants like `published`, `approved`, `rejected`, or `cancelled` can be added d
 Transitions can reference [policies](../../security-access/authorization-overview.md#policies) to enforce authorization rules before allowing a status change. Policies are specified in the `policies` array of a transition definition.
 
 When a transition includes policies, the system verifies that all specified policies pass before executing the transition. If any policy fails, the transition is blocked.
+
+### Status and business guarantees
+
+Design each status to represent both a stage in the workflow and the business guarantees established on the way to it. A transition establishes the guarantees of its target status; subsequent forward transitions may rely on those guarantees, provided every path into that status establishes them and later edits cannot invalidate them. This is a design contract, not an automatic guarantee provided by the status field.
+
+For example, a `pending` to `validated` transition for a funding record might require an organization, a valid amount, and an owner. A later `validated` to `confirmed` transition can rely on those facts and check only the additional requirements for confirmation. Rechecking the entire workflow history at every step duplicates rules and makes policies harder to understand.
+
+When implementing a forward transition:
+
+1. Allow it only from an appropriate source status.
+2. Check the new preconditions specific to that transition.
+3. Perform the mutations needed to establish the target status's guarantees.
+4. Assign the target status as part of the controlled transition.
+
+Transition policies check whether the transition may proceed; the transition action and its associated logic perform the required mutations. Protect `status` from arbitrary ordinary ORM updates, which could otherwise position a record without establishing the corresponding guarantees. Account for creation, imports, and privileged code paths as well as each transition into the status.
+
+### Protecting acquired guarantees
+
+Use field-specific `EQ_R_UPDATE` rules in `getOperationPolicies()` to control whether secured collection operations can edit fields after a transition. For example, an organization may be editable while a funding record is `pending` and immutable afterward. Name the policy for the business permission, such as `can_update_organization`, rather than the mechanism used to compare old and new values. The operation map refers to policy names declared in `getPolicies()`:
+
+```php
+public static function getOperationPolicies(): array {
+    return [
+        EQ_R_UPDATE => [
+            'organization_id' => ['can_update_organization']
+        ]
+    ];
+}
+```
+
+The corresponding policy handler should allow the update only in the appropriate statuses. See [entity operation policies](../../entities-persistence/entities.md#policies) for policy definitions and handler conventions. Operation policies protect secured `Collection` operations; privileged `ObjectManager` calls bypass that façade, so trusted code using them must preserve the same guarantees.
+
+Reverse transitions, cancellation, and reopening need explicit rules for which guarantees remain valid, are invalidated, or must be rebuilt. Invariants that apply independently of status, such as structural constraints, referential integrity, security rules, or fundamental accounting consistency, still belong at the appropriate enforcement layer.
 
 ---
 
