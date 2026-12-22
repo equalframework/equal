@@ -10,7 +10,7 @@ if(!$db) {
 }
 
 $users = [];
-$users_result = $db->getRecords('core_user', ['id', 'password']);
+$users_result = $db->getRecords('core_user', ['id', 'state', 'deleted', 'password']);
 while($user = $db->fetchArray($users_result)) {
     $users[$user['id']] = $user;
 }
@@ -18,6 +18,10 @@ while($user = $db->fetchArray($users_result)) {
 $now = time();
 
 foreach($users as $id => $user) {
+    if($user['state'] !== 'instance' || !$user['deleted']) {
+        continue;
+    }
+
     $factor = Password::create([
         'user_id'       => $id,
         'password_hash' => $user['password'],
