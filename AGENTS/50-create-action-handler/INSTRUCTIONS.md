@@ -32,6 +32,7 @@ These rules apply to inline ORM actions declared through `getActions()` and impl
 
 - Design an inline ORM action as a straight-through success path.
 - Before the action function is invoked, its declared policies must validate every foreseeable business precondition required for the complete action: the current state, required field values, required relations, compatibility of related objects, and prerequisites for every object in the collection.
+- Follow the ORM conventions for [dedicated policy handlers](../reference/orm.md#policy-handlers) and [overriding handlers](../reference/orm.md#overriding-action-and-policy-handlers).
 - Policies must be side-effect-free. They may read or search for information, but must not create, update, or delete business objects.
 - For collection actions, policies must validate the complete target collection before the first mutation occurs.
 - Once the policies have passed, the `do*` method must assume that all business prerequisites are satisfied. It must not repeat predictable business checks, intentionally stop for a functional reason, or return a partial business result.

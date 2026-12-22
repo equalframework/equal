@@ -20,6 +20,18 @@ Key rules:
 - Preserve policy, error-key, hook, and action behavior when changing existing models.
 - After changing `packages/{package}/classes/*.class.php`, check DB access and reinitialize the impacted package as described in `AGENTS.md`.
 
+## Policy handlers
+
+Map each policy name in `getPolicies()` to its own `policy*()` method. Keep all authorization and business conditions visible in that method. Do not call other policies, aggregate their results, or delegate checks to private methods such as `validateAccountingPrerequisites()`. Repeat a shared check in each policy that needs it. Generic technical utilities can handle tasks such as format conversion.
+
+When an action or operation requires several policies, declare each policy by name in its configuration. See [policy handler conventions](../../DOC/application-developers/core-development/entities-persistence/entities.md#policy-handlers).
+
+## Overriding action and policy handlers
+
+An overriding `do*()` or `policy*()` method must implement the complete behavior required by the child class. Write any still-required behavior from the parent explicitly in the override. Never call the corresponding parent handler. This keeps checks and side effects visible, avoids duplicate execution through the parent, and prevents parent edits from implicitly changing the child's behavior.
+
+For `Model` declaration methods such as `getActions()` and `getPolicies()`, a child can call the parent method and extend the returned declarations where the method contract allows it. See [handler overrides](../../DOC/application-developers/core-development/entities-persistence/entities.md#overriding-action-and-policy-handlers).
+
 ## Values passed to business methods
 
 Declare the complete associative array of values at the call to `create()`, `update()`, or another business method that accepts named values. Include every value the caller supplies, so readers can see which required fields are provided and which fields an update changes.

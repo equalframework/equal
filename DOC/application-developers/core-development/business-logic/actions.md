@@ -38,6 +38,8 @@ protected static function doInit($self) {
 
 When a class extends inherited actions with `array_merge(parent::getActions(), [...])`, every `function` declared by the new entries must name a method implemented in that same class. Use a protected static `doXxx()` method. Keeping the handler local makes the action definition readable and prevents hidden cross-class dispatch.
 
+When overriding an inherited action handler, implement the complete behavior directly in the child. See [overriding action and policy handlers](../entities-persistence/entities.md#overriding-action-and-policy-handlers).
+
 The action receives its target collection in `$self`, including the selected identifiers and current language. Add injectable services such as `$auth`, `$orm`, `$context` or `$dispatch` to the method signature only when they are actually required.
 
 ### Example: Invoking Actions
