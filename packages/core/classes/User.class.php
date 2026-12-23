@@ -62,7 +62,7 @@ class User extends Model {
                 'usage'             => 'password',
                 'store'             => false,
                 'function'          => 'calcPassword',
-                'readonly'          => true
+                'onupdate'          => 'onupdatePassword'
             ],
 
             'nickname' => [
@@ -248,6 +248,10 @@ class User extends Model {
                 'function'      => 'doSuspend'
             ]
         ];
+    }
+
+    protected static function onupdatePassword($self, $values): void {
+        $self->do('update_password', ['password' => $values['password']]);
     }
 
     protected static function doUpdatePassword($self, $values): void {
