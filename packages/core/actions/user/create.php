@@ -57,12 +57,19 @@ use core\User;
  */
 ['context' => $context] = $providers;
 
+$password = $params['password'];
+unset($params['password']);
+
 // create user: resulting Collection will check for current user privilege; validate the received values; and check the `Unique` constraints
 // #memo - User class defines its own Unique constraint on `login` field, and User::onchangePassword method makes sure `password` is hashed
 $user = User::create($params)
     ->read(['id', 'login', 'firstname', 'lastname', 'language'])
     ->adapt('json')
     ->first(true);
+
+// set the user password
+User::id($user['id'])
+    ->do('update_password', ['password' => $password]);
 
 // try to assign the new user to default "users" group
 Group::search(['name', '=', 'users'])->update(['users_ids' => [+$user['id']]]);

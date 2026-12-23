@@ -297,18 +297,6 @@ class User extends Model {
         return $result;
     }
 
-    public static function oncreate($self, $values) {
-        if(isset($values['password'])) {
-            $self->read(['state']);
-            foreach($self as $id => $user) {
-                $state = isset($values['state']) ? $values['state'] : $user['state'];
-                $self->update(['state' => $state]);
-            }
-
-            $self->do('update_password', ['password' => $values['password']]);
-        }
-    }
-
     protected static function calcPassword($self) {
         $result = [];
         foreach($self as $id => $user) {
