@@ -836,8 +836,6 @@ class AccessController extends Service {
 
         $previous_user_id = null;
         if(is_null($user_id)) {
-            /** @var \equal\auth\AuthenticationManager */
-            $auth = $this->container->get('auth');
             $user_id = $auth->userId();
         }
         elseif($user_id !== $auth->userId()) {
