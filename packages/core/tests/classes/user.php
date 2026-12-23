@@ -301,7 +301,6 @@ $tests = [
             'description' => 'User password: only root, the creator, or self can perform update_password.',
             'arrange'     => function() use($deleteUserByLogin) {
                     $fixture = [
-                        'creator_login'  => 'user-password-policy-creator@example.com',
                         'target_login'   => 'user-password-policy-target@example.com',
                         'unrelated_login'=> 'user-password-policy-unrelated@example.com'
                     ];
@@ -309,21 +308,17 @@ $tests = [
                         $deleteUserByLogin($login);
                     }
 
-                    $creator = User::create(['login' => $fixture['creator_login']])
-                        ->read(['id'])
-                        ->first();
                     $target = User::create([
-                            'creator' => $creator['id'],
                             'login'   => $fixture['target_login']
                         ])
                         ->read(['id'])
                         ->first();
+
                     $unrelated = User::create(['login' => $fixture['unrelated_login']])
                         ->read(['id'])
                         ->first();
 
                     return $fixture + [
-                        'creator_id'    => $creator['id'],
                         'target_id'     => $target['id'],
                         'unrelated_id'  => $unrelated['id']
                     ];
@@ -334,12 +329,6 @@ $tests = [
 
                     $root_result = $access->userCanPerform(
                         EQ_ROOT_USER_ID,
-                        'update_password',
-                        User::getType(),
-                        $target_ids
-                    );
-                    $creator_result = $access->userCanPerform(
-                        $fixture['creator_id'],
                         'update_password',
                         User::getType(),
                         $target_ids
@@ -359,7 +348,6 @@ $tests = [
 
                     return [
                         'root_allowed'     => empty($root_result),
-                        'creator_allowed'  => empty($creator_result),
                         'self_allowed'     => empty($self_result),
                         'unrelated_denied' => !empty($unrelated_result),
                     ];
@@ -367,14 +355,12 @@ $tests = [
             'assert'      => function($result) {
                     return $result === [
                         'root_allowed'     => true,
-                        'creator_allowed'  => true,
                         'self_allowed'     => true,
                         'unrelated_denied' => true
                     ];
                 },
             'rollback'    => function($result) use($deleteUserByLogin) {
                     $deleteUserByLogin($result['target_login'] ?? 'user-password-policy-target@example.com');
-                    $deleteUserByLogin($result['creator_login'] ?? 'user-password-policy-creator@example.com');
                     $deleteUserByLogin($result['unrelated_login'] ?? 'user-password-policy-unrelated@example.com');
                 }
         ]

@@ -831,10 +831,16 @@ class AccessController extends Service {
         $result = [];
         trigger_error("ORM::checking compliancy for {$policy} on '$object_class'", EQ_REPORT_DEBUG);
 
+        /** @var \equal\auth\AuthenticationManager $auth */
+        $auth = $this->container->get('auth');
+
+        $previous_user_id = null;
         if(is_null($user_id)) {
-            /** @var \equal\auth\AuthenticationManager */
-            $auth = $this->container->get('auth');
             $user_id = $auth->userId();
+        }
+        elseif($user_id !== $auth->userId()) {
+            $previous_user_id = $auth->userId();
+            $auth->su($user_id);
         }
 
         $policies = $object_class::getPolicies();
@@ -921,6 +927,11 @@ class AccessController extends Service {
                     $result['unknown_policy_method'] = "Unknown method {$called_method} provided for Policy {$policy} in class {$called_class}.";
                 }
             }
+        }
+
+        // restore previously authenticated user
+        if($previous_user_id) {
+            $auth->userId($previous_user_id);
         }
 
         return $result;
