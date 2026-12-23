@@ -831,109 +831,95 @@ class AccessController extends Service {
         $result = [];
         trigger_error("ORM::checking compliancy for {$policy} on '$object_class'", EQ_REPORT_DEBUG);
 
-        /** @var \equal\auth\AuthenticationManager $auth */
-        $auth = $this->container->get('auth');
-
-        $previous_user_id = null;
         if(is_null($user_id)) {
+            /** @var \equal\auth\AuthenticationManager */
+            $auth = $this->container->get('auth');
             $user_id = $auth->userId();
         }
-        elseif($user_id !== $auth->userId()) {
-            $previous_user_id = $auth->userId();
-            $auth->su($user_id);
+
+        $policies = $object_class::getPolicies();
+
+        if(!isset($policies[$policy]) || !isset($policies[$policy]['function'])) {
+            $result['unknown_policy'] = "Policy {$policy} is not defined in class {$object_class}";
         }
+        else {
+            $called_class = $object_class;
+            $called_method = $policies[$policy]['function'];
 
-        try {
-            $policies = $object_class::getPolicies();
+            $parts = explode('::', $called_method);
+            $count = count($parts);
 
-            if(!isset($policies[$policy]) || !isset($policies[$policy]['function'])) {
-                $result['unknown_policy'] = "Policy {$policy} is not defined in class {$object_class}";
+            if( $count < 1 || $count > 2 ) {
+                $result['invalid_policy_method'] = "Method provided for Policy {$policy} has a non-supported format.";
             }
             else {
-                $called_class = $object_class;
-                $called_method = $policies[$policy]['function'];
-
-                $parts = explode('::', $called_method);
-                $count = count($parts);
-
-                if( $count < 1 || $count > 2 ) {
-                    $result['invalid_policy_method'] = "Method provided for Policy {$policy} has a non-supported format.";
+                if( $count == 2 ) {
+                    $called_class = $parts[0];
+                    $called_method = $parts[1];
                 }
-                else {
-                    if( $count == 2 ) {
-                        $called_class = $parts[0];
-                        $called_method = $parts[1];
-                    }
-                    try {
-                        $reflectionMethod = new \ReflectionMethod($called_class, $called_method);
-                        $methodParams = $reflectionMethod->getParameters();
-                        $args = [];
-                        foreach($methodParams as $methodParam) {
-                            $param = $methodParam->getName();
-                            if(in_array($param, [
-                                'orm',
-                                'report',
-                                'auth',
-                                'access',
-                                'context',
-                                'validate',
-                                'adapt',
-                                'route',
-                                'log',
-                                'cron',
-                                'dispatch',
-                                'db'
-                            ])) {
-                                $args[] = $this->container->get($param);
-                            }
-                            // #todo #deprecated - use $auth instead
-                            elseif($param === 'user_id') {
-                                $args[] = $user_id;
-                            }
-                            elseif($param === 'values') {
-                                $args[] = $values;
-                            }
-                            elseif($param === 'self') {
-                                $args[] = $called_class::ids($object_ids);
-                            }
+                try {
+                    $reflectionMethod = new \ReflectionMethod($called_class, $called_method);
+                    $methodParams = $reflectionMethod->getParameters();
+                    $args = [];
+                    foreach($methodParams as $methodParam) {
+                        $param = $methodParam->getName();
+                        if(in_array($param, [
+                            'orm',
+                            'report',
+                            'auth',
+                            'access',
+                            'context',
+                            'validate',
+                            'adapt',
+                            'route',
+                            'log',
+                            'cron',
+                            'dispatch',
+                            'db'
+                        ])) {
+                            $args[] = $this->container->get($param);
                         }
+                        // #todo #deprecated - use $auth instead
+                        elseif($param === 'user_id') {
+                            $args[] = $user_id;
+                        }
+                        elseif($param === 'values') {
+                            $args[] = $values;
+                        }
+                        elseif($param === 'self') {
+                            $args[] = $called_class::ids($object_ids);
+                        }
+                    }
 
-                        if($reflectionMethod->isPrivate() || $reflectionMethod->isProtected()) {
-                            $reflectionMethod->setAccessible(true);
-                            $res = (array) $reflectionMethod->invokeArgs(null, $args);
+                    if($reflectionMethod->isPrivate() || $reflectionMethod->isProtected()) {
+                        $reflectionMethod->setAccessible(true);
+                        $res = (array) $reflectionMethod->invokeArgs(null, $args);
+                    }
+                    else {
+                        $res = (array) $called_class::$called_method(...$args);
+                    }
+                    // relay result to provide details about the broken policy
+                    if(count($res)) {
+                        // normalize response
+                        $current = current($res);
+                        if($current === false || is_null($current)) {
+                            $result = ['error' => 'policy_failed'];
+                        }
+                        elseif($current === true) {
+                            $result = [];
+                        }
+                        elseif(is_array($current)) {
+                            $result = $current;
                         }
                         else {
-                            $res = (array) $called_class::$called_method(...$args);
+                            $result = ['error' => $current];
                         }
-                        // relay result to provide details about the broken policy
-                        if(count($res)) {
-                            // normalize response
-                            $current = current($res);
-                            if($current === false || is_null($current)) {
-                                $result = ['error' => 'policy_failed'];
-                            }
-                            elseif($current === true) {
-                                $result = [];
-                            }
-                            elseif(is_array($current)) {
-                                $result = $current;
-                            }
-                            else {
-                                $result = ['error' => $current];
-                            }
-                        }
-                    }
-                    catch(\Exception $e) {
-                        trigger_error("ORM::error while invoking '$called_method' (non-resolved method ?) for class '$called_class': " .$e->getMessage(), EQ_REPORT_INFO);
-                        $result['unknown_policy_method'] = "Unknown method {$called_method} provided for Policy {$policy} in class {$called_class}.";
                     }
                 }
-            }
-        }
-        finally {
-            // restore previously authenticated user
-            if($previous_user_id !== null) {
-                $auth->su($previous_user_id);
+                catch(\Exception $e) {
+                    trigger_error("ORM::error while invoking '$called_method' (non-resolved method ?) for class '$called_class': " .$e->getMessage(), EQ_REPORT_INFO);
+                    $result['unknown_policy_method'] = "Unknown method {$called_method} provided for Policy {$policy} in class {$called_class}.";
+                }
             }
         }
 
