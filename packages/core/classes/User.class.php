@@ -266,10 +266,13 @@ class User extends Model {
         }
     }
 
-    protected static function oninstantiate($self) {
+    protected static function onafterinstantiate($self) {
         foreach($self as $id => $user) {
             // un-draft previously created password, if any
-            Password::search(['user_id', '=', $id])->update(['state' => 'instance']);
+            Password::search([
+                ['user_id', '=', $id],
+                ['state', '=', 'draft']
+            ])->update(['state' => 'instance']);
         }
     }
 
@@ -291,11 +294,14 @@ class User extends Model {
         $password_hash = self::computePasswordHash($values['password']);
 
         foreach($self as $id => $user) {
-            if($values['state'] === 'draft') {
-                Password::search(['user_id', '=', $id])
+            if(($values['state'] ?? 'instance') === 'draft') {
+                Password::search([
+                    ['user_id', '=', $id],
+                    ['state', '=', 'draft']
+                ])
                     ->delete(true);
 
-                // password set as instance `oninstantiate`
+                // password set as instance by `onafterinstantiate`
                 Password::create([
                     'state'         => 'draft',
                     'user_id'       => $id,
