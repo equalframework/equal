@@ -234,7 +234,7 @@ class User extends Model {
         return [
             'update_password' => [
                 'description'   => "Replace the user's password authentication factor.",
-                'policies'      => ['password_updatable'],
+                'policies'      => ['password_updatable', 'password_valid'],
                 'function'      => 'doUpdatePassword'
             ],
             'validate' => [
@@ -255,6 +255,10 @@ class User extends Model {
             'password_updatable' => [
                 'description' => 'Checks that the current user can update the targeted user password.',
                 'function'    => 'policyPasswordUpdatable'
+            ],
+            'password_valid' => [
+                'description' => 'Checks that the new password is present and satisfies the password field constraints.',
+                'function'    => 'policyPasswordValid'
             ]
         ];
     }
@@ -278,6 +282,48 @@ class User extends Model {
                     'password_update_not_allowed' => 'Only root, the creator, or the user themself can update this password.'
                 ]
             ];
+        }
+
+        return [];
+    }
+
+    protected static function policyPasswordValid($values, $orm): array {
+        if(!array_key_exists('password', $values)) {
+            return [
+                'password' => [
+                    'missing_mandatory' => 'Missing mandatory parameter.'
+                ]
+            ];
+        }
+
+        if(!is_string($values['password'])) {
+            return [
+                'password' => [
+                    'invalid_password' => 'Password must be a string.'
+                ]
+            ];
+        }
+
+        $model = $orm->getModel(self::getType());
+        $field = $model->getField('password');
+        $model_constraints = $model->getConstraints();
+        $constraints = array_merge(
+            $field->getConstraints(),
+            $model_constraints['password'] ?? []
+        );
+
+        foreach($constraints as $error_id => $constraint) {
+            if(!isset($constraint['function']) || !is_callable($constraint['function'])) {
+                continue;
+            }
+
+            if(!call_user_func($constraint['function'], $values['password'], $values)) {
+                return [
+                    'password' => [
+                        $error_id => $constraint['message'] ?? 'Invalid password.'
+                    ]
+                ];
+            }
         }
 
         return [];
@@ -320,7 +366,7 @@ class User extends Model {
                 $password_values['state'] = $state;
             }
 
-            $self->do('update_password', $password_values);
+            self::id($id)->do('update_password', $password_values);
         }
     }
 

@@ -326,24 +326,28 @@ $tests = [
             'act'         => function($fixture) use($providers) {
                     $access = $providers['access'];
                     $target_ids = [$fixture['target_id']];
+                    $values = ['password' => 'Policy-password-6006'];
 
                     $root_result = $access->userCanPerform(
                         EQ_ROOT_USER_ID,
                         'update_password',
                         User::getType(),
-                        $target_ids
+                        $target_ids,
+                        $values
                     );
                     $self_result = $access->userCanPerform(
                         $fixture['target_id'],
                         'update_password',
                         User::getType(),
-                        $target_ids
+                        $target_ids,
+                        $values
                     );
                     $unrelated_result = $access->userCanPerform(
                         $fixture['unrelated_id'],
                         'update_password',
                         User::getType(),
-                        $target_ids
+                        $target_ids,
+                        $values
                     );
 
                     return [
@@ -362,6 +366,50 @@ $tests = [
             'rollback'    => function($result) use($deleteUserByLogin) {
                     $deleteUserByLogin($result['target_login'] ?? 'user-password-policy-target@example.com');
                     $deleteUserByLogin($result['unrelated_login'] ?? 'user-password-policy-unrelated@example.com');
+                }
+        ],
+
+    '6007' => [
+            'description' => 'User password: update_password rejects invalid input before mutation.',
+            'act'         => function() use($providers) {
+                    $access = $providers['access'];
+                    $target_ids = [EQ_ROOT_USER_ID];
+
+                    return [
+                        'missing' => $access->userCanPerform(
+                            EQ_ROOT_USER_ID,
+                            'update_password',
+                            User::getType(),
+                            $target_ids
+                        ),
+                        'non_string' => $access->userCanPerform(
+                            EQ_ROOT_USER_ID,
+                            'update_password',
+                            User::getType(),
+                            $target_ids,
+                            ['password' => ['invalid']]
+                        ),
+                        'short' => $access->userCanPerform(
+                            EQ_ROOT_USER_ID,
+                            'update_password',
+                            User::getType(),
+                            $target_ids,
+                            ['password' => 'short']
+                        ),
+                        'valid' => $access->userCanPerform(
+                            EQ_ROOT_USER_ID,
+                            'update_password',
+                            User::getType(),
+                            $target_ids,
+                            ['password' => 'Valid-password-6007']
+                        )
+                    ];
+                },
+            'assert'      => function($result) {
+                    return isset($result['missing']['password_valid']['missing_mandatory'])
+                        && isset($result['non_string']['password_valid']['invalid_password'])
+                        && isset($result['short']['password_valid']['invalid_password'])
+                        && empty($result['valid']);
                 }
         ]
 ];

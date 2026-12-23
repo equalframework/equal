@@ -932,7 +932,7 @@ class AccessController extends Service {
         }
         finally {
             // restore previously authenticated user
-            if($previous_user_id) {
+            if($previous_user_id !== null) {
                 $auth->su($previous_user_id);
             }
         }
