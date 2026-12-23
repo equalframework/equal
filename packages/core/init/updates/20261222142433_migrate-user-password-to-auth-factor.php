@@ -18,7 +18,7 @@ while($user = $db->fetchArray($users_result)) {
 $now = time();
 
 foreach($users as $id => $user) {
-    if($user['state'] !== 'instance' || !$user['deleted']) {
+    if($user['state'] !== 'instance' || $user['deleted']) {
         continue;
     }
 
