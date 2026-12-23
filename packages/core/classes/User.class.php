@@ -234,7 +234,7 @@ class User extends Model {
         return [
             'update_password' => [
                 'description'   => "Replace the user's password authentication factor.",
-                'policies'      => [],
+                'policies'      => ['password_updatable'],
                 'function'      => 'doUpdatePassword'
             ],
             'validate' => [
@@ -248,6 +248,38 @@ class User extends Model {
                 'function'      => 'doSuspend'
             ]
         ];
+    }
+
+    public static function getPolicies(): array {
+        return [
+            'password_updatable' => [
+                'description' => 'Checks that the current user can update the targeted user password.',
+                'function'    => 'policyPasswordUpdatable'
+            ]
+        ];
+    }
+
+    protected static function policyPasswordUpdatable($self, $user_id, $access): array {
+        $ids = $self->ids();
+
+        if($access->userHasContext($user_id, 'root', self::getType(), $ids)) {
+            return [];
+        }
+
+        foreach($ids as $id) {
+            if($access->userHasContext($user_id, 'creator', self::getType(), [$id])
+                || $access->userHasContext($user_id, 'self', self::getType(), [$id])) {
+                continue;
+            }
+
+            return [
+                'user_id' => [
+                    'password_update_not_allowed' => 'Only root, the creator, or the user themself can update this password.'
+                ]
+            ];
+        }
+
+        return [];
     }
 
     protected static function oncreate($self, $values) {
