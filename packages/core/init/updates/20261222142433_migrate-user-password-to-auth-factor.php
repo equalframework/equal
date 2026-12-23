@@ -18,11 +18,9 @@ while($user = $db->fetchArray($users_result)) {
 $now = time();
 
 foreach($users as $id => $user) {
-    if($user['state'] !== 'instance' || $user['deleted']) {
-        continue;
-    }
-
     $factor = Password::create([
+        'deleted'       => $user['state'],
+        'state'         => $user['state'],
         'user_id'       => $id,
         'password_hash' => $user['password'],
         'label'         => 'Password'
