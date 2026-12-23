@@ -86,6 +86,7 @@ if(!$user_id || ($target_user_id !== $user_id && !$access->hasGroup('admins', $u
 // update target user using root account
 try {
     $auth->su();
+    // set the user password, an authentication factor will be created
     User::id($target_user_id)
         ->do('update_password', ['password' => $params['password']]);
 }
