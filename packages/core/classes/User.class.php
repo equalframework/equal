@@ -272,7 +272,8 @@ class User extends Model {
             Password::search([
                 ['user_id', '=', $id],
                 ['state', '=', 'draft']
-            ])->update(['state' => 'instance']);
+            ])
+                ->update(['state' => 'instance']);
         }
     }
 
