@@ -19,8 +19,8 @@ $now = time();
 
 foreach($users as $id => $user) {
     $factor = Password::create([
-        'deleted'       => $user['state'],
-        'state'         => $user['state'],
+        'deleted'       => $user['deleted'],
+        'state'         => $user['state'] === 'archived' ? 'archive' : $user['state'],
         'user_id'       => $id,
         'password_hash' => $user['password'],
         'label'         => 'Password'
