@@ -250,26 +250,71 @@ class User extends Model {
         ];
     }
 
+    protected static function oncreate($self, $values) {
+        if(!empty($values['password'])) {
+            $self->read(['state']);
+            foreach($self as $id => $user) {
+                $password_values = ['password' => $values['password']];
+
+                $state = $values['state'] ?? $user['state'];
+                if($state === 'draft') {
+                    $password_values['state'] = $state;
+                }
+
+                $self->do('update_password', $password_values);
+            }
+        }
+    }
+
+    protected static function oninstantiate($self) {
+        foreach($self as $id => $user) {
+            Password::search(['user_id', '=', $id])->update(['state' => 'instance']);
+        }
+    }
+
     protected static function onupdatePassword($self, $values): void {
-        $self->do('update_password', ['password' => $values['password']]);
+        $self->read(['state']);
+        foreach($self as $id => $user) {
+            $password_values = ['password' => $values['password']];
+
+            $state = $values['state'] ?? $user['state'];
+            if($state === 'draft') {
+                $password_values['state'] = $state;
+            }
+
+            $self->do('update_password', $password_values);
+        }
     }
 
     protected static function doUpdatePassword($self, $values): void {
         $password_hash = self::computePasswordHash($values['password']);
 
         foreach($self as $id => $user) {
-            $old_passwords = Password::search([
-                ['user_id', '=', $id],
-                ['status', '=', 'active']
-            ]);
+            if($values['state'] === 'draft') {
+                Password::search(['user_id', '=', $id])
+                    ->delete(true);
 
-            Password::create([
-                'user_id'       => $id,
-                'password_hash' => $password_hash,
-                'label'         => 'Password'
-            ]);
+                Password::create([
+                    'state'         => 'draft',
+                    'user_id'       => $id,
+                    'password_hash' => $password_hash,
+                    'label'         => 'Password'
+                ]);
+            }
+            else {
+                $old_passwords = Password::search([
+                    ['user_id', '=', $id],
+                    ['status', '=', 'active']
+                ]);
 
-            $old_passwords->transition('revoke');
+                Password::create([
+                    'user_id'       => $id,
+                    'password_hash' => $password_hash,
+                    'label'         => 'Password'
+                ]);
+
+                $old_passwords->transition('revoke');
+            }
         }
     }
 
