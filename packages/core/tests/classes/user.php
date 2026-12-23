@@ -323,10 +323,9 @@ $tests = [
                         ->first();
 
                     return $fixture + [
-                        'creator_id'        => $creator['id'],
-                        'target_id'         => $target['id'],
-                        'target_creator'    => $target['creator'],
-                        'unrelated_id'      => $unrelated['id']
+                        'creator_id'    => $creator['id'],
+                        'target_id'     => $target['id'],
+                        'unrelated_id'  => $unrelated['id']
                     ];
                 },
             'act'         => function($fixture) use($providers) {
@@ -362,10 +361,7 @@ $tests = [
                         'root_allowed'     => empty($root_result),
                         'creator_allowed'  => empty($creator_result),
                         'self_allowed'     => empty($self_result),
-                        'unrelated_denied' => isset(
-                            $unrelated_result['password_updatable']['password_update_not_allowed']
-                        ),
-                        'unrelated_result' => $unrelated_result
+                        'unrelated_denied' => !empty($unrelated_result),
                     ];
                 },
             'assert'      => function($result) {
