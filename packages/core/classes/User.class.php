@@ -259,8 +259,9 @@ class User extends Model {
         ];
     }
 
-    protected static function policyPasswordUpdatable($self, $user_id, $access): array {
+    protected static function policyPasswordUpdatable($self, $auth, $access): array {
         $ids = $self->ids();
+        $user_id = $auth->userId();
 
         if($access->userHasContext($user_id, 'root', self::getType(), $ids)) {
             return [];
