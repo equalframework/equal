@@ -18,6 +18,10 @@ while($user = $db->fetchArray($users_result)) {
 $now = time();
 
 foreach($users as $id => $user) {
+    if(empty($user['password'])) {
+        continue;
+    }
+
     $factor = Password::create([
         'deleted'       => $user['deleted'],
         'state'         => $user['state'] === 'archived' ? 'archive' : $user['state'],
