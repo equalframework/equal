@@ -268,6 +268,7 @@ class User extends Model {
 
     protected static function oninstantiate($self) {
         foreach($self as $id => $user) {
+            // un-draft previously created password, if any
             Password::search(['user_id', '=', $id])->update(['state' => 'instance']);
         }
     }
@@ -294,6 +295,7 @@ class User extends Model {
                 Password::search(['user_id', '=', $id])
                     ->delete(true);
 
+                // password set as instance `oninstantiate`
                 Password::create([
                     'state'         => 'draft',
                     'user_id'       => $id,
