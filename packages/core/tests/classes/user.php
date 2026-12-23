@@ -364,7 +364,8 @@ $tests = [
                         'self_allowed'     => empty($self_result),
                         'unrelated_denied' => isset(
                             $unrelated_result['password_updatable']['password_update_not_allowed']
-                        )
+                        ),
+                        'unrelated_result' => $unrelated_result
                     ];
                 },
             'assert'      => function($result) {
