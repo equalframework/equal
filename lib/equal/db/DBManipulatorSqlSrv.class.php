@@ -349,6 +349,12 @@ final class DBManipulatorSqlSrv extends DBManipulator {
         return $result;
     }
 
+    /**
+     * Fetch the next row from a driver-specific query result.
+     *
+     * @param mixed $result Driver-specific query result.
+     * @return bool|null True when the cursor advances to a row, false on error, or null when no rows remain.
+     */
     public static function fetchRow($result) {
         return sqlsrv_fetch($result);
     }
