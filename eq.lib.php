@@ -1132,7 +1132,7 @@ namespace config {
             $validator = $container->get('validate');
             foreach($result as $param => $value) {
                 $f = new Field($announcement['params'][$param], $param);
-                $issues = $validator->checkConstraints($f, $value);
+                $issues = $validator->validateValue($value, $f);
                 if(count($issues)) {
                     if(!in_array($param, $mandatory_params)) {
                         // if it has a default value, assign to it

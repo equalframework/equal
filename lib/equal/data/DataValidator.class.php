@@ -3,6 +3,7 @@ namespace equal\data;
 
 use equal\organic\Service;
 use equal\orm\Field;
+use equal\orm\usages\Usage;
 class DataValidator extends Service {
 
     /**
@@ -216,22 +217,18 @@ class DataValidator extends Service {
     }
 
     /**
-     * Create an associative array mapping error codes with corresponding message and function;
-     * and bind the (static) function with Usage object from given Field.
+     * Prepare the constraints declared by a field and its Usage.
      */
-    private function getConstraints(Field $field) {
-        $constraints = [];
-        foreach($field->getConstraints() as $error_id => $constraint) {
-            if(!isset($constraint['function'])) {
-                continue;
+    private function getFieldConstraints(Field $field): array {
+        $constraints = $field->getConstraints();
+        $usage = $field->getUsage();
+        foreach($constraints as $error_id => $constraint) {
+            $function = $constraint['function'] ?? null;
+            if(is_callable($function)) {
+                $constraints[$error_id]['function'] = $this->getConstraintClosure($function, $error_id, $usage);
             }
-            if(is_callable($constraint['function'])) {
-                $closure = \Closure::fromCallable($constraint['function']);
-                $closure->bindTo($field->getUsage());
-                $constraints[$error_id] = [
-                        'message'   => $constraint['message'],
-                        'function'  => $closure
-                    ];
+            else {
+                unset($constraints[$error_id]);
             }
         }
         return $constraints;
@@ -240,28 +237,70 @@ class DataValidator extends Service {
     /**
      * Checks if a given value complies with a Field object.
      * This method is intended for fields from any entity (used both for classes and controllers).
+     * @deprecated Use validateValue() instead
      */
     public function checkConstraints(Field $field, $value) {
-        $result = [];
         if($value === null) {
             // all fields can be reset to null
             return [];
         }
-        $constraints = $this->getConstraints($field);
+        $errors = $this->validateValue($value, $field);
+        foreach($errors as $error_id => $message) {
+            trigger_error("ORM::given value for field `{$field}` violates constraint `{$error_id}`: {$message}", EQ_REPORT_WARNING);
+        }
+        return $errors;
+    }
+
+    /**
+     * Run a Field's constraints or a supplied array of callable constraints.
+     * Returns the messages keyed by error ID.
+     * When provided, the submitted values are passed as the second argument to each callback.
+     * A Field provides the Usage for non-static closures. Callbacks supplied in an
+     * array may already be bound to a Usage, or run without $this.
+     */
+    public function validateValue($value, Field|array $rules, ?array $values = null): array {
+        $is_from_field = $rules instanceof Field;
+        $constraints = $is_from_field ? $this->getFieldConstraints($rules) : $rules;
+
+        $args = [$value];
+        if($values !== null) {
+            $args[] = $values;
+        }
+
+        $errors = [];
         foreach($constraints as $error_id => $constraint) {
-            if(!isset($constraint['function'])) {
+            $validation_func = $constraint['function'] ?? null;
+            if(!is_callable($validation_func)) {
                 continue;
             }
-            $validation_func = $constraint['function'];
-            if(is_callable($validation_func) && !call_user_func($validation_func, $value)) {
-                if(!isset($constraint['message'])) {
-                    $constraint['message'] = 'Invalid field.';
-                }
-                trigger_error("ORM::given value for field `{$field}` violates constraint `{$error_id}`: {$constraint['message']}", EQ_REPORT_WARNING);
-                $result[$error_id] = $constraint['message'];
+
+            $closure = $is_from_field ? $validation_func : $this->getConstraintClosure($validation_func, $error_id);
+            if(!call_user_func_array($closure, $args)) {
+                $errors[$error_id] = $constraint['message'] ?? 'Invalid field.';
             }
         }
-        return $result;
+        return $errors;
+    }
+
+    /**
+     * Return a validation closure, binding it to the supplied Usage when possible.
+     */
+    public function getConstraintClosure(callable $function, $error_id, ?Usage $usage = null): \Closure {
+        $closure = \Closure::fromCallable($function);
+        $reflection = new \ReflectionFunction($closure);
+        $bound_object = $reflection->getClosureThis();
+        // Only anonymous, non-static functions can be rebound to an unrelated object.
+        if($usage !== null && $bound_object !== $usage && !$reflection->isStatic()
+            && str_contains($reflection->getName(), '{closure')) {
+            $closure = $closure->bindTo($usage);
+        }
+        elseif($bound_object !== null && !($bound_object instanceof Usage)) {
+            $closure = null;
+        }
+        if($closure === null) {
+            throw new \InvalidArgumentException("Constraint '{$error_id}' must be unbound or bound to a Usage.", EQ_ERROR_INVALID_CONFIG);
+        }
+        return $closure;
     }
 
     /**
@@ -285,7 +324,7 @@ class DataValidator extends Service {
      *   ['kind' => 'in', 'rule' => [1, 2, 3] ]
      * ]
      *
-     * @deprecated
+     * @deprecated Use validateValue() instead.
      *
      */
     public function validate($value, $constraints) {

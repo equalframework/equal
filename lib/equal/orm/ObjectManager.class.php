@@ -1706,66 +1706,37 @@ class ObjectManager extends Service {
          * 2) MODEL constraint check
          */
 
-        // get constraints defined in the model (schema)
-        $constraints = $model->getConstraints();
-        $secret_fields = [];
-        // pass-1: append constraints implied by type and usage
+        /** @var \equal\data\DataValidator $validator */
+        $validator = $this->container->get('validate');
+        $model_constraints = $model->getConstraints();
         foreach($values as $field => $value) {
-            /** @var Field */
-            $f = $model->getField($field);
-            if($f->getUsage()->getType() === 'secret') {
-                $secret_fields[$field] = true;
-            }
-            foreach($f->getConstraints() as $error_id => $constraint) {
-                if(!isset($constraint['function'])) {
-                    continue;
-                }
-                if(is_callable($constraint['function'])) {
-                    $closure = \Closure::fromCallable($constraint['function']);
-                    $closure->bindTo($f->getUsage());
-                    if(!isset($constraints[$field])) {
-                        $constraints[$field] = [];
-                    }
-                    $constraints[$field][$error_id] = [
-                            'message'   => $constraint['message'],
-                            'function'  => $closure
-                        ];
-                }
-            }
-        }
-        // pass-2: check constraints
-        foreach($values as $field => $value) {
-            if(!isset($constraints[$field]) || empty($constraints[$field])) {
-                // ignore fields with no constraints
-                continue;
-            }
             if($value === null) {
                 // null values bypass field constraints; required fields are checked separately when requested
                 continue;
             }
+            $f = $model->getField($field);
+            $usage = $f->getUsage();
+            $constraints = array_replace($model_constraints[$field] ?? [], $f->getConstraints());
+            foreach($constraints as $error_id => $constraint) {
+                $function = $constraint['function'] ?? null;
+                if(is_callable($function)) {
+                    $constraints[$error_id]['function'] = $validator->getConstraintClosure($function, $error_id, $usage);
+                }
+                else {
+                    unset($constraints[$error_id]);
+                }
+            }
+            if(empty($constraints)) {
+                continue;
+            }
             // prevent revealing secrets in logs
-            $is_secret = isset($secret_fields[$field]);
-            $reported_value = $is_secret ? '[redacted]' : $value;
-            $excerpt = $is_secret
-                ? '[redacted]'
-                : mb_strimwidth(json_encode($value, JSON_UNESCAPED_UNICODE), 0, 100, '...');
-            foreach($constraints[$field] as $error_id => $constraint) {
-                if(!isset($constraint['function']) ) {
-                    continue;
-                }
-                $validation_func = $constraint['function'];
-                // #todo - use a single arg (validation should be independent from context, otherwise use cancreate/canupdate)
-                if(is_callable($validation_func) && !call_user_func($validation_func, $value, $values)) {
-                    if(!isset($constraint['message'])) {
-                        $constraint['message'] = 'Invalid field.';
-                    }
-                    trigger_error("ORM::given value (`$reported_value`) for field `{$class}`::`{$field}` violates constraint : {$constraint['message']} [{$excerpt}]", EQ_REPORT_WARNING);
-                    $error_code = EQ_ERROR_INVALID_PARAM;
-                    if(!isset($res[$field])) {
-                        $res[$field] = [];
-                    }
-                    $res[$field][$error_id] = $constraint['message'] . " [{$excerpt}]";
-                }
+            $is_secret = $usage->getType() === 'secret';
+            foreach($validator->validateValue($value, $constraints, $values) as $error_id => $message) {
+                $reported_value = $is_secret ? '[redacted]' : $value;
+                $excerpt = $is_secret ? '[redacted]' : mb_strimwidth(json_encode($value, JSON_UNESCAPED_UNICODE), 0, 100, '...');
+                trigger_error("ORM::given value (`$reported_value`) for field `{$class}`::`{$field}` violates constraint : {$message} [{$excerpt}]", EQ_REPORT_WARNING);
+                $error_code = EQ_ERROR_INVALID_PARAM;
+                $res[$field][$error_id] = $message;
             }
         }
 
