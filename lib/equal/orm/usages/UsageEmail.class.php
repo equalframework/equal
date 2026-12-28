@@ -19,6 +19,10 @@ class UsageEmail extends Usage {
         }
     }
 
+    public function normalize(mixed $value): mixed {
+        return is_string($value) ? trim($value) : $value;
+    }
+
     /**
      *
      *        supports:

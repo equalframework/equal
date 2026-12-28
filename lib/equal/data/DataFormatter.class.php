@@ -30,11 +30,16 @@ class DataFormatter {
             case 'bic':
                 return self::format_bic($value);
             case 'scor':
-                return self::format_scor($value);
             case 'VCS':
-                return self::format_vcs($value);
+                return self::format_bba($value);
+            case 'scor/bba':
+                return self::format_bba($value);
+            case 'scor/iso':
+                return self::format_iso(str_starts_with((string) $value, 'RF') ? substr($value, 2) : $value);
+            case 'scor/cur':
+                return self::format_cur($value);
             case 'RF':
-                return self::format_rf($value);
+                return self::format_iso($value);
             case 'RN':
                 return self::format_rn($value);
         }
@@ -42,11 +47,11 @@ class DataFormatter {
     }
 
 
-/**
+    /**
      * VCS is the belgian Structured Communication Reference used in bank payments.
      *
      */
-    private static function format_vcs($ref) {
+    private static function format_bba($ref) {
         return '+++' . substr($ref, 0, 3) . '/' . substr($ref, 3, 4) . '/' . substr($ref, 7, 5) . '+++';
     }
 
@@ -54,9 +59,16 @@ class DataFormatter {
      * RF is the ISO 11649 (SCOR) structured reference used in bank payments.
      *
      */
-    private static function format_rf($ref) {
+    private static function format_iso($ref) {
         $body = substr($ref, 2);
         return 'RF' . substr($ref, 0, 2) . ' ' . trim(chunk_split($body, 4, ' '));
+    }
+
+    /**
+     * Format a Dutch payment reference in groups of four digits from the right.
+     */
+    private static function format_cur($ref) {
+        return $ref === null ? null : strrev(implode(' ', str_split(strrev($ref), 4)));
     }
 
     /**
@@ -125,14 +137,6 @@ class DataFormatter {
             }
         }
         return date($result_format, $value);
-    }
-
-    /**
-     * SCOR is the belgian Structured COmmunication Reference used in bank payments.
-     *
-     */
-    private static function format_scor($ref) {
-        return '+++'.substr($ref, 0, 3).'/'.substr($ref, 3, 4).'/'.substr($ref, 7, 5).'+++';
     }
 
     /**

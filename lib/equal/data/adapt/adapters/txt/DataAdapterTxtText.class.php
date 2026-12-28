@@ -11,6 +11,7 @@ use equal\data\adapt\DataAdapter;
 use equal\data\DataFormatter;
 use equal\orm\UsageFactory;
 use equal\orm\usages\Usage;
+use equal\orm\usages\UsageScor;
 use equal\html\HTMLToText;
 
 class DataAdapterTxtText implements DataAdapter {
@@ -37,22 +38,13 @@ class DataAdapterTxtText implements DataAdapter {
      * @return mixed
      */
 	public function adaptIn($value, $usage, $locale='en') {
-        $result = null;
-        if(!is_null($value)) {
-            $result = (string) $value;
-            if(!($usage instanceof Usage)) {
-                $usage = UsageFactory::create($usage);
-            }
-            switch($usage->getType()) {
-                case 'phone':
-                    $result = str_replace([' ', "\t", '(', ')', '.', '-', '/'], '', $result);
-                    break;
-                case 'email':
-                    $result = trim($result);
-                    break;
-            }
+        if(is_null($value)) {
+            return null;
         }
-        return $result;
+        if(!($usage instanceof Usage)) {
+            $usage = UsageFactory::create($usage);
+        }
+        return $usage->normalize((string) $value);
     }
 
     /**
@@ -75,6 +67,9 @@ class DataAdapterTxtText implements DataAdapter {
             }
             if($usage->getType() === 'phone') {
                 return DataFormatter::format((string) $value, 'phone');
+            }
+            if($usage instanceof UsageScor) {
+                return DataFormatter::format((string) $value, 'scor/'.$usage->getSubtype());
             }
             $subtype = $usage->getSubtype();
             switch($subtype) {
