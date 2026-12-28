@@ -112,6 +112,7 @@ class UsageText extends Usage {
     private function isValidHtml(string $html): bool {
         $doc = new \DOMDocument();
         libxml_use_internal_errors(true);
+        libxml_clear_errors();
         $doc->loadHTML($html);
 
         // discard warnings
@@ -154,6 +155,7 @@ class UsageText extends Usage {
         ];
 
         libxml_use_internal_errors(true);
+        libxml_clear_errors();
 
         $doc = new \DOMDocument();
         $loaded = $doc->loadHTML(
