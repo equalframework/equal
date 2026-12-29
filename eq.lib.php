@@ -1131,7 +1131,8 @@ namespace config {
 
             $validator = $container->get('validate');
             foreach($result as $param => $value) {
-                $f = new Field($announcement['params'][$param], $param);
+                $config = $announcement['params'][$param];
+                $f = new Field($config, $param);
                 $issues = $validator->validateValue($value, $f);
                 if(count($issues)) {
                     if(!in_array($param, $mandatory_params)) {
