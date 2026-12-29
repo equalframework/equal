@@ -6,11 +6,9 @@ Coverage is not a measure of test quality. A line can be executed without its be
 
 ## Current coverage policy
 
-The CircleCI `php_8-3` job collects line coverage while running all tests from the `core` package. The job fails when total framework coverage is below `80%`.
+In CircleCI, open the optional `test_php_8_3_with_code_coverage` workflow and approve `approve_code_coverage` to start the `php_8-3` job. The job installs Xdebug and the Composer coverage library, then runs all tests from the `core` package with line coverage enabled. The job fails when total framework coverage is below `80%`.
 
-PHP 8.3 is the runtime selected by the current CI policy; it is not an inherent requirement for collecting coverage. Local coverage can use another PHP version supported by eQual, provided that Xdebug and the selected `phpunit/php-code-coverage` version are compatible with that runtime. Use PHP 8.3 only when reproducing the CI coverage job exactly.
-
-Coverage is collected only once in the PHP compatibility matrix:
+The regular `build_and_test` workflow runs independently. Local coverage can use any eQual-supported PHP version that is compatible with Xdebug and the coverage library.
 
 | Setting | Value |
 | --- | --- |
@@ -33,7 +31,7 @@ CircleCI prepends [`.circleci/coverage.php`](https://github.com/equalframework/e
 
 The helper performs the following operations:
 
-1. loads the isolated `phpunit/php-code-coverage` autoloader;
+1. loads the Composer autoloader for `phpunit/php-code-coverage`;
 2. configures a filter that includes `lib/equal/`;
 3. selects the available line-coverage driver;
 4. starts coverage before `run.php` executes;
@@ -57,23 +55,13 @@ Run coverage in a disposable development environment with a configured database.
 
 ### Prerequisites
 
-Before collecting coverage:
-
-- use a PHP version supported by eQual;
-- install and enable Xdebug;
-- configure a reachable test database;
-- initialize the `core` package;
-- install a coverage-library version compatible with the selected PHP runtime outside application dependencies.
-
-The CI job uses PHP 8.3 and installs its pinned coverage library in a temporary directory. Reuse these exact versions only to reproduce CI behavior:
+From the repository root, run `composer install` with development dependencies. The repository already declares `phpunit/php-code-coverage` as a development dependency and locks it to `9.2.29`. If the dependency is missing from your local checkout, add it with Composer.
 
 ```bash
-mkdir -p /tmp/equal-coverage-tools
-COMPOSER_ALLOW_SUPERUSER=1 composer \
-  --working-dir=/tmp/equal-coverage-tools \
-  require --no-interaction --prefer-dist \
-  phpunit/php-code-coverage:9.2.29
+composer require --dev phpunit/php-code-coverage:9.2.29
 ```
+
+Install Xdebug for the PHP CLI and enable it in the CLI configuration. On Linux, add `zend_extension=xdebug.so` to the PHP configuration if Xdebug is installed and still needs to be loaded. Some official PHP Docker images do not include `xdebug.so`, so install Xdebug in the image before enabling it. Check that the CLI loads the extension with `php --ri xdebug`.
 
 Initialize the database and package when the environment has not already been prepared:
 
@@ -83,24 +71,16 @@ Initialize the database and package when the environment has not already been pr
 ./equal.run --do=init_package --package=core --import=true
 ```
 
-Then run the same instrumented test command as CI:
+From the repository root, run the tests with Xdebug in coverage mode.
 
 ```bash
-EQUAL_COVERAGE_AUTOLOAD=/tmp/equal-coverage-tools/vendor/autoload.php \
-XDEBUG_MODE=coverage \
-php -d auto_prepend_file=.circleci/coverage.php \
+XDEBUG_MODE=coverage php -d auto_prepend_file=.circleci/coverage.php \
   run.php --do=test_package --package=core --scope='*'
 ```
 
-If Xdebug is installed but is not loaded automatically, pass its extension explicitly using the path appropriate for the local PHP installation.
-
 ### Reading the result
 
-After the command completes:
-
-- open `cache/coverage/index.html` in a browser for file-by-file and line-by-line details;
-- read `cache/coverage/percentage.txt` for the total percentage;
-- inspect `log/equal.log` when the test command fails.
+After the local run, open `cache/coverage/index.html` in a browser to inspect coverage by file and line. The total percentage is in `cache/coverage/percentage.txt`. If a test fails, check `log/equal.log`.
 
 The HTML report and percentage file are generated artifacts. Do not commit them.
 
@@ -110,7 +90,7 @@ CircleCI stores `cache/coverage/` as the `coverage` artifact of the PHP 8.3 job.
 
 To review a coverage change:
 
-1. open the PHP 8.3 job for the pull request;
+1. open the PHP 8.3 job in the optional coverage workflow for the pull request;
 2. download or browse the `coverage` artifact;
 3. open `index.html`;
 4. locate files changed by the pull request;
@@ -164,7 +144,7 @@ XDEBUG_MODE=coverage php --ri xdebug
 
 ### The coverage classes cannot be loaded
 
-Verify that `EQUAL_COVERAGE_AUTOLOAD` points to the `vendor/autoload.php` created for `phpunit/php-code-coverage`.
+Check that `phpunit/php-code-coverage` is installed in the repository's `vendor/` directory. For a separate Composer installation such as the one in CircleCI, set `EQUAL_COVERAGE_AUTOLOAD` to that installation's `vendor/autoload.php`.
 
 ### The report is empty or unexpectedly low
 
