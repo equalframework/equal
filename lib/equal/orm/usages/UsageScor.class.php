@@ -7,7 +7,24 @@
 namespace equal\orm\usages;
 
 /**
- * Structured creditor references in their compact, electronic form.
+ * Structured payment references validated as compact strings, preserving leading zeros.
+ *
+ * - scor/iso follows ISO 11649. The prefix RF is followed by two modulo-97
+ *   check digits and 1 to 21 ASCII letters or digits (5 to 25 characters total).
+ *   Example RF47ABC123 is printed as RF47 ABC1 23.
+ * - scor/bba is the Belgian structured communication. Its 10 data digits
+ *   are followed by a two-digit modulo-97 remainder (97 when the remainder is zero).
+ *   Example 001234567803 is printed as +++001/2345/67803+++.
+ * - scor/cur is the Dutch payment reference. It has 7, 9 to 14, or 16 digits.
+ *   The 7-digit format has no check digit. The other formats start with a
+ *   weighted modulo-11 check digit. In the 9- to 14-digit formats, the second
+ *   digit encodes the number of remaining digits modulo 10.
+ *   Example 271234567 is printed as 2 7123 4567.
+ *
+ * Normalization removes spaces (including non-breaking spaces), tabs and
+ * line breaks, uppercases ISO references, and strips slashes and enclosing
+ * plus signs from printed BBA references.
+ * A descriptor such as scor/iso:5 sets a maximum compact length of 5 characters.
  */
 class UsageScor extends Usage {
 
