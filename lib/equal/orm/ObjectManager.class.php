@@ -2113,10 +2113,11 @@ class ObjectManager extends Service {
      * @param   string    $class        Class of the objects to instantiate.
      * @param   mixed     $ids          Identifier(s) of the object(s) to instantiate.
      * @param   string    $lang         Language under which fields have to be checked.
+     * @param   array     $audit        Optional modified timestamp and modifier user ID.
      *
      * @return  int|int[] Returns an array of instantiated ids, or an error identifier in case an error occurred.
      */
-    public function instantiate($class, $ids=null, $lang=null) {
+    public function instantiate($class, $ids=null, $lang=null, array $audit=[]) {
         $res = [];
         $lang = ($lang) ? $lang : constant('DEFAULT_LANG');
 
@@ -2158,12 +2159,10 @@ class ObjectManager extends Service {
                 throw new Exception(serialize($errors[$error_code]), $error_code);
             }
 
-            /** @var \equal\auth\AuthenticationManager */
-            $auth = $this->container->get('auth');
             $values = [
                 'state'    => 'instance',
-                'modified' => time(),
-                'modifier' => $auth->userId() ?: EQ_ROOT_USER_ID
+                'modified' => $audit['modified'] ?? time(),
+                'modifier' => $audit['modifier'] ?? EQ_ROOT_USER_ID
             ];
 
             foreach($ids as $oid) {
@@ -2248,10 +2247,8 @@ class ObjectManager extends Service {
                 ARRAY_FILTER_USE_KEY
             );
 
-            /** @var \equal\auth\AuthenticationManager */
-            $auth = $this->container->get('auth');
-            $fields['modified'] = time();
-            $fields['modifier'] = $auth->userId() ?: EQ_ROOT_USER_ID;
+            $fields['modified'] ??= time();
+            $fields['modifier'] ??= EQ_ROOT_USER_ID;
 
             // update internal buffer with given values
             foreach($ids as $oid) {
@@ -2282,7 +2279,7 @@ class ObjectManager extends Service {
      * @param   mixed     $fields       Array mapping fields names with the value (PHP) to which they must be set.
      * @param   string    $lang         Language under which fields have to be stored (only relevant for multilang fields).
      * @param   bool      $create       System flag to process the update in a creation context (uses field creation callbacks and suppresses update and instantiate hooks).
-     * @param   bool      $touch        If set to false, the `modified` field is not updated with the current timestamp.
+     * @param   bool      $touch        Whether to fill in missing modification audit fields.
      *
      * @return  int|int[] Returns an array of updated ids, or an error identifier in case an error occurred.
      */
@@ -2353,8 +2350,12 @@ class ObjectManager extends Service {
                 $fields['state'] = $target_state;
             }
 
-            if($touch) {
+            if($touch && $create) {
                 $fields['modified'] = time();
+            }
+            elseif($touch) {
+                $fields['modified'] ??= time();
+                $fields['modifier'] ??= EQ_ROOT_USER_ID;
             }
 
             $instantiated_ids = [];
@@ -2564,7 +2565,10 @@ class ObjectManager extends Service {
                 // for each object, we must retrieve the status field
                 $transitions = $this->getTransitionCandidates($class, $object_id, array_keys($fields));
                 foreach($transitions as $transition) {
-                    $t_res = $this->transition($class, (array) $object_id, $transition);
+                    $t_res = $this->transition($class, (array) $object_id, $transition, false, [
+                        'modified' => $fields['modified'] ?? null,
+                        'modifier' => $fields['modifier'] ?? null
+                    ]);
                     // transition succeeded
                     if(count($t_res) == 0) {
                         // there should be only one applicable transition: process next object
@@ -2969,10 +2973,11 @@ class ObjectManager extends Service {
      * @param   string  $class          Class of the object to delete.
      * @param   array   $ids            Array of ids of the objects to delete.
      * @param   boolean $permanent      Flag for soft deleted (marked as deleted) or hard deletion (removed from DB).
+     * @param   array   $audit          Optional modified timestamp and modifier user ID.
      *
      * @return  integer|array   Returns a list of ids of deleted objects, or an error identifier in case an error occurred.
      */
-    public function delete($class, $ids, $permanent=false) {
+    public function delete($class, $ids, $permanent=false, array $audit=[]) {
         $res = [];
 
         try {
@@ -2991,6 +2996,11 @@ class ObjectManager extends Service {
             $model = $this->getStaticInstance($class);
             $schema = $model->getSchema();
             $table_name = $this->getObjectTableName($class);
+
+            $audit = [
+                'modified' => $audit['modified'] ?? time(),
+                'modifier' => $audit['modifier'] ?? EQ_ROOT_USER_ID
+            ];
 
             // 2) make sure objects in the collection can be deleted
 
@@ -3052,10 +3062,10 @@ class ObjectManager extends Service {
                                 if($call_res < 0) {
                                     switch($rel_schema[$def['foreign_field']]['ondelete']) {
                                         case 'cascade':
-                                            $this->delete($def['foreign_object'], $rel_ids, $permanent);
+                                            $this->delete($def['foreign_object'], $rel_ids, $permanent, $audit);
                                             break;
                                         case 'null':
-                                            $this->update($def['foreign_object'], $rel_ids, [$def['foreign_field'] => null]);
+                                            $this->update($def['foreign_object'], $rel_ids, [$def['foreign_field'] => null] + $audit);
                                             break;
                                     }
                                 }
@@ -3084,13 +3094,10 @@ class ObjectManager extends Service {
                 $dap = $this->container->get('adapt');
                 /** @var \equal\data\adapt\DataAdapter $adapter */
                 $adapter = $dap->get('sql');
-                /** @var \equal\auth\AuthenticationManager */
-                $auth = $this->container->get('auth');
-
                 $db->setRecords($table_name, $ids, [
                     'deleted'  => $adapter->adaptOut(true, 'boolean'),
-                    'modified' => $adapter->adaptOut(time(), 'datetime'),
-                    'modifier' => $auth->userId() ?: EQ_ROOT_USER_ID
+                    'modified' => $adapter->adaptOut($audit['modified'], 'datetime'),
+                    'modifier' => $audit['modifier']
                 ]);
             }
             else {
@@ -3430,11 +3437,12 @@ class ObjectManager extends Service {
      * @param   array       $ids              Array of ids of the objects to transition.
      * @param   string      $transition       Name of the requested workflow transition (signal).
      * @param   boolean     $strict           Whether objects already matching the target status must preserve the existing error behavior.
+     * @param   array       $audit            Optional modified timestamp and modifier user ID.
      *
      * @return  array       Blocking policy errors, or an empty array on success.
      * @throws  \Throwable If execution of the transition fails.
      */
-    public function transition($class, $ids, $transition, $strict=false) {
+    public function transition($class, $ids, $transition, $strict=false, array $audit=[]) {
         if(!$strict) {
             $ids = $this->filterTransitionCandidateIds($class, $ids, $transition);
             if(!count($ids)) {
@@ -3452,6 +3460,8 @@ class ObjectManager extends Service {
         $model = $this->getStaticInstance($class);
         $workflow = $model->getWorkflow();
         $lang = constant('DEFAULT_LANG');
+        $modified = $audit['modified'] ?? time();
+        $modifier = $audit['modifier'] ?? EQ_ROOT_USER_ID;
         // read status field for retrieved objects
         $objects = $this->read($class, $ids, ['status']);
         $has_own_transaction = !$this->transition_transaction_active;
@@ -3471,8 +3481,10 @@ class ObjectManager extends Service {
                 }
                 // status field is always writeable and non-multilang
                 $this->cache[$table_name][$id][$lang]['status'] = $t_descr['status'];
+                $this->cache[$table_name][$id][$lang]['modified'] = $modified;
+                $this->cache[$table_name][$id][$lang]['modifier'] = $modifier;
                 // commit status change (do not call `update()` to prevent any check)
-                $this->store($class, (array) $id, ['status'], $lang);
+                $this->store($class, (array) $id, ['status', 'modified', 'modifier'], $lang);
                 // if a 'onafter' method is defined for applied transition, call it
                 if(isset($t_descr['onafter'])) {
                     $this->callonce($class, $t_descr['onafter'], $id);
