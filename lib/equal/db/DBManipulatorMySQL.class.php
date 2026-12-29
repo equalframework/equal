@@ -546,22 +546,38 @@ final class DBManipulatorMySQL extends DBManipulator {
     /**
      * Fetch and increment the column of a series of records in a single operation.
      *
-     * MySQL requires multi queries to support a single input with instructions separator.
-     * So we use LOCK TABLES and UNLOCK TABLES to make sure no change occurs between update and read.
+     * The selected rows are locked until the active transaction is completed. When called outside
+     * a transaction, this method starts and commits its own transaction to keep the operation atomic.
      */
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
-        $this->assertNoActiveTransaction(__METHOD__);
+        $table_name = self::escapeIdentifier($table);
+        $id_column = self::escapeIdentifier($id_field);
+        $field_column = self::escapeIdentifier($field);
+        $id_values = implode(',', array_map([$this, 'escapeString'], (array) $ids));
+        $increment_value = $this->escapeString($increment);
+        $has_own_transaction = !$this->inTransaction();
 
-        $res = null;
-        $this->sendQuery('LOCK TABLES `'.$table.'` WRITE;');
+        if($has_own_transaction) {
+            $this->beginTransaction();
+        }
+
         try {
-            $res = $this->sendQuery("SELECT `{$id_field}`, `{$field}` FROM `{$table}` WHERE `{$id_field}` in (".implode(',', (array) $ids).");");
-            $this->sendQuery("UPDATE `{$table}` SET `{$field}` = `{$field}` + $increment WHERE `{$id_field}` in (".implode(',', (array) $ids).");");
+            $res = $this->sendQuery(
+                "SELECT {$id_column}, {$field_column} FROM {$table_name} WHERE {$id_column} IN ({$id_values}) FOR UPDATE;"
+            );
+            $this->sendQuery(
+                "UPDATE {$table_name} SET {$field_column} = {$field_column} + {$increment_value} WHERE {$id_column} IN ({$id_values});"
+            );
+            if($has_own_transaction) {
+                $this->commitTransaction();
+            }
+            return $res;
         }
-        catch(\Exception $e) {
-            // prevent interruption before unlocking the table
+        catch(\Throwable $e) {
+            if($has_own_transaction && $this->inTransaction()) {
+                $this->rollbackTransaction();
+            }
+            throw $e;
         }
-        $this->sendQuery('UNLOCK TABLES;');
-        return $res;
     }
 }
