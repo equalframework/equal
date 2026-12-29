@@ -183,8 +183,12 @@ class DataGenerator {
     }
 
     public static function hexadecimal(int $length): string {
+        if($length <= 0) {
+            throw new \InvalidArgumentException('invalid_hexadecimal_length', EQ_ERROR_INVALID_PARAM);
+        }
+
         $num_bytes = ceil($length / 2);
-        $random_bytes = random_bytes($num_bytes);
+        $random_bytes = random_bytes((int) $num_bytes);
         $hexadecimal_string = bin2hex($random_bytes);
 
         return substr($hexadecimal_string, 0, $length);

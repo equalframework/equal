@@ -89,9 +89,9 @@ foreach($collection as $oid => $odata) {
         continue;
     }
     $setting_id = $odata['setting_id']['id'];
-    if(!isset($res[$setting_id]) || $odata['user_id'] == $user_id) {
+    if(!isset($result[$setting_id]) || $odata['user_id'] == $user_id) {
         settype($odata['value'], $odata['setting_id']['type']);
-        $res[$setting_id] = [
+        $result[$setting_id] = [
             'name'      => $odata['setting_id']['name'],
             'package'   => $odata['setting_id']['package'],
             'section'   => $odata['setting_id']['section'],
