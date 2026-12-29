@@ -1,10 +1,5 @@
 version: 2.1
 
-parameters:
-  run_code_coverage:
-    type: boolean
-    default: false
-
 # Define the jobs we want to run for this project.
 # We always test 2 previous PHP versions.
 jobs:
@@ -223,6 +218,9 @@ workflows:
       - php_8-6
 
   test_php_8_3_with_code_coverage:
-    when: << pipeline.parameters.run_code_coverage >>
     jobs:
-      - php_8-3
+      - approve_code_coverage:
+          type: approval
+      - php_8-3:
+          requires:
+            - approve_code_coverage
