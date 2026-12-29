@@ -223,6 +223,6 @@ workflows:
       - php_8-6
 
   test_php_8_3_with_code_coverage:
-    when: << pipeline.parameters.run_php_8_6 >>
+    when: << pipeline.parameters.run_code_coverage >>
     jobs:
       - php_8-3
