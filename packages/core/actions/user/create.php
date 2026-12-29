@@ -71,7 +71,7 @@ $user = User::create($params)
 User::id($user['id'])
     ->do('update_password', ['password' => $password]);
 
-// try to assign the new user to default "users" group
+// assign the new user to default "users" group
 Group::search(['name', '=', 'users'])->update(['users_ids' => [+$user['id']]]);
 
 $context

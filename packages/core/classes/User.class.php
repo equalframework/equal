@@ -178,12 +178,8 @@ class User extends Model {
                         'watch' => [
                             'validated',
                         ],
+                        'domain' => ['validated', '=', true],
                         'onafter' => 'onafterValidate',
-                        'domain' => [
-                            'validated',
-                            '=',
-                            true,
-                        ],
                         'status' => 'validated',
                     ],
                 ],
@@ -234,7 +230,7 @@ class User extends Model {
         return [
             'update_password' => [
                 'description'   => "Replace the user's password authentication factor.",
-                'policies'      => ['password_updatable', 'password_valid'],
+                'policies'      => ['is_password_updatable', 'is_password_valid'],
                 'function'      => 'doUpdatePassword'
             ],
             'validate' => [
@@ -252,18 +248,18 @@ class User extends Model {
 
     public static function getPolicies(): array {
         return [
-            'password_updatable' => [
+            'is_password_updatable' => [
                 'description' => 'Checks that the current user can update the targeted user password.',
-                'function'    => 'policyPasswordUpdatable'
+                'function'    => 'policyIsPasswordUpdatable'
             ],
-            'password_valid' => [
+            'is_password_valid' => [
                 'description' => 'Checks that the new password is present and satisfies the password field constraints.',
-                'function'    => 'policyPasswordValid'
+                'function'    => 'policyIsPasswordValid'
             ]
         ];
     }
 
-    protected static function policyPasswordUpdatable($self, $auth, $access): array {
+    protected static function policyIsPasswordUpdatable($self, $auth, $access): array {
         $ids = $self->ids();
         $user_id = $auth->userId();
 
@@ -279,7 +275,7 @@ class User extends Model {
 
             return [
                 'user_id' => [
-                    'password_update_not_allowed' => 'Only root, the creator, or the user themself can update this password.'
+                    'password_update_not_allowed' => 'Only root, the creator, or the user himself can update this password.'
                 ]
             ];
         }
@@ -287,7 +283,7 @@ class User extends Model {
         return [];
     }
 
-    protected static function policyPasswordValid($values, $orm): array {
+    protected static function policyIsPasswordValid($values, $orm): array {
         if(!array_key_exists('password', $values)) {
             return [
                 'password' => [
@@ -349,10 +345,10 @@ class User extends Model {
         foreach($self as $id => $user) {
             // un-draft previously created password, if any
             Password::search([
-                ['user_id', '=', $id],
-                ['state', '=', 'draft']
-            ])
-                ->update(['state' => 'instance']);
+                    ['user_id', '=', $id],
+                    ['state', '=', 'draft']
+                ])
+                ->instantiate();
         }
     }
 
@@ -376,9 +372,9 @@ class User extends Model {
         foreach($self as $id => $user) {
             if(($values['state'] ?? 'instance') === 'draft') {
                 Password::search([
-                    ['user_id', '=', $id],
-                    ['state', '=', 'draft']
-                ])
+                        ['user_id', '=', $id],
+                        ['state', '=', 'draft']
+                    ])
                     ->delete(true);
 
                 // password set as instance by `onafterinstantiate`
@@ -425,11 +421,15 @@ class User extends Model {
         $mask = constant('USER_ACCOUNT_DISPLAYNAME');
         $self->read(['id', 'login', 'nickname', 'firstname', 'lastname', 'fullname']);
         foreach($self as $id => $user) {
-            $parts = explode(' ', str_replace('-', ' ', $user['firstname'].' '.$user['lastname']));
+            $parts = explode(' ', str_replace('-', ' ', $user['firstname'] . ' ' . $user['lastname']));
             $initials = strtoupper(array_reduce($parts, function($c, $a) {return $c.substr($a, 0, 1);}, ''));
-            $res = str_replace(['id', 'nickname', 'mail', 'firstname', 'lastname', 'initials'], [$id, $user['nickname'], $user['login'], $user['firstname'], $user['lastname'], $initials], $mask);
+            $res = str_replace(
+                ['id', 'nickname', 'mail', 'firstname', 'lastname', 'initials'],
+                [$id, $user['nickname'], $user['login'], $user['firstname'], $user['lastname'], $initials],
+                $mask
+            );
             // fallback to user ID
-            $result[$id] = (strlen($res) > 0)?$res:$id;
+            $result[$id] = (strlen($res) > 0) ? $res : $id;
         }
         return $result;
     }
@@ -438,9 +438,9 @@ class User extends Model {
         $result = [];
         foreach($self as $id => $user) {
             $password = Password::search([
-                ['user_id', '=', $id],
-                ['status', '=', 'active']
-            ])
+                    ['user_id', '=', $id],
+                    ['status', '=', 'active']
+                ])
                 ->read(['password_hash'])
                 ->first();
 
@@ -592,9 +592,6 @@ class User extends Model {
      * If not encrypted yet, password is hashed using CRYPT_BLOWFISH algorithm.
      * (This has to be done after password assign, in order to be able to validate the constraints set on password field.)
      *
-     * @param   $om     Object  Instance of the ObjectManager Service
-     * @param   $ids    array   List of User objects identifiers
-     * @param   $lang   string  Language for multilang fields
      */
     private static function computePasswordHash($password) {
         $result = $password;

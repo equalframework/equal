@@ -406,9 +406,9 @@ $tests = [
                     ];
                 },
             'assert'      => function($result) {
-                    return isset($result['missing']['password_valid']['missing_mandatory'])
-                        && isset($result['non_string']['password_valid']['invalid_password'])
-                        && isset($result['short']['password_valid']['invalid_password'])
+                    return isset($result['missing']['is_password_valid']['missing_mandatory'])
+                        && isset($result['non_string']['is_password_valid']['invalid_password'])
+                        && isset($result['short']['is_password_valid']['invalid_password'])
                         && empty($result['valid']);
                 }
         ]

@@ -23,15 +23,15 @@ foreach($users as $id => $user) {
     }
 
     $factor = Password::create([
-        'deleted'       => $user['deleted'],
-        'state'         => $user['state'] === 'archived' ? 'archive' : $user['state'],
-        'user_id'       => $id,
-        'password_hash' => $user['password'],
-        'label'         => 'Password'
-    ])
+            'deleted'       => $user['deleted'],
+            'state'         => $user['state'] === 'archived' ? 'archive' : $user['state'],
+            'user_id'       => $id,
+            'password_hash' => $user['password'],
+            'label'         => 'Password'
+        ])
         ->first();
 
     Password::id($factor['id'])->transition('activate');
 }
 
-$db->sendQuery('ALTER TABLE core_user DROP COLUMN password;');
+// $db->sendQuery('ALTER TABLE core_user DROP COLUMN password;');
