@@ -450,17 +450,26 @@ if(extension_loaded('mysqli') && in_array(constant('DB_DBMS'), ['MYSQL', 'MARIAD
         'assert'      => fn($result) => $result === [['sql_query_failure', EQ_ERROR_SQL], 'SELECT 1']
     ];
     $tests['4006'] = [
-        'description' => 'Reject a locking increment inside an active MySQL transaction.',
-        'act'         => fn() => $withMySqlTable(function($db, $table) use($dbError) {
+        'description' => 'Lock and increment a row inside an active MySQL transaction and allow rollback.',
+        'act'         => fn() => $withMySqlTable(function($db, $table) {
+            $db->addRecords($table, ['id', 'label', 'rank'], [[1, 'fixture', 4]]);
             $db->beginTransaction();
             try {
-                return [$dbError(fn() => $db->incRecords($table, [1], 'rank', 1)), $db->inTransaction()];
+                $previous = $db->fetchArray($db->incRecords($table, [1], 'rank', 1));
+                $during = $db->fetchArray($db->getRecords($table, ['rank'], 1));
+                $transaction_active = $db->inTransaction();
+                $db->rollbackTransaction();
+                $after = $db->fetchArray($db->getRecords($table, ['rank'], 1));
+
+                return [(int) $previous['rank'], (int) $during['rank'], (int) $after['rank'], $transaction_active];
             }
             finally {
-                $db->rollbackTransaction();
+                if($db->inTransaction()) {
+                    $db->rollbackTransaction();
+                }
             }
         }),
-        'assert'      => fn($result) => $result === [['operation_not_allowed_during_transaction', EQ_ERROR_SQL], true]
+        'assert'      => fn($result) => $result === [4, 5, 4, true]
     ];
     $tests['4007'] = [
         'description' => 'Forward write queries to a replica while serving reads from the primary connection.',
