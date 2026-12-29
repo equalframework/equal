@@ -7,6 +7,7 @@
 */
 namespace core;
 
+use core\security\factor\Password;
 use equal\orm\Collection;
 use equal\orm\Model;
 
@@ -56,8 +57,11 @@ class User extends Model {
             ],
 
             'password' => [
-                'type'              => 'string',
+                'type'              => 'computed',
+                'result_type'       => 'string',
                 'usage'             => 'password',
+                'store'             => false,
+                'function'          => 'calcPassword',
                 'onupdate'          => 'onupdatePassword'
             ],
 
@@ -228,6 +232,11 @@ class User extends Model {
 
     public static function getActions() {
         return [
+            'update_password' => [
+                'description'   => "Replace the user's password authentication factor.",
+                'policies'      => ['password_updatable', 'password_valid'],
+                'function'      => 'doUpdatePassword'
+            ],
             'validate' => [
                 'description'   => "Sets the validated flag to true.",
                 'policies'      => [],
@@ -239,6 +248,162 @@ class User extends Model {
                 'function'      => 'doSuspend'
             ]
         ];
+    }
+
+    public static function getPolicies(): array {
+        return [
+            'password_updatable' => [
+                'description' => 'Checks that the current user can update the targeted user password.',
+                'function'    => 'policyPasswordUpdatable'
+            ],
+            'password_valid' => [
+                'description' => 'Checks that the new password is present and satisfies the password field constraints.',
+                'function'    => 'policyPasswordValid'
+            ]
+        ];
+    }
+
+    protected static function policyPasswordUpdatable($self, $auth, $access): array {
+        $ids = $self->ids();
+        $user_id = $auth->userId();
+
+        if($access->userHasContext($user_id, 'root', self::getType(), $ids)) {
+            return [];
+        }
+
+        foreach($ids as $id) {
+            if($access->userHasContext($user_id, 'creator', self::getType(), [$id])
+                || $access->userHasContext($user_id, 'self', self::getType(), [$id])) {
+                continue;
+            }
+
+            return [
+                'user_id' => [
+                    'password_update_not_allowed' => 'Only root, the creator, or the user themself can update this password.'
+                ]
+            ];
+        }
+
+        return [];
+    }
+
+    protected static function policyPasswordValid($values, $orm): array {
+        if(!array_key_exists('password', $values)) {
+            return [
+                'password' => [
+                    'missing_mandatory' => 'Missing mandatory parameter.'
+                ]
+            ];
+        }
+
+        if(!is_string($values['password'])) {
+            return [
+                'password' => [
+                    'invalid_password' => 'Password must be a string.'
+                ]
+            ];
+        }
+
+        $model = $orm->getModel(self::getType());
+        $field = $model->getField('password');
+        $model_constraints = $model->getConstraints();
+        $constraints = array_merge(
+            $field->getConstraints(),
+            $model_constraints['password'] ?? []
+        );
+
+        foreach($constraints as $error_id => $constraint) {
+            if(!isset($constraint['function']) || !is_callable($constraint['function'])) {
+                continue;
+            }
+
+            if(!call_user_func($constraint['function'], $values['password'], $values)) {
+                return [
+                    'password' => [
+                        $error_id => $constraint['message'] ?? 'Invalid password.'
+                    ]
+                ];
+            }
+        }
+
+        return [];
+    }
+
+    protected static function oncreate($self, $values) {
+        if(!empty($values['password'])) {
+            $self->read(['state']);
+            foreach($self as $id => $user) {
+                $password_values = ['password' => $values['password']];
+
+                $state = $values['state'] ?? $user['state'];
+                if($state === 'draft') {
+                    $password_values['state'] = $state;
+                }
+
+                $self->do('update_password', $password_values);
+            }
+        }
+    }
+
+    protected static function onafterinstantiate($self) {
+        foreach($self as $id => $user) {
+            // un-draft previously created password, if any
+            Password::search([
+                ['user_id', '=', $id],
+                ['state', '=', 'draft']
+            ])
+                ->update(['state' => 'instance']);
+        }
+    }
+
+    protected static function onupdatePassword($self, $values): void {
+        $self->read(['state']);
+        foreach($self as $id => $user) {
+            $password_values = ['password' => $values['password']];
+
+            $state = $values['state'] ?? $user['state'];
+            if($state === 'draft') {
+                $password_values['state'] = $state;
+            }
+
+            self::id($id)->do('update_password', $password_values);
+        }
+    }
+
+    protected static function doUpdatePassword($self, $values): void {
+        $password_hash = self::computePasswordHash($values['password']);
+
+        foreach($self as $id => $user) {
+            if(($values['state'] ?? 'instance') === 'draft') {
+                Password::search([
+                    ['user_id', '=', $id],
+                    ['state', '=', 'draft']
+                ])
+                    ->delete(true);
+
+                // password set as instance by `onafterinstantiate`
+                Password::create([
+                    'state'         => 'draft',
+                    'user_id'       => $id,
+                    'password_hash' => $password_hash,
+                    'label'         => 'Password'
+                ]);
+            }
+            else {
+                $old_passwords = Password::search([
+                    ['user_id', '=', $id],
+                    ['status', '=', 'active']
+                ]);
+
+                Password::create([
+                    'user_id'       => $id,
+                    'password_hash' => $password_hash,
+                    'label'         => 'Password'
+                ]);
+
+                $old_passwords->transition('revoke');
+            }
+        }
     }
 
     /**
@@ -269,35 +434,22 @@ class User extends Model {
         return $result;
     }
 
-    public static function oncreate($self, $values) {
-        if(isset($values['password'])) {
-            $self->read(['state']);
-            foreach($self as $id => $user) {
-                $state = isset($values['state']) ? $values['state'] : $user['state'];
-                $self->update([
-                    'state'     => $state,
-                    'password'  => self::computePasswordHash($values['password'])
-                ]);
-            }
-        }
-    }
+    protected static function calcPassword($self) {
+        $result = [];
+        foreach($self as $id => $user) {
+            $password = Password::search([
+                ['user_id', '=', $id],
+                ['status', '=', 'active']
+            ])
+                ->read(['password_hash'])
+                ->first();
 
-    /**
-     * Filter method for password updates.
-     * Make sure password is encrypted when stored to DB.
-     * If not encrypted yet, password is hashed using CRYPT_BLOWFISH algorithm.
-     * (This has to be done after password assign, in order to be able to validate the constraints set on password field.)
-     *
-     * @param   $orm    Object  Instance of the ObjectManager Service
-     * @param   $ids    array   List of User objects identifiers
-     */
-    protected static function onupdatePassword($orm, $ids) {
-        $values = $orm->read(self::getType(), $ids, ['password']);
-        foreach($values as $id => $user) {
-            if(substr($user['password'], 0, 4) != '$2y$') {
-                $orm->update(self::getType(), $id, ['password' => self::computePasswordHash($user['password'])]);
+            if($password) {
+                $result[$id] = $password['password_hash'];
             }
         }
+
+        return $result;
     }
 
     /**
@@ -414,8 +566,8 @@ class User extends Model {
 
             EQ_R_UPDATE => [
                 'root'      => true,
-                'creator'   => ['name', 'firstname', 'lastname', 'fullname', 'language', 'password', 'groups_ids'],
-                'self'      => ['name', 'firstname', 'lastname', 'fullname', 'language', 'password']
+                'creator'   => ['name', 'firstname', 'lastname', 'fullname', 'language', 'groups_ids'],
+                'self'      => ['name', 'firstname', 'lastname', 'fullname', 'language']
             ],
 
             EQ_R_DELETE => [

@@ -1,0 +1,12 @@
+{
+    "model": {
+        "password": {
+            "label": "Password",
+            "description": "New password."
+        },
+        "confirm": {
+            "label": "Confirm password",
+            "description": "Confirmation of the new password."
+        }
+    }
+}
