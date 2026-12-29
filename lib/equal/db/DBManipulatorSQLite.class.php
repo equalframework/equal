@@ -252,20 +252,20 @@ final class DBManipulatorSQLite extends DBManipulator {
         $cols = '';
         $vals = '';
         foreach ($fields as $field) {
-            $cols .= "`$field`,";
+            $cols .= self::escapeIdentifier($field).',';
         }
         $cols = rtrim($cols, ',');
         foreach ($values as $val_array) {
             $vals .= '(';
             foreach($val_array as $val) {
-                $vals .= $this->escapeString($val).',';
+                $vals .= $this->escapeValue($val).',';
             }
             $vals = rtrim($vals, ',').'),';
         }
         $vals = rtrim($vals, ',');
         if(strlen($cols) > 0 && strlen($vals) > 0) {
             // #memo - we ignore duplicate entries, if any
-            $sql = "INSERT OR IGNORE INTO `$table` ($cols) VALUES $vals;";
+            $sql = 'INSERT OR IGNORE INTO '.self::escapeTableName($table)." ($cols) VALUES $vals;";
         }
         return $sql;
     }
@@ -283,12 +283,12 @@ final class DBManipulatorSQLite extends DBManipulator {
         }
 
         // UPDATE clause
-        $sql = 'UPDATE `'.$table.'`';
+        $sql = 'UPDATE '.self::escapeTableName($table);
 
         // SET clause
         $sql .= ' SET ';
         foreach ($fields as $key => $value) {
-            $sql .= "`$key`={$this->escapeString($value)}, ";
+            $sql .= self::escapeIdentifier($key).'='.$this->escapeValue($value).', ';
         }
         $sql = rtrim($sql, ', ');
         return $sql.';';
@@ -339,16 +339,26 @@ final class DBManipulatorSQLite extends DBManipulator {
     }
 
     /**
-     * @param \SQLite3Result   $result
+     * @param \SQLite3Result|\ArrayIterator $result
      */
     public static function fetchRow($result) {
+        if($result instanceof \ArrayIterator) {
+            $row = $result->current();
+            $result->next();
+            return $row[SQLITE3_NUM] ?? false;
+        }
         return $result->fetchArray(SQLITE3_NUM);
     }
 
     /**
-     * @param \SQLite3Result   $result
+     * @param \SQLite3Result|\ArrayIterator $result
      */
     public static function fetchArray($result) {
+        if($result instanceof \ArrayIterator) {
+            $row = $result->current();
+            $result->next();
+            return $row[SQLITE3_ASSOC] ?? false;
+        }
         return $result->fetchArray(SQLITE3_ASSOC);
     }
 
@@ -357,12 +367,12 @@ final class DBManipulatorSQLite extends DBManipulator {
     }
 
     /**
-     * Escapes a string for safe SQL insertion
+     * Format a value for use in SQL.
      *
-     * @param string $value
-     * @return string
+     * @param mixed $value
+     * @return int|float|string
      */
-    private function escapeString($value) {
+    private function escapeValue($value) {
         $result = '';
         if(gettype($value) == 'string' && strlen($value) == 0) {
             $result = "''";
@@ -433,6 +443,7 @@ final class DBManipulatorSQLite extends DBManipulator {
                 if(!count($cond)) {
                     continue;
                 }
+                self::assertValidConditionOperator($cond[1] ?? null);
                 // adjust the field syntax (if necessary)
                 $cond[0] = self::escapeFieldName($cond[0]);
                 // operator 'in' having a single value as right operand
@@ -451,17 +462,17 @@ final class DBManipulatorSQLite extends DBManipulator {
                 }
                 // format the value operand
                 if(is_array($cond[2])) {
-                    $value = '('.implode(',', array_map( [$this, 'escapeString'], $cond[2] )).')';
+                    $value = '('.implode(',', array_map( [$this, 'escapeValue'], $cond[2] )).')';
                 }
                 else {
-                    $value = $this->escapeString($cond[2]);
+                    $value = $this->escapeValue($cond[2]);
                 }
                 // concatenate query string with current condition
-                $sql .= $cond[0].' '.$cond[1].' '.$value;
+                $sql .= $cond[0] . ' ' . $cond[1] . ' ' . $value;
             }
         }
         if(strlen($sql) > 0) {
-            $sql = ' WHERE ('.$sql.')';
+            $sql = ' WHERE (' . $sql . ')';
         }
         return $sql;
     }
@@ -512,12 +523,11 @@ final class DBManipulatorSQLite extends DBManipulator {
         // FROM clause
         $sql .= ' FROM ';
         foreach($tables as $table_alias => $table_name) {
+            $sql .= self::escapeTableName($table_name);
             if(!is_numeric($table_alias)) {
-                $sql .= '`'.$table_name.'` as `'.$table_alias.'`, ';
+                $sql .= ' as '.self::escapeIdentifier($table_alias);
             }
-            else {
-                $sql .= '`'.$table_name.'`, ';
-            }
+            $sql .= ', ';
         }
         $sql = rtrim($sql, ' ,');
 
@@ -556,24 +566,58 @@ final class DBManipulatorSQLite extends DBManipulator {
 
     public function deleteRecords($table, $ids, $conditions=null, $id_field='id') {
         // delete clause
-        $sql = 'DELETE FROM `'.$table.'`';
+        $sql = 'DELETE FROM '.self::escapeTableName($table);
         // where clause
         $sql .= $this->getConditionClause($id_field, $ids, $conditions);
         return $this->sendQuery($sql);
     }
 
     /**
-     * Fetch and increment the column of a series of records in a single operation.
-     *
+     * Read and increment values within the same transaction, returning the original rows.
      */
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
-        $this->assertNoActiveTransaction(__METHOD__);
+        if(empty($ids)) {
+            return new \ArrayIterator([]);
+        }
 
-        $sql = 'BEGIN EXCLUSIVE TRANSACTION;';
-        $sql .= "UPDATE `{$table}` SET `{$field}` = `{$field}` + $increment WHERE `{$id_field}` in (".implode(',', (array) $ids).");";
-        $sql .= "SELECT `{$id_field}`, (`{$field}` - $increment) as `$field` FROM `{$table}` WHERE `{$id_field}` in (".implode(',', $ids).");";
-        $sql .= 'COMMIT TRANSACTION;';
-        return $this->sendQuery($sql);
+        $table_name = self::escapeTableName($table);
+        $id_column_name = self::escapeIdentifier($id_field);
+        $field_column_name = self::escapeIdentifier($field);
+        $ids_values = implode(',', array_map([$this, 'escapeValue'], (array) $ids));
+        $increment_value = $this->escapeValue($increment);
+        $has_own_transaction = !$this->inTransaction();
+
+        if($has_own_transaction) {
+            $this->beginTransaction();
+        }
+
+        try {
+            $result = $this->sendQuery("SELECT {$id_column_name}, {$field_column_name} FROM {$table_name} WHERE {$id_column_name} IN ({$ids_values});");
+            // Read the entire result before modifying the table on the same connection.
+            $rows = [];
+            try {
+                $columns = [$result->columnName(0), $result->columnName(1)];
+                while(($row = $result->fetchArray(SQLITE3_NUM)) !== false) {
+                    $rows[] = [SQLITE3_NUM => $row, SQLITE3_ASSOC => array_combine($columns, $row)];
+                }
+            }
+            finally {
+                $result->finalize();
+            }
+
+            $update = $this->sendQuery("UPDATE {$table_name} SET {$field_column_name} = {$field_column_name} + {$increment_value} WHERE {$id_column_name} IN ({$ids_values});");
+            $update->finalize();
+            if($has_own_transaction) {
+                $this->commitTransaction();
+            }
+            return new \ArrayIterator($rows);
+        }
+        catch(\Throwable $e) {
+            if($has_own_transaction && $this->inTransaction()) {
+                $this->rollbackTransaction();
+            }
+            throw $e;
+        }
     }
 
 }

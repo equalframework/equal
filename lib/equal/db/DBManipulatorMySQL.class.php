@@ -231,20 +231,20 @@ final class DBManipulatorMySQL extends DBManipulator {
         $cols = '';
         $vals = '';
         foreach ($fields as $field) {
-            $cols .= "`$field`,";
+            $cols .= self::escapeIdentifier($field).',';
         }
         $cols = rtrim($cols, ',');
         foreach ($values as $val_array) {
             $vals .= '(';
             foreach($val_array as $val) {
-                $vals .= $this->escapeString($val).',';
+                $vals .= $this->escapeValue($val).',';
             }
             $vals = rtrim($vals, ',').'),';
         }
         $vals = rtrim($vals, ',');
         if(strlen($cols) > 0 && strlen($vals) > 0) {
             // #memo - we ignore duplicate entries, if any
-            $sql = "INSERT IGNORE INTO `$table` ($cols) VALUES $vals;";
+            $sql = 'INSERT IGNORE INTO '.self::escapeTableName($table)." ($cols) VALUES $vals;";
         }
         return $sql;
     }
@@ -261,11 +261,11 @@ final class DBManipulatorMySQL extends DBManipulator {
             throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         // UPDATE clause
-        $sql = 'UPDATE `'.$table.'`';
+        $sql = 'UPDATE '.self::escapeTableName($table);
         // SET clause
         $sql .= ' SET ';
         foreach($fields as $key => $value) {
-            $sql .= "`$key`={$this->escapeString($value)}, ";
+            $sql .= self::escapeIdentifier($key).'='.$this->escapeValue($value).', ';
         }
         $sql = rtrim($sql, ', ');
         return $sql.';';
@@ -336,12 +336,12 @@ final class DBManipulatorMySQL extends DBManipulator {
     }
 
     /**
-     * Escapes a string for safe SQL insertion
+     * Format a value for use in SQL.
      *
-     * @param string $value
-     * @return string
+     * @param mixed $value
+     * @return int|float|string
      */
-    private function escapeString($value) {
+    private function escapeValue($value) {
         $result = '';
         if(gettype($value) == 'string' && strlen($value) == 0) {
             $result = "''";
@@ -350,7 +350,7 @@ final class DBManipulatorMySQL extends DBManipulator {
             $result = $value;
         }
         elseif(gettype($value) == 'boolean') {
-            $result = ($value)?'1':'0';
+            $result = ($value) ? '1' : '0';
         }
         elseif(is_null($value)) {
             $result = 'NULL';
@@ -370,11 +370,11 @@ final class DBManipulatorMySQL extends DBManipulator {
                 $hex = self::extractBinaryHexadecimalValue($value);
                 if(!is_null($hex)) {
                     // hexadecimal string that must be stored as a binary value
-                    $result = "UNHEX('".$hex."')";
+                    $result = "UNHEX('" . $hex . "')";
                 }
                 else {
                     // regular string that must be escaped
-                    $result = "'".mysqli_real_escape_string($this->dbms_handler, $value)."'";
+                    $result = "'" . mysqli_real_escape_string($this->dbms_handler, $value) . "'";
                 }
             }
         }
@@ -412,6 +412,7 @@ final class DBManipulatorMySQL extends DBManipulator {
                 if(!count($cond)) {
                     continue;
                 }
+                self::assertValidConditionOperator($cond[1] ?? null);
                 // adjust the field syntax (if necessary)
                 $cond[0] = self::escapeFieldName($cond[0]);
                 // operator 'in' having a single value as right operand
@@ -432,10 +433,10 @@ final class DBManipulatorMySQL extends DBManipulator {
                 }
                 // format the value operand
                 if(is_array($cond[2])) {
-                    $value = '('.implode(',', array_map( [$this, 'escapeString'], $cond[2] )).')';
+                    $value = '('.implode(',', array_map( [$this, 'escapeValue'], $cond[2] )).')';
                 }
                 else {
-                    $value = $this->escapeString($cond[2]);
+                    $value = $this->escapeValue($cond[2]);
                 }
                 // concatenate query string with current condition
                 $sql .= $cond[0].' '.$cond[1].' '.$value;
@@ -493,12 +494,11 @@ final class DBManipulatorMySQL extends DBManipulator {
         // FROM clause
         $sql .= ' FROM ';
         foreach($tables as $table_alias => $table_name) {
+            $sql .= self::escapeTableName($table_name);
             if(!is_numeric($table_alias)) {
-                $sql .= '`'.$table_name.'` as `'.$table_alias.'`, ';
+                $sql .= ' as '.self::escapeIdentifier($table_alias);
             }
-            else {
-                $sql .= '`'.$table_name.'`, ';
-            }
+            $sql .= ', ';
         }
         $sql = rtrim($sql, ' ,');
 
@@ -537,7 +537,7 @@ final class DBManipulatorMySQL extends DBManipulator {
 
     public function deleteRecords($table, $ids, $conditions=null, $id_field='id') {
         // delete clause
-        $sql = 'DELETE FROM `'.$table.'`';
+        $sql = 'DELETE FROM '.self::escapeTableName($table);
         // where clause
         $sql .= $this->getConditionClause($id_field, $ids, $conditions);
         return $this->sendQuery($sql);
@@ -550,11 +550,16 @@ final class DBManipulatorMySQL extends DBManipulator {
      * a transaction, this method starts and commits its own transaction to keep the operation atomic.
      */
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
-        $table_name = self::escapeIdentifier($table);
-        $id_column = self::escapeIdentifier($id_field);
-        $field_column = self::escapeIdentifier($field);
-        $id_values = implode(',', array_map([$this, 'escapeString'], (array) $ids));
-        $increment_value = $this->escapeString($increment);
+        if(empty($ids)) {
+            return new \ArrayIterator([]);
+        }
+
+        $table_name = self::escapeTableName($table);
+        $id_column_name = self::escapeFieldName($id_field);
+        $field_column_name = self::escapeFieldName($field);
+        $ids_values = implode(',', array_map([$this, 'escapeValue'], (array) $ids));
+        $increment_value = $this->escapeValue($increment);
+
         $has_own_transaction = !$this->inTransaction();
 
         if($has_own_transaction) {
@@ -563,10 +568,10 @@ final class DBManipulatorMySQL extends DBManipulator {
 
         try {
             $res = $this->sendQuery(
-                "SELECT {$id_column}, {$field_column} FROM {$table_name} WHERE {$id_column} IN ({$id_values}) FOR UPDATE;"
+                "SELECT {$id_column_name}, {$field_column_name} FROM {$table_name} WHERE {$id_column_name} IN ({$ids_values}) FOR UPDATE;"
             );
             $this->sendQuery(
-                "UPDATE {$table_name} SET {$field_column} = {$field_column} + {$increment_value} WHERE {$id_column} IN ({$id_values});"
+                "UPDATE {$table_name} SET {$field_column_name} = {$field_column_name} + {$increment_value} WHERE {$id_column_name} IN ({$ids_values});"
             );
             if($has_own_transaction) {
                 $this->commitTransaction();

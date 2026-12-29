@@ -263,8 +263,8 @@ $tests = [
             ];
         },
         'assert'      => fn($queries) => $queries === [
-            "SET IDENTITY_INSERT fixture ON;INSERT INTO [fixture] (id,label) OUTPUT INSERTED.id VALUES (2,'O''Brien');SET IDENTITY_INSERT fixture OFF;",
-            'INSERT INTO [fixture] (active,payload) OUTPUT INSERTED.id VALUES (1,0x00ff);',
+            "SET IDENTITY_INSERT [fixture] ON;INSERT INTO [fixture] ([id],[label]) OUTPUT INSERTED.id VALUES (2,'O''Brien');SET IDENTITY_INSERT [fixture] OFF;",
+            'INSERT INTO [fixture] ([active],[payload]) OUTPUT INSERTED.id VALUES (1,0x00ff);',
             'UPDATE [fixture] SET [label]=NULL;',
             'CREATE INDEX idx_label ON [fixture] (label);',
             'DROP INDEX [idx_label_active] ON [fixture];',
@@ -344,7 +344,7 @@ $tests = [
             'MYSQL'      => "INSERT IGNORE INTO `fixture` (`payload`) VALUES (UNHEX('')),(UNHEX('00ff'));",
             'POSTGRESQL' => "INSERT INTO \"fixture\" (\"payload\") VALUES (decode('', 'hex')),(decode('00ff', 'hex')) ON CONFLICT DO NOTHING RETURNING \"id\";",
             'SQLITE'     => "INSERT OR IGNORE INTO `fixture` (`payload`) VALUES (X''),(X'00ff');",
-            'SQLSRV'     => 'INSERT INTO [fixture] (payload) OUTPUT INSERTED.id VALUES (0x),(0x00ff);'
+            'SQLSRV'     => 'INSERT INTO [fixture] ([payload]) OUTPUT INSERTED.id VALUES (0x),(0x00ff);'
         ]
     ],
     '3009' => [
@@ -358,7 +358,7 @@ $tests = [
             ];
         },
         'assert'      => fn($queries) => $queries === [
-            "INSERT INTO [fixture] (payload) OUTPUT INSERTED.id VALUES ('h0x00'') OR 1=1 -- ');",
+            "INSERT INTO [fixture] ([payload]) OUTPUT INSERTED.id VALUES ('h0x00'') OR 1=1 -- ');",
             "UPDATE [fixture] SET [payload]='h0x00'') OR 1=1 -- ';"
         ]
     ]

@@ -1074,7 +1074,7 @@ class ObjectManager extends Service {
                             $this->store($class, $computed_ids, array($field), $target_lang);
                         }
                     }
-                    catch(Exception $e) {
+                    catch(\Exception $e) {
                         trigger_error('ORM::unable to store computed field: '.$e->getMessage(), EQ_REPORT_ERROR);
                     }
                 }
@@ -1102,10 +1102,10 @@ class ObjectManager extends Service {
             }
 
         }
-        catch(Exception $e) {
+        catch(\Exception $e) {
             trigger_error("ORM::".$e->getMessage(), EQ_REPORT_ERROR);
             $this->last_error = $e->getMessage();
-            throw new Exception('unable to load object fields', $e->getCode());
+            throw new \Exception('unable to load object fields', $e->getCode());
         }
     }
 

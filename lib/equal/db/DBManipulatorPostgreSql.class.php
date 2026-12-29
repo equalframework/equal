@@ -254,7 +254,7 @@ final class DBManipulatorPostgreSql extends DBManipulator {
         $columns = array_map(fn($field) => self::escapeIdentifier($field), $fields);
         $rows = [];
         foreach($values as $value_row) {
-            $rows[] = '('.implode(',', array_map([$this, 'escapeString'], $value_row)).')';
+            $rows[] = '('.implode(',', array_map([$this, 'escapeValue'], $value_row)).')';
         }
 
         if(!count($columns) || !count($rows)) {
@@ -278,7 +278,7 @@ final class DBManipulatorPostgreSql extends DBManipulator {
 
         $assignments = [];
         foreach($fields as $field => $value) {
-            $assignments[] = self::escapeIdentifier($field).'='.$this->escapeString($value);
+            $assignments[] = self::escapeIdentifier($field).'='.$this->escapeValue($value);
         }
 
         return 'UPDATE '.self::escapeIdentifier($table).' SET '.implode(', ', $assignments).';';
@@ -336,10 +336,19 @@ final class DBManipulatorPostgreSql extends DBManipulator {
     }
 
     public static function fetchRow($result) {
+        if($result instanceof \ArrayIterator) {
+            $row = self::fetchArray($result);
+            return $row === false ? false : array_values($row);
+        }
         return pg_fetch_row($result);
     }
 
     public static function fetchArray($result) {
+        if($result instanceof \ArrayIterator) {
+            $row = $result->current();
+            $result->next();
+            return $row ?? false;
+        }
         return pg_fetch_assoc($result);
     }
 
@@ -403,7 +412,7 @@ final class DBManipulatorPostgreSql extends DBManipulator {
         return '"' . str_replace('"', '""', (string) $identifier) . '"';
     }
 
-    private function escapeString($value) {
+    private function escapeValue($value) {
         if(gettype($value) === 'string' && strlen($value) === 0) {
             return "''";
         }
@@ -453,6 +462,7 @@ final class DBManipulatorPostgreSql extends DBManipulator {
                     continue;
                 }
 
+                self::assertValidConditionOperator($condition[1] ?? null);
                 $field = self::escapeFieldName($condition[0]);
                 $operator = $condition[1];
                 $value = $condition[2];
@@ -468,10 +478,10 @@ final class DBManipulatorPostgreSql extends DBManipulator {
                 }
 
                 if(is_array($value)) {
-                    $value = '('.implode(',', array_map([$this, 'escapeString'], $value)).')';
+                    $value = '('.implode(',', array_map([$this, 'escapeValue'], $value)).')';
                 }
                 else {
-                    $value = $this->escapeString($value);
+                    $value = $this->escapeValue($value);
                 }
                 $sql .= $field.' '.$operator.' '.$value;
             }
@@ -591,29 +601,31 @@ final class DBManipulatorPostgreSql extends DBManipulator {
     }
 
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
-        $this->assertNoActiveTransaction(__METHOD__);
+        if(empty($ids)) {
+            return new \ArrayIterator([]);
+        }
 
-        $table_name = self::escapeIdentifier($table);
-        $id_column = self::escapeIdentifier($id_field);
-        $field_column = self::escapeIdentifier($field);
-        $id_values = implode(',', array_map([$this, 'escapeString'], (array) $ids));
-        $increment_value = $this->escapeString($increment);
+        $table_name = self::escapeTableName($table);
+        $id_column_name = self::escapeIdentifier($id_field);
+        $field_column_name = self::escapeIdentifier($field);
+        $ids_values = implode(',', array_map([$this, 'escapeValue'], (array) $ids));
+        $increment_value = $this->escapeValue($increment);
 
         $sql = "WITH old_values AS (
-                    SELECT {$id_column}, {$field_column}
+                    SELECT {$id_column_name}, {$field_column_name}
                       FROM {$table_name}
-                     WHERE {$id_column} IN ({$id_values})
+                     WHERE {$id_column_name} IN ({$ids_values})
                        FOR UPDATE
                 ), updated AS (
                     UPDATE {$table_name} AS target
-                       SET {$field_column} = target.{$field_column} + {$increment_value}
+                       SET {$field_column_name} = target.{$field_column_name} + {$increment_value}
                       FROM old_values
-                     WHERE target.{$id_column} = old_values.{$id_column}
-                 RETURNING target.{$id_column}
+                     WHERE target.{$id_column_name} = old_values.{$id_column_name}
+                 RETURNING target.{$id_column_name}
                 )
-                SELECT old_values.{$id_column}, old_values.{$field_column}
+                SELECT old_values.{$id_column_name}, old_values.{$field_column_name}
                   FROM old_values
-                  JOIN updated ON updated.{$id_column} = old_values.{$id_column};";
+                  JOIN updated ON updated.{$id_column_name} = old_values.{$id_column_name};";
 
         return $this->sendQuery($sql, 'update');
     }
