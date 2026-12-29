@@ -166,6 +166,49 @@ jobs:
           when: on_fail
       - store_artifacts:
           path: /tmp/dumps
+  php_8-6:
+    docker:
+      - image: cimg/php:8.6
+        user: root
+      - image: mysql:5.7
+        environment:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: equal
+    working_directory: ~/repo
+    steps:
+      - checkout:
+          path: ~/repo
+      # generate configuration using defaults from config/schema.json
+      - run: php run.php --do=core_config_generate
+      # assign folders permissions
+      - run: php run.php --do=init_fs
+      # check that mandatory directories are present and have correct access rights set
+      - run: php run.php --do=test_fs-consistency
+      - run:
+          name: Wait for MySQL
+          command: dockerize -wait tcp://localhost:3306 -timeout 1m
+      # check ability to connect to the dbms service
+      - run: php run.php --do=test_db-connectivity
+      # create an empty database
+      - run: php run.php --do=init_db
+      # initialize database with demo data
+      - run: php run.php --do=init_package --package=core --import=true
+      # add PhpStan for static analysis check
+      - run: COMPOSER_ALLOW_SUPERUSER=1 composer require --dev --no-interaction --prefer-dist 'phpstan/phpstan:^2.3'
+      # run static analysis
+      - run: ~/repo/vendor/bin/phpstan analyse --no-progress --level=3 --memory-limit=-1 --configuration=.circleci/phpstan.neon
+      # run package consistency check
+      - run: php run.php --do=test_package-consistency --level=error --package=core
+      # run unit tests
+      - run: php run.php --do=test_package --package=core --scope=*
+      # export logs on failure
+      - run:
+          command: |
+            mkdir -p /tmp/dumps
+            cp ~/repo/log/equal.log /tmp/dumps
+          when: on_fail
+      - store_artifacts:
+          path: /tmp/dumps
 # Orchestrate our job run sequence
 workflows:
   build_and_test:
@@ -173,3 +216,4 @@ workflows:
       - php_8-3
       - php_8-4
       - php_8-5
+      - php_8-6
