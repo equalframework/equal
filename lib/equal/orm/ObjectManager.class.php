@@ -3434,7 +3434,7 @@ class ObjectManager extends Service {
      * @return  array       Blocking policy errors, or an empty array on success.
      * @throws  \Throwable If execution of the transition fails.
      */
-    public function transition($class, $ids, $transition, $strict=false) {
+    public function transition($class, $ids, $transition, $strict=false, $values=[]) {
         if(!$strict) {
             $ids = $this->filterTransitionCandidateIds($class, $ids, $transition);
             if(!count($ids)) {
@@ -3467,7 +3467,7 @@ class ObjectManager extends Service {
                 $t_descr = $workflow[$object['status']]['transitions'][$transition];
                 // if a 'onbefore' method is defined for applied transition, call it
                 if(isset($t_descr['onbefore'])) {
-                    $this->callonce($class, $t_descr['onbefore'], $id);
+                    $this->callonce($class, $t_descr['onbefore'], $id, $values);
                 }
                 // status field is always writeable and non-multilang
                 $this->cache[$table_name][$id][$lang]['status'] = $t_descr['status'];
@@ -3475,7 +3475,7 @@ class ObjectManager extends Service {
                 $this->store($class, (array) $id, ['status'], $lang);
                 // if a 'onafter' method is defined for applied transition, call it
                 if(isset($t_descr['onafter'])) {
-                    $this->callonce($class, $t_descr['onafter'], $id);
+                    $this->callonce($class, $t_descr['onafter'], $id, $values);
                 }
             }
             if($has_own_transaction) {

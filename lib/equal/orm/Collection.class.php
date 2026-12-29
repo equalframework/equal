@@ -1585,13 +1585,13 @@ class Collection implements \Iterator, \Countable {
      *
      * @return  Collection  returns the current instance (allowing calls chaining)
      */
-    public function transition($transition, $strict=false) {
+    public function transition($transition, $strict=false, $values=[]) {
         trigger_error("ORM::performing transition '{$transition}' on '{$this->class}'", EQ_REPORT_DEBUG);
         // retrieve targeted identifiers
         $ids = $this->ids();
         if(count($ids)) {
             // attempt to perform transition
-            $can_transition = $this->orm->transition($this->class, $ids, $transition, $strict);
+            $can_transition = $this->orm->transition($this->class, $ids, $transition, $strict, $values);
             if(count($can_transition)) {
                 throw new \Exception(serialize($can_transition), EQ_ERROR_INVALID_PARAM);
             }
