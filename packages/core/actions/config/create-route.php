@@ -51,7 +51,7 @@ if(!file_exists(EQ_BASEDIR."/packages/{$package}")) {
 $fr = EQ_BASEDIR."/packages/{$package}/init/routes";
 
 if(!is_dir($fr)) {
-    mkdir($fr, 0777, true);
+    mkdir($fr, 0755, true);
 }
 
 if(!file_exists($fr."/".$file)){

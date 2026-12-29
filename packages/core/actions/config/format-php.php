@@ -1163,7 +1163,7 @@ foreach($files as $file) {
         continue;
     }
 
-    $file_mode = fileperms($file) & 0777;
+    $file_mode = fileperms($file) & 0755;
     $file_owner = fileowner($file);
     $file_group = filegroup($file);
     $metadata_preserved = chmod($temporary_file, $file_mode);

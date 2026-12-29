@@ -314,7 +314,7 @@ else {
     $assets_folder = EQ_BASEDIR."/packages/{$params['package']}/init/assets";
     if(file_exists($assets_folder) && is_dir($assets_folder)) {
         $target_folder = EQ_BASEDIR . "/public/assets/";
-        if(!is_dir($target_folder) && !mkdir($target_folder, 0777, true) && !is_dir($target_folder)) {
+        if(!is_dir($target_folder) && !mkdir($target_folder, 0755, true) && !is_dir($target_folder)) {
             throw new Exception('failed_init_package_files_copy', EQ_ERROR_UNKNOWN);
         }
 
