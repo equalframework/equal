@@ -1137,7 +1137,7 @@ namespace config {
                 if(count($issues)) {
                     if(!in_array($param, $mandatory_params)) {
                         // if it has a default value, assign to it
-                        if(isset($config['default'])) {
+                        if(isset($config['default']) && is_scalar($config['default'])) {
                             $reporter->warning("API::invalid value {$value} for non-mandatory parameter '{$param}' reverted to default '{$config['default']}'");
                             $result[$param] = $config['default'];
                         }
@@ -1304,7 +1304,7 @@ namespace config {
                 }
                 catch(\Throwable $e) {
                     // exceptions with code 0 are used as explicit process halt with no error
-                    if($e->getCode() != 0) {
+                    if(!($e instanceof \Exception) || $e->getCode() !== 0) {
                         throw $e;
                     }
                 }
