@@ -85,6 +85,10 @@ $config_schema = json_decode(
             }
         ]
     ],
+    'access'        => [
+        'visibility'    => 'protected',
+        'groups'        => ['admins']
+    ],
     'response'      => [
         'content-type'  => 'application/json',
         'charset'       => 'UTF-8',

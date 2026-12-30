@@ -25,8 +25,7 @@ namespace {
     global $constants_schema;
 
     if(defined('__EQ_LIB')) {
-        echo "fatal error: __EQ_LIB already defined\n";
-        exit(1);
+        throw new \RuntimeException('eq_lib_already_loaded');
     }
     define('__EQ_LIB', true);
 
@@ -296,14 +295,12 @@ namespace {
      */
     $constants_schema = [];
     if(!file_exists(EQ_BASEDIR.'/config/schema.json')) {
-        echo "fatal error: Missing mandatory config schema.\n";
-        exit(1);
+        throw new \RuntimeException('missing_config_schema', EQ_ERROR_INVALID_CONFIG);
     }
     else {
         $data = file_get_contents(EQ_BASEDIR.'/config/schema.json');
         if(!($constants_schema = json_decode($data, true))) {
-            echo "fatal error: Invalid config schema.\n";
-            exit(1);
+            throw new \RuntimeException('invalid_config_schema', EQ_ERROR_INVALID_CONFIG);
         }
 
         // pass-1 - process properties defined in config file
@@ -315,8 +312,7 @@ namespace {
                 }
             }
             else {
-                echo "fatal error: Invalid config file.\n";
-                exit(1);
+                throw new \RuntimeException('invalid_config_file', EQ_ERROR_INVALID_CONFIG);
             }
         }
         // pass-2 - process instant properties not present in config
@@ -467,12 +463,24 @@ namespace config {
         if(isset($constants_schema[$property]) && $constants_schema[$property]['type'] == 'integer') {
             // handle binary masks on arbitrary values or pre-defined constants
             if( is_string($value) && (strpos($value, '|') !== false || strpos($value, '&') !== false) ) {
-                try {
-                    $value = eval("return $value;");
-                }
-                catch(\Exception $e) {
-                    // ignore parse errors
-                }
+                $extract = function(string $value): int {
+                    return array_reduce(
+                        preg_split('/\s*\|\s*/', $value),
+                        fn($or, $part) => $or | array_reduce(
+                            preg_split('/\s*&\s*/', $part),
+                            function($and, $name) {
+                                $name = trim($name);
+                                if(!\defined($name)) {
+                                    throw new \RuntimeException('unknown_constant');
+                                }
+                                return $and & \constant($name);
+                            },
+                            ~0
+                        ),
+                        0
+                    );
+                };
+                $value = $extract($value);
             }
             else {
                 // #memo - this code might be reached before registering autoloader (i.e. for instant settings)
@@ -574,15 +582,10 @@ namespace config {
                 spl_autoload_register([$om, 'getModel']);
             }
             catch(\Throwable $e) {
-                // fallback to a manual HTTP 500
-                header("HTTP/1.1 503 Service Unavailable");
-                header('Content-type: application/json; charset=UTF-8');
-                echo json_encode([
-                        'errors' => ['UNKNOWN_SERVICE' => $e->getMessage()]
-                    ],
-                    JSON_PRETTY_PRINT);
-                // and raise an exception (will be output in PHP error log)
-                throw new \Exception("missing_mandatory_dependency", EQ_REPORT_FATAL, $e);
+                // fallback to a manual HTTP 503
+                http_response_code(503);
+                // relay failure to bootstrap caller
+                throw new \Exception("missing_mandatory_dependency", EQ_ERROR_UNKNOWN_SERVICE, $e);
             }
         }
 
@@ -1128,12 +1131,13 @@ namespace config {
 
             $validator = $container->get('validate');
             foreach($result as $param => $value) {
-                $f = new Field($announcement['params'][$param], $param);
-                $issues = $validator->checkConstraints($f, $value);
+                $config = $announcement['params'][$param];
+                $f = new Field($config, $param);
+                $issues = $validator->validateValue($value, $f);
                 if(count($issues)) {
                     if(!in_array($param, $mandatory_params)) {
                         // if it has a default value, assign to it
-                        if(isset($config['default'])) {
+                        if(isset($config['default']) && is_scalar($config['default'])) {
                             $reporter->warning("API::invalid value {$value} for non-mandatory parameter '{$param}' reverted to default '{$config['default']}'");
                             $result[$param] = $config['default'];
                         }
@@ -1300,7 +1304,7 @@ namespace config {
                 }
                 catch(\Throwable $e) {
                     // exceptions with code 0 are used as explicit process halt with no error
-                    if($e->getCode() != 0) {
+                    if(!($e instanceof \Exception) || $e->getCode() !== 0) {
                         throw $e;
                     }
                 }

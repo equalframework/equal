@@ -39,6 +39,24 @@ This section translates specific [Views](../../equal-ui/frontend-logic.md) and t
 
 *   `name`: The title of the view.
 *   `layout`: An object mapping section IDs (e.g., `section.identity_info`) to their translated `label`.
+*   `filters`: An object mapping filter IDs to their translated text. Each entry supports `label`, `name`, `description`, and `help`, like view actions and routes.
+
+For example, filters declared by a list view can be translated as follows:
+
+```json
+{
+    "view": {
+        "list.default": {
+            "filters": {
+                "filter.active": {
+                    "label": "Active",
+                    "description": "Display active funding calls only."
+                }
+            }
+        }
+    }
+}
+```
 
 ### The `error` Section
 

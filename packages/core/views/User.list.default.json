@@ -6,7 +6,7 @@
             "id": "lang.french",
             "label": "français",
             "description": "Users with locale set to french.",
-            "clause": ["language", "=", "fr"]
+            "domain": ["language", "=", "fr"]
         }
     ],
     "layout": {

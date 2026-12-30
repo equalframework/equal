@@ -686,25 +686,81 @@ class Model implements \ArrayAccess, \Iterator {
     }
 
     /**
-     * Provide the list of unique rules (array of combinations of fields).
+     * Explicit unique keys declared by the model.
      * This method can be overridden to define a more precise set of unique constraints (i.e when keys are formed of several fields).
      *
+     * @return string[][]
      */
-    public function getUniques(): array {
-        $uniques = [];
-        foreach($this->schema as $field => $definition) {
-            if(isset($definition['unique']) && $definition['unique']) {
-                $uniques[] = [$field];
-            }
-        }
-        return $uniques;
+    public static function getUniqueKeys(): array {
+        return [];
     }
 
     /**
-     * @deprecated Use getUniques() instead.
+     * Effective unique keys, including field attributes.
+     *
+     * @return string[][]
+     */
+    final public static function getResultingUniqueKeys(): array {
+        static $cache = [];
+
+        $model_class = static::class;
+
+        if(isset($cache[$model_class])) {
+            return $cache[$model_class];
+        }
+
+        $unique_keys = static::getUniqueKeys();
+
+        // Reproduce the parent -> child column aggregation performed by buildSchema().
+        $classes = [static::class];
+        $parent_class = get_parent_class(static::class);
+
+        while($parent_class !== false && $parent_class !== self::class) {
+            array_unshift($classes, $parent_class);
+            $parent_class = get_parent_class($parent_class);
+        }
+
+        $columns = self::getSpecialColumns();
+
+        foreach($classes as $class) {
+            $columns = array_replace(
+                $columns,
+                (array) $class::getColumns()
+            );
+        }
+
+        // Scan after the complete merge so child field overrides are respected.
+        foreach($columns as $field => $definition) {
+            if(!empty($definition['unique'])) {
+                $unique_keys[] = [$field];
+            }
+        }
+
+        // Deduplicate without altering the order of fields inside a key.
+        $result = [];
+
+        foreach($unique_keys as $unique_key) {
+            $unique_key = array_values($unique_key);
+            $result[json_encode($unique_key)] = $unique_key;
+        }
+
+        $cache[$model_class] = array_values($result);
+
+        return $cache[$model_class];
+    }
+
+    /**
+     * @deprecated Use getUniqueKeys() instead.
+     */
+    public function getUniques(): array {
+        return static::getUniqueKeys();
+    }
+
+    /**
+     * @deprecated Use getUniqueKeys() instead.
      */
     public function getUnique() {
-        return static::getUniques();
+        return static::getUniqueKeys();
     }
 
     /**

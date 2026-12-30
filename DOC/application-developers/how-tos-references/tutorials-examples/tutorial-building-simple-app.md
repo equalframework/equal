@@ -62,7 +62,7 @@ You will need to add the function for the `computed` in the PHP file (you can fi
 ```php
 <?php
 
-public static function calcAuthorName($self){
+protected static function calcAuthorName($self){
     $result = [];
     $posts = $self->read(['id', 'creator' => ['fullname']]);
     foreach($posts as $id => $post) {

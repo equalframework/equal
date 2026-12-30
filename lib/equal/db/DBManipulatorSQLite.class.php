@@ -40,13 +40,13 @@ final class DBManipulatorSQLite extends DBManipulator {
 
     public function canConnect() {
         // by convention the DB file is the given DB_NAME with `.db` suffix
-        $db_file = QN_BASEDIR.'/bin/'.$this->db_name.'.db';
+        $db_file = EQ_BASEDIR.'/bin/'.$this->db_name.'.db';
 
         if(file_exists($db_file)) {
             return is_writable($db_file);
         }
 
-        return is_writable(QN_BASEDIR.'/bin/');
+        return is_writable(EQ_BASEDIR.'/bin/');
     }
 
     /**
@@ -60,11 +60,12 @@ final class DBManipulatorSQLite extends DBManipulator {
     public function connect($auto_select=true) {
         $result = true;
         if( !class_exists('SQLite3') ) {
-            throw new \Exception('missing_dependency', QN_ERROR_INVALID_CONFIG);
+            trigger_error('SQL::Missing mandatory driver (sqlite3).', EQ_REPORT_ERROR);
+            throw new \Exception('missing_dependency', EQ_ERROR_INVALID_CONFIG);
         }
 
         // by convention the DB file is the given DB_NAME with `.db` suffix
-        $db_file = QN_BASEDIR.'/bin/'.$this->db_name.'.db';
+        $db_file = EQ_BASEDIR.'/bin/'.$this->db_name.'.db';
         try {
             // if file does not exist yet, it is created (empty)
             $this->dbms_handler = new \SQLite3($db_file, SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE, $this->password);
@@ -73,7 +74,7 @@ final class DBManipulatorSQLite extends DBManipulator {
         }
         catch(\Exception $e) {
             $result = false;
-            trigger_error("SQL::Error accessing DB file ($db_file)", QN_REPORT_ERROR);
+            trigger_error("SQL::Error accessing DB file ($db_file)", EQ_REPORT_ERROR);
         }
         if(!$result) {
             return false;
@@ -233,6 +234,11 @@ final class DBManipulatorSQLite extends DBManipulator {
         return "CREATE INDEX IF NOT EXISTS idx_{$column} ON `{$table_name}` (`{$column}`);";
     }
 
+    public function getQueryDropCompositeIndex($table_name, $columns) {
+        $index_name = $this->getCompositeIndexName($columns);
+        return "DROP INDEX IF EXISTS `{$index_name}`;";
+    }
+
     public function getQueryAddUniqueConstraint($table_name, $columns) {
         return "CREATE UNIQUE INDEX ".implode('_', $columns)." ON {$table_name}(".implode(',', $columns).");";
     }
@@ -240,25 +246,26 @@ final class DBManipulatorSQLite extends DBManipulator {
     public function getQueryAddRecords($table, $fields, $values) {
         $sql = '';
         if (!is_array($fields) || !is_array($values)) {
-            throw new \Exception(__METHOD__.' : at least one parameter is missing', QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__.' : at least one parameter is missing', EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         $cols = '';
         $vals = '';
         foreach ($fields as $field) {
-            $cols .= "`$field`,";
+            $cols .= self::escapeIdentifier($field).',';
         }
         $cols = rtrim($cols, ',');
         foreach ($values as $val_array) {
             $vals .= '(';
             foreach($val_array as $val) {
-                $vals .= $this->escapeString($val).',';
+                $vals .= $this->escapeValue($val).',';
             }
             $vals = rtrim($vals, ',').'),';
         }
         $vals = rtrim($vals, ',');
         if(strlen($cols) > 0 && strlen($vals) > 0) {
             // #memo - we ignore duplicate entries, if any
-            $sql = "INSERT OR IGNORE INTO `$table` ($cols) VALUES $vals;";
+            $sql = 'INSERT OR IGNORE INTO '.self::escapeTableName($table)." ($cols) VALUES $vals;";
         }
         return $sql;
     }
@@ -267,19 +274,21 @@ final class DBManipulatorSQLite extends DBManipulator {
         $sql = '';
         // test values and types
         if(empty($table)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'table' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'table' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         if(empty($fields)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'fields' empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'fields' empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         // UPDATE clause
-        $sql = 'UPDATE `'.$table.'`';
+        $sql = 'UPDATE '.self::escapeTableName($table);
 
         // SET clause
         $sql .= ' SET ';
         foreach ($fields as $key => $value) {
-            $sql .= "`$key`={$this->escapeString($value)}, ";
+            $sql .= self::escapeIdentifier($key).'='.$this->escapeValue($value).', ';
         }
         $sql = rtrim($sql, ', ');
         return $sql.';';
@@ -293,15 +302,17 @@ final class DBManipulatorSQLite extends DBManipulator {
      * @throws \Exception
      */
     public function sendQuery($query) {
-        trigger_error("SQL::$query", QN_REPORT_DEBUG);
+        trigger_error("SQL::$query", EQ_REPORT_DEBUG);
 
         if(!strlen($query)) {
-            trigger_error("SQL::ignoring empty query", QN_REPORT_DEBUG);
+            trigger_error("SQL::ignoring empty query", EQ_REPORT_DEBUG);
             return;
         }
 
         if(($result = $this->dbms_handler->query($query)) === false) {
-            throw new \Exception(__METHOD__.' : query failure. '.$this->dbms_handler->lastErrorMsg().'. For query: "'.$query.'"', QN_ERROR_SQL);
+            $error_msg = $this->dbms_handler->lastErrorMsg();
+            trigger_error("SQL::error while executing query: {$error_msg}", EQ_REPORT_ERROR);
+            throw new \Exception('sql_query_failure', EQ_ERROR_SQL);
         }
         // everything went well: perform additional operations (replication & info about query result)
         else {
@@ -328,16 +339,26 @@ final class DBManipulatorSQLite extends DBManipulator {
     }
 
     /**
-     * @param \SQLite3Result   $result
+     * @param \SQLite3Result|\ArrayIterator $result
      */
     public static function fetchRow($result) {
+        if($result instanceof \ArrayIterator) {
+            $row = $result->current();
+            $result->next();
+            return $row[SQLITE3_NUM] ?? false;
+        }
         return $result->fetchArray(SQLITE3_NUM);
     }
 
     /**
-     * @param \SQLite3Result   $result
+     * @param \SQLite3Result|\ArrayIterator $result
      */
     public static function fetchArray($result) {
+        if($result instanceof \ArrayIterator) {
+            $row = $result->current();
+            $result->next();
+            return $row[SQLITE3_ASSOC] ?? false;
+        }
         return $result->fetchArray(SQLITE3_ASSOC);
     }
 
@@ -346,12 +367,12 @@ final class DBManipulatorSQLite extends DBManipulator {
     }
 
     /**
-     * Escapes a string for safe SQL insertion
+     * Format a value for use in SQL.
      *
-     * @param string $value
-     * @return string
+     * @param mixed $value
+     * @return int|float|string
      */
-    private function escapeString($value) {
+    private function escapeValue($value) {
         $result = '';
         if(gettype($value) == 'string' && strlen($value) == 0) {
             $result = "''";
@@ -422,6 +443,7 @@ final class DBManipulatorSQLite extends DBManipulator {
                 if(!count($cond)) {
                     continue;
                 }
+                self::assertValidConditionOperator($cond[1] ?? null);
                 // adjust the field syntax (if necessary)
                 $cond[0] = self::escapeFieldName($cond[0]);
                 // operator 'in' having a single value as right operand
@@ -440,17 +462,17 @@ final class DBManipulatorSQLite extends DBManipulator {
                 }
                 // format the value operand
                 if(is_array($cond[2])) {
-                    $value = '('.implode(',', array_map( [$this, 'escapeString'], $cond[2] )).')';
+                    $value = '('.implode(',', array_map( [$this, 'escapeValue'], $cond[2] )).')';
                 }
                 else {
-                    $value = $this->escapeString($cond[2]);
+                    $value = $this->escapeValue($cond[2]);
                 }
                 // concatenate query string with current condition
-                $sql .= $cond[0].' '.$cond[1].' '.$value;
+                $sql .= $cond[0] . ' ' . $cond[1] . ' ' . $value;
             }
         }
         if(strlen($sql) > 0) {
-            $sql = ' WHERE ('.$sql.')';
+            $sql = ' WHERE (' . $sql . ')';
         }
         return $sql;
     }
@@ -471,14 +493,16 @@ final class DBManipulatorSQLite extends DBManipulator {
 
         // test values and types
         if(empty($tables)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'tables' array is empty.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'tables' array is empty.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
         /* irrelevant
-        if(!empty($fields) && !is_array($fields)) throw new \Exception(__METHOD__." : unable to build sql query, parameter 'fields' is not an array.", QN_ERROR_SQL);
-        if(!empty($ids) && !is_array($ids)) throw new \Exception(__METHOD__." : unable to build sql query, parameter 'ids' is not an array.", QN_ERROR_SQL);
+        if(!empty($fields) && !is_array($fields)) throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
+        if(!empty($ids) && !is_array($ids)) throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         */
         if(!empty($conditions) && !is_array($conditions)) {
-            throw new \Exception(__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", QN_ERROR_SQL);
+            trigger_error('SQL::'.__METHOD__." : unable to build sql query, parameter 'conditions' is not an array.", EQ_REPORT_ERROR);
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
         }
 
         // SELECT clause
@@ -499,12 +523,11 @@ final class DBManipulatorSQLite extends DBManipulator {
         // FROM clause
         $sql .= ' FROM ';
         foreach($tables as $table_alias => $table_name) {
+            $sql .= self::escapeTableName($table_name);
             if(!is_numeric($table_alias)) {
-                $sql .= '`'.$table_name.'` as `'.$table_alias.'`, ';
+                $sql .= ' as '.self::escapeIdentifier($table_alias);
             }
-            else {
-                $sql .= '`'.$table_name.'`, ';
-            }
+            $sql .= ', ';
         }
         $sql = rtrim($sql, ' ,');
 
@@ -543,24 +566,58 @@ final class DBManipulatorSQLite extends DBManipulator {
 
     public function deleteRecords($table, $ids, $conditions=null, $id_field='id') {
         // delete clause
-        $sql = 'DELETE FROM `'.$table.'`';
+        $sql = 'DELETE FROM '.self::escapeTableName($table);
         // where clause
         $sql .= $this->getConditionClause($id_field, $ids, $conditions);
         return $this->sendQuery($sql);
     }
 
     /**
-     * Fetch and increment the column of a series of records in a single operation.
-     *
+     * Read and increment values within the same transaction, returning the original rows.
      */
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
-        $this->assertNoActiveTransaction(__METHOD__);
+        if(empty($ids)) {
+            return new \ArrayIterator([]);
+        }
 
-        $sql = 'BEGIN EXCLUSIVE TRANSACTION;';
-        $sql .= "UPDATE `{$table}` SET `{$field}` = `{$field}` + $increment WHERE `{$id_field}` in (".implode(',', (array) $ids).");";
-        $sql .= "SELECT `{$id_field}`, (`{$field}` - $increment) as `$field` FROM `{$table}` WHERE `{$id_field}` in (".implode(',', $ids).");";
-        $sql .= 'COMMIT TRANSACTION;';
-        return $this->sendQuery($sql);
+        $table_name = self::escapeTableName($table);
+        $id_column_name = self::escapeIdentifier($id_field);
+        $field_column_name = self::escapeIdentifier($field);
+        $ids_values = implode(',', array_map([$this, 'escapeValue'], (array) $ids));
+        $increment_value = $this->escapeValue($increment);
+        $has_own_transaction = !$this->inTransaction();
+
+        if($has_own_transaction) {
+            $this->beginTransaction();
+        }
+
+        try {
+            $result = $this->sendQuery("SELECT {$id_column_name}, {$field_column_name} FROM {$table_name} WHERE {$id_column_name} IN ({$ids_values});");
+            // Read the entire result before modifying the table on the same connection.
+            $rows = [];
+            try {
+                $columns = [$result->columnName(0), $result->columnName(1)];
+                while(($row = $result->fetchArray(SQLITE3_NUM)) !== false) {
+                    $rows[] = [SQLITE3_NUM => $row, SQLITE3_ASSOC => array_combine($columns, $row)];
+                }
+            }
+            finally {
+                $result->finalize();
+            }
+
+            $update = $this->sendQuery("UPDATE {$table_name} SET {$field_column_name} = {$field_column_name} + {$increment_value} WHERE {$id_column_name} IN ({$ids_values});");
+            $update->finalize();
+            if($has_own_transaction) {
+                $this->commitTransaction();
+            }
+            return new \ArrayIterator($rows);
+        }
+        catch(\Throwable $e) {
+            if($has_own_transaction && $this->inTransaction()) {
+                $this->rollbackTransaction();
+            }
+            throw $e;
+        }
     }
 
 }

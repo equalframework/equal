@@ -35,22 +35,13 @@ class DataAdapterJsonText implements DataAdapter {
      * @return mixed
      */
 	public function adaptIn($value, $usage, $locale='en') {
-        $result = null;
-        if(!is_null($value)) {
-            $result = (string) $value;
-            if(!($usage instanceof Usage)) {
-                $usage = UsageFactory::create($usage);
-            }
-            switch($usage->getType()) {
-                case 'phone':
-                    $result = str_replace([' ', "\t", '(', ')', '.', '-', '/'], '', $result);
-                    break;
-                case 'email':
-                    $result = trim($result);
-                    break;
-            }
+        if(is_null($value)) {
+            return null;
         }
-        return $result;
+        if(!($usage instanceof Usage)) {
+            $usage = UsageFactory::create($usage);
+        }
+        return $usage->normalize((string) $value);
     }
 
     /**
@@ -69,7 +60,7 @@ class DataAdapterJsonText implements DataAdapter {
         if(!($usage instanceof Usage)) {
             $usage = UsageFactory::create((string) $usage);
         }
-        if($usage->getType() === 'secret') {
+        if(in_array($usage->getType(), ['password', 'secret'], true)) {
             return '[redacted]';
         }
         return (string) $value;

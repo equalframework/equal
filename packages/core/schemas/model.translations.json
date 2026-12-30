@@ -142,6 +142,44 @@
             }
           ]
         },
+        "filters": {
+          "oneOf": [
+            {
+              "type": "array"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/labeledTextEntry"
+              }
+            }
+          ]
+        },
+        "header": {
+          "type": "object",
+          "properties": {
+            "selection": {
+              "type": "object",
+              "properties": {
+                "actions": {
+                  "oneOf": [
+                    {
+                      "type": "array"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/$defs/labeledTextEntry"
+                      }
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
         "routes": {
           "oneOf": [
             {

@@ -47,7 +47,7 @@ $file_name = str_replace('.php', '', $file_name);
 // create directory if missing
 $directory = EQ_BASEDIR . "/packages/{$params['package']}/init/updates";
 if (!is_dir($directory)) {
-    mkdir($directory, 0777, true);
+    mkdir($directory, 0755, true);
 }
 
 // create update file in given package

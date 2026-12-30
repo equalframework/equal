@@ -290,7 +290,7 @@ For complex workflows, entities can define a `getActions()` method. This allows 
 public static function getActions() {
     return [
         'publish' => [
-            'policies' => ['publishable'], // Required policy
+            'policies' => ['can_publish'], // Required policy
             'function' => 'doPublish'      // Method to execute
         ]
     ];

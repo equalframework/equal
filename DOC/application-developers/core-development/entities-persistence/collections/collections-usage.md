@@ -18,11 +18,13 @@ $collection = MyEntity::create();
 
 ### Exporting Data
 
-Collections can be exported as arrays or maps for further processing:
+Use the collection directly during processing. When the receiving code requires a PHP array, use `toArray()`.
 
 ```php
-$array = $collection->get($to_array = true);
+$array = $collection->toArray();
 ```
+
+When an array keyed by object IDs is required, use `get()`.
 
 ```php
 $map = $collection->get();

@@ -22,6 +22,7 @@ use equal\orm\usages\{
         UsagePassword,
         UsageSecret,
         UsagePhone,
+        UsageScor,
         UsageText,
         UsageUri,
         UsageArray
@@ -121,6 +122,9 @@ class UsageFactory {
                 break;
             case 'phone':
                 $usageInstance = new UsagePhone($str_usage);
+                break;
+            case 'scor':
+                $usageInstance = new UsageScor($str_usage);
                 break;
             case 'uri':
                 $usageInstance = new UsageUri($str_usage);

@@ -23,6 +23,12 @@ class ObjectManager extends Service {
      */
     private $cache;
 
+    /** @var bool Whether this ORM owns the current transition transaction. */
+    private $transition_transaction_active = false;
+
+    /** @var \Throwable|null Failure of a nested transition, even if a caller catches it. */
+    private $transition_error = null;
+
     /**
      * Array for remembering which methods have been invoked during an 'update' cycle
      * @var array
@@ -1068,7 +1074,7 @@ class ObjectManager extends Service {
                             $this->store($class, $computed_ids, array($field), $target_lang);
                         }
                     }
-                    catch(Exception $e) {
+                    catch(\Exception $e) {
                         trigger_error('ORM::unable to store computed field: '.$e->getMessage(), EQ_REPORT_ERROR);
                     }
                 }
@@ -1096,10 +1102,10 @@ class ObjectManager extends Service {
             }
 
         }
-        catch(Exception $e) {
+        catch(\Exception $e) {
             trigger_error("ORM::".$e->getMessage(), EQ_REPORT_ERROR);
             $this->last_error = $e->getMessage();
-            throw new Exception('unable to load object fields', $e->getCode());
+            throw new \Exception('unable to load object fields', $e->getCode());
         }
     }
 
@@ -1522,7 +1528,7 @@ class ObjectManager extends Service {
             // unstack global object_methods state
             $this->object_methods = $object_methods_state;
         }
-        catch(\Exception $e) {
+        catch(\Throwable $e) {
             // #memo - there is no depth limit so, exceptions must be relayed to caller
             // unstack global object_methods state
             $this->object_methods = $object_methods_state;
@@ -1700,66 +1706,37 @@ class ObjectManager extends Service {
          * 2) MODEL constraint check
          */
 
-        // get constraints defined in the model (schema)
-        $constraints = $model->getConstraints();
-        $secret_fields = [];
-        // pass-1: append constraints implied by type and usage
+        /** @var \equal\data\DataValidator $validator */
+        $validator = $this->container->get('validate');
+        $model_constraints = $model->getConstraints();
         foreach($values as $field => $value) {
-            /** @var Field */
-            $f = $model->getField($field);
-            if($f->getUsage()->getType() === 'secret') {
-                $secret_fields[$field] = true;
-            }
-            foreach($f->getConstraints() as $error_id => $constraint) {
-                if(!isset($constraint['function'])) {
-                    continue;
-                }
-                if(is_callable($constraint['function'])) {
-                    $closure = \Closure::fromCallable($constraint['function']);
-                    $closure->bindTo($f->getUsage());
-                    if(!isset($constraints[$field])) {
-                        $constraints[$field] = [];
-                    }
-                    $constraints[$field][$error_id] = [
-                            'message'   => $constraint['message'],
-                            'function'  => $closure
-                        ];
-                }
-            }
-        }
-        // pass-2: check constraints
-        foreach($values as $field => $value) {
-            if(!isset($constraints[$field]) || empty($constraints[$field])) {
-                // ignore fields with no constraints
-                continue;
-            }
             if($value === null) {
                 // null values bypass field constraints; required fields are checked separately when requested
                 continue;
             }
+            $f = $model->getField($field);
+            $usage = $f->getUsage();
+            $constraints = array_replace($model_constraints[$field] ?? [], $f->getConstraints());
+            foreach($constraints as $error_id => $constraint) {
+                $function = $constraint['function'] ?? null;
+                if(is_callable($function)) {
+                    $constraints[$error_id]['function'] = $validator->getConstraintClosure($function, $error_id, $usage);
+                }
+                else {
+                    unset($constraints[$error_id]);
+                }
+            }
+            if(empty($constraints)) {
+                continue;
+            }
             // prevent revealing secrets in logs
-            $is_secret = isset($secret_fields[$field]);
-            $reported_value = $is_secret ? '[redacted]' : $value;
-            $excerpt = $is_secret
-                ? '[redacted]'
-                : mb_strimwidth(json_encode($value, JSON_UNESCAPED_UNICODE), 0, 100, '...');
-            foreach($constraints[$field] as $error_id => $constraint) {
-                if(!isset($constraint['function']) ) {
-                    continue;
-                }
-                $validation_func = $constraint['function'];
-                // #todo - use a single arg (validation should be independent from context, otherwise use cancreate/canupdate)
-                if(is_callable($validation_func) && !call_user_func($validation_func, $value, $values)) {
-                    if(!isset($constraint['message'])) {
-                        $constraint['message'] = 'Invalid field.';
-                    }
-                    trigger_error("ORM::given value (`$reported_value`) for field `{$class}`::`{$field}` violates constraint : {$constraint['message']} [{$excerpt}]", EQ_REPORT_WARNING);
-                    $error_code = EQ_ERROR_INVALID_PARAM;
-                    if(!isset($res[$field])) {
-                        $res[$field] = [];
-                    }
-                    $res[$field][$error_id] = $constraint['message'] . " [{$excerpt}]";
-                }
+            $is_secret = $usage->getType() === 'secret';
+            foreach($validator->validateValue($value, $constraints, $values) as $error_id => $message) {
+                $reported_value = $is_secret ? '[redacted]' : $value;
+                $excerpt = $is_secret ? '[redacted]' : mb_strimwidth(json_encode($value, JSON_UNESCAPED_UNICODE), 0, 100, '...');
+                trigger_error("ORM::given value (`$reported_value`) for field `{$class}`::`{$field}` violates constraint : {$message} [{$excerpt}]", EQ_REPORT_WARNING);
+                $error_code = EQ_ERROR_INVALID_PARAM;
+                $res[$field][$error_id] = $message;
             }
         }
 
@@ -1769,7 +1746,7 @@ class ObjectManager extends Service {
          */
 
         if($check_unique && !count($res) && method_exists($model, 'getUnique')) {
-            $uniques = $model->getUnique();
+            $uniques = $model->getResultingUniqueKeys();
 
             // load all fields involved in 'unique' constraints
             $unique_fields = [];
@@ -1965,7 +1942,7 @@ class ObjectManager extends Service {
             $creation_array['model'] = $class::getModelScope() ?? $class::getModelClass();
 
             // append mandatory unique fields (set as INDEX in DBMS)
-            $uniques = $object->getUnique();
+            $uniques = $object->getResultingUniqueKeys();
             foreach($uniques as $unique) {
                 foreach($unique as $field) {
                     if(!isset($fields[$field])) {
@@ -2096,7 +2073,7 @@ class ObjectManager extends Service {
                 $this->callonce($class, 'onafterinstantiate', (array) $id, ['state' => 'instance'], $lang);
             }
         }
-        catch(Exception $e) {
+        catch(\Exception $e) {
             trigger_error("ORM::".$e->getMessage(), EQ_REPORT_WARNING);
             $this->last_error = $e->getMessage();
             $res = $e->getCode();
@@ -2136,10 +2113,11 @@ class ObjectManager extends Service {
      * @param   string    $class        Class of the objects to instantiate.
      * @param   mixed     $ids          Identifier(s) of the object(s) to instantiate.
      * @param   string    $lang         Language under which fields have to be checked.
+     * @param   array     $audit        Optional modified timestamp and modifier user ID.
      *
      * @return  int|int[] Returns an array of instantiated ids, or an error identifier in case an error occurred.
      */
-    public function instantiate($class, $ids=null, $lang=null) {
+    public function instantiate($class, $ids=null, $lang=null, array $audit=[]) {
         $res = [];
         $lang = ($lang) ? $lang : constant('DEFAULT_LANG');
 
@@ -2181,12 +2159,10 @@ class ObjectManager extends Service {
                 throw new Exception(serialize($errors[$error_code]), $error_code);
             }
 
-            /** @var \equal\auth\AuthenticationManager */
-            $auth = $this->container->get('auth');
             $values = [
                 'state'    => 'instance',
-                'modified' => time(),
-                'modifier' => $auth->userId() ?: EQ_ROOT_USER_ID
+                'modified' => $audit['modified'] ?? time(),
+                'modifier' => $audit['modifier'] ?? EQ_ROOT_USER_ID
             ];
 
             foreach($ids as $oid) {
@@ -2271,10 +2247,8 @@ class ObjectManager extends Service {
                 ARRAY_FILTER_USE_KEY
             );
 
-            /** @var \equal\auth\AuthenticationManager */
-            $auth = $this->container->get('auth');
-            $fields['modified'] = time();
-            $fields['modifier'] = $auth->userId() ?: EQ_ROOT_USER_ID;
+            $fields['modified'] ??= time();
+            $fields['modifier'] ??= EQ_ROOT_USER_ID;
 
             // update internal buffer with given values
             foreach($ids as $oid) {
@@ -2305,7 +2279,7 @@ class ObjectManager extends Service {
      * @param   mixed     $fields       Array mapping fields names with the value (PHP) to which they must be set.
      * @param   string    $lang         Language under which fields have to be stored (only relevant for multilang fields).
      * @param   bool      $create       System flag to process the update in a creation context (uses field creation callbacks and suppresses update and instantiate hooks).
-     * @param   bool      $touch        If set to false, the `modified` field is not updated with the current timestamp.
+     * @param   bool      $touch        Whether to fill in missing modification audit fields.
      *
      * @return  int|int[] Returns an array of updated ids, or an error identifier in case an error occurred.
      */
@@ -2376,8 +2350,12 @@ class ObjectManager extends Service {
                 $fields['state'] = $target_state;
             }
 
-            if($touch) {
+            if($touch && $create) {
                 $fields['modified'] = time();
+            }
+            elseif($touch) {
+                $fields['modified'] ??= time();
+                $fields['modifier'] ??= EQ_ROOT_USER_ID;
             }
 
             $instantiated_ids = [];
@@ -2587,7 +2565,10 @@ class ObjectManager extends Service {
                 // for each object, we must retrieve the status field
                 $transitions = $this->getTransitionCandidates($class, $object_id, array_keys($fields));
                 foreach($transitions as $transition) {
-                    $t_res = $this->transition($class, (array) $object_id, $transition);
+                    $t_res = $this->transition($class, (array) $object_id, $transition, false, [
+                        'modified' => $fields['modified'] ?? null,
+                        'modifier' => $fields['modifier'] ?? null
+                    ]);
                     // transition succeeded
                     if(count($t_res) == 0) {
                         // there should be only one applicable transition: process next object
@@ -2629,7 +2610,7 @@ class ObjectManager extends Service {
         catch(Exception $e) {
             trigger_error("ORM::".$e->getMessage(), EQ_REPORT_ERROR);
             $this->last_error = $e->getMessage();
-            $res = $e->getCode();
+            $res = $e->getCode() < 0 ? $e->getCode() : EQ_ERROR_UNKNOWN;
         }
 
         return $res;
@@ -2694,10 +2675,21 @@ class ObjectManager extends Service {
             // check fields validity
             foreach($fields as $key => $field) {
                 // handle fields with 'dot' notation
-                if(strpos($field, '.') > 0) {
-                    $dot_fields[] = $field;
-                    // drop dot fields (they are handled in dedicated step)
+                if(is_string($field) && strpos($field, '.') > 0) {
+                    [$root_field, $sub_path] = explode('.', $field, 2);
+
+                    // dot fields are handled in a dedicated step
                     unset($fields[$key]);
+
+                    if($sub_path === '' || !isset($schema[$root_field])) {
+                        trigger_error(
+                            "ORM::unknown field '$root_field.$sub_path' for class '$class'",
+                            EQ_REPORT_WARNING
+                        );
+                        continue;
+                    }
+
+                    $dot_fields[] = $field;
                 }
                 // invalid field
                 elseif(!isset($schema[$field])) {
@@ -2809,6 +2801,13 @@ class ObjectManager extends Service {
                 foreach($sub_fields as $sub_path) {
                     // retrieve final type of targeted field
                     $f = $model->getField($field);
+                    if(!$f) {
+                        trigger_error(
+                            "ORM::unknown field '$field' for class '$class'",
+                            EQ_REPORT_WARNING
+                        );
+                        continue;
+                    }
                     $descriptor = $f->getDescriptor();
                     if(!$descriptor || !isset($descriptor['result_type']) || !isset($descriptor['foreign_object'])) {
                         // ignore invalid descriptors
@@ -2974,10 +2973,11 @@ class ObjectManager extends Service {
      * @param   string  $class          Class of the object to delete.
      * @param   array   $ids            Array of ids of the objects to delete.
      * @param   boolean $permanent      Flag for soft deleted (marked as deleted) or hard deletion (removed from DB).
+     * @param   array   $audit          Optional modified timestamp and modifier user ID.
      *
      * @return  integer|array   Returns a list of ids of deleted objects, or an error identifier in case an error occurred.
      */
-    public function delete($class, $ids, $permanent=false) {
+    public function delete($class, $ids, $permanent=false, array $audit=[]) {
         $res = [];
 
         try {
@@ -2996,6 +2996,11 @@ class ObjectManager extends Service {
             $model = $this->getStaticInstance($class);
             $schema = $model->getSchema();
             $table_name = $this->getObjectTableName($class);
+
+            $audit = [
+                'modified' => $audit['modified'] ?? time(),
+                'modifier' => $audit['modifier'] ?? EQ_ROOT_USER_ID
+            ];
 
             // 2) make sure objects in the collection can be deleted
 
@@ -3057,10 +3062,10 @@ class ObjectManager extends Service {
                                 if($call_res < 0) {
                                     switch($rel_schema[$def['foreign_field']]['ondelete']) {
                                         case 'cascade':
-                                            $this->delete($def['foreign_object'], $rel_ids, $permanent);
+                                            $this->delete($def['foreign_object'], $rel_ids, $permanent, $audit);
                                             break;
                                         case 'null':
-                                            $this->update($def['foreign_object'], $rel_ids, [$def['foreign_field'] => null]);
+                                            $this->update($def['foreign_object'], $rel_ids, [$def['foreign_field'] => null] + $audit);
                                             break;
                                     }
                                 }
@@ -3089,13 +3094,10 @@ class ObjectManager extends Service {
                 $dap = $this->container->get('adapt');
                 /** @var \equal\data\adapt\DataAdapter $adapter */
                 $adapter = $dap->get('sql');
-                /** @var \equal\auth\AuthenticationManager */
-                $auth = $this->container->get('auth');
-
                 $db->setRecords($table_name, $ids, [
                     'deleted'  => $adapter->adaptOut(true, 'boolean'),
-                    'modified' => $adapter->adaptOut(time(), 'datetime'),
-                    'modifier' => $auth->userId() ?: EQ_ROOT_USER_ID
+                    'modified' => $adapter->adaptOut($audit['modified'], 'datetime'),
+                    'modifier' => $audit['modifier']
                 ]);
             }
             else {
@@ -3363,9 +3365,7 @@ class ObjectManager extends Service {
      * that every object has a current status, that the requested transition exists from
      * that status, and that the transition domain and policies are satisfied.
      *
-     * Transition execution is expected to remain all-or-nothing after this check.
-     * Workflow policies must therefore cover the business preconditions required by
-     * onbefore/onafter hooks, so that hooks do not fail after the transition has started.
+     * Workflow policies should cover the business preconditions required by hooks.
      *
      * @param   string  $class          Class name of the objects to test.
      * @param   array   $ids            Array of object identifiers.
@@ -3437,11 +3437,12 @@ class ObjectManager extends Service {
      * @param   array       $ids              Array of ids of the objects to transition.
      * @param   string      $transition       Name of the requested workflow transition (signal).
      * @param   boolean     $strict           Whether objects already matching the target status must preserve the existing error behavior.
+     * @param   array       $audit            Optional modified timestamp and modifier user ID.
      *
-     * @return  mixed       Returns an associative array containing invalid fields with their associated error_message_id.
-     *                          An empty array means all fields are valid. In case of error, the method returns a negative integer.
+     * @return  array       Blocking policy errors, or an empty array on success.
+     * @throws  \Throwable If execution of the transition fails.
      */
-    public function transition($class, $ids, $transition, $strict=false) {
+    public function transition($class, $ids, $transition, $strict=false, array $audit=[]) {
         if(!$strict) {
             $ids = $this->filterTransitionCandidateIds($class, $ids, $transition);
             if(!count($ids)) {
@@ -3450,8 +3451,6 @@ class ObjectManager extends Service {
         }
         /** @var array */
         $res = $this->canTransition($class, $ids, $transition);
-        // Transition policies must cover every condition required by onbefore/onafter hooks
-        // so that, once the transition starts, no business inconsistency can interrupt it.
         if(count($res)) {
             // stop upon errors (all-or-nothing behavior)
             return $res;
@@ -3461,8 +3460,17 @@ class ObjectManager extends Service {
         $model = $this->getStaticInstance($class);
         $workflow = $model->getWorkflow();
         $lang = constant('DEFAULT_LANG');
+        $modified = $audit['modified'] ?? time();
+        $modifier = $audit['modifier'] ?? EQ_ROOT_USER_ID;
         // read status field for retrieved objects
         $objects = $this->read($class, $ids, ['status']);
+        $has_own_transaction = !$this->transition_transaction_active;
+        if($has_own_transaction) {
+            // A transaction opened outside the ORM cannot be managed safely here.
+            $this->getDbHandler()->beginTransaction();
+            $this->transition_transaction_active = true;
+            $this->transition_error = null;
+        }
         try {
             foreach($objects as $id => $object) {
                 // reaching this part means all objects have a status and a workflow in which given transition is defined and valid for requested mutation
@@ -3473,18 +3481,37 @@ class ObjectManager extends Service {
                 }
                 // status field is always writeable and non-multilang
                 $this->cache[$table_name][$id][$lang]['status'] = $t_descr['status'];
+                $this->cache[$table_name][$id][$lang]['modified'] = $modified;
+                $this->cache[$table_name][$id][$lang]['modifier'] = $modifier;
                 // commit status change (do not call `update()` to prevent any check)
-                $this->store($class, (array) $id, ['status'], $lang);
+                $this->store($class, (array) $id, ['status', 'modified', 'modifier'], $lang);
                 // if a 'onafter' method is defined for applied transition, call it
                 if(isset($t_descr['onafter'])) {
                     $this->callonce($class, $t_descr['onafter'], $id);
                 }
             }
+            if($has_own_transaction) {
+                if($this->transition_error !== null) {
+                    throw $this->transition_error;
+                }
+                $this->db->commitTransaction();
+            }
         }
-        catch(\Exception $e) {
-            trigger_error("ORM::".$e->getMessage(), EQ_REPORT_WARNING);
-            $this->last_error = $e->getMessage();
-            $res = $e->getCode();
+        catch(\Throwable $e) {
+            if(!$has_own_transaction) {
+                $this->transition_error = $this->transition_error ?? $e;
+                throw $e;
+            }
+            $this->db->rollbackTransaction();
+            // Hooks may have changed any cached object, not just the transition targets.
+            $this->cache = [];
+            throw $e;
+        }
+        finally {
+            if($has_own_transaction) {
+                $this->transition_transaction_active = false;
+                $this->transition_error = null;
+            }
         }
         return $res;
     }

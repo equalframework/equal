@@ -28,7 +28,7 @@ namespace sale\catalog;
 use equal\orm\Model;
 
 class Category extends Model {
-    
+
     public static function getColumns() {
         return [
             'name' => [
@@ -41,12 +41,12 @@ class Category extends Model {
                 'type'              => 'string',
                 'description'       => "A few details about category purpose and usage."
             ],
-            
-            'product_models_ids' => [ 
-                'type'              => 'many2many', 
-                'foreign_object'    => 'sale\catalog\ProductModel', 
-                'foreign_field'     => 'categories_ids', 
-                'rel_table'         => 'sale_product_rel_productmodel_category', 
+
+            'product_models_ids' => [
+                'type'              => 'many2many',
+                'foreign_object'    => 'sale\catalog\ProductModel',
+                'foreign_field'     => 'categories_ids',
+                'rel_table'         => 'sale_product_rel_productmodel_category',
                 'rel_foreign_key'   => 'productmodel_id',
                 'rel_local_key'     => 'category_id',
                 'description'       => 'List of product models assigned to the category.'
@@ -57,6 +57,31 @@ class Category extends Model {
 ```
 
 
+
+## Model class conventions
+
+These conventions apply to package model classes. Framework-provided methods remain part of the `Model` and `Collection` APIs.
+
+- Every `packages/{package}/classes/**/*.class.php` file defines an ORM model. Never create a `Helper` class or place a general-purpose utility class in a package `classes/` directory.
+- Keep PHP logic that belongs to a model in that model's `.class.php` file, including its fields, callbacks, policies, ORM actions, and calculations. Do not move model behavior into a companion helper class. HTTP controllers, data providers, views, and translations remain separate artifacts in their dedicated directories.
+- Keep `get...()` methods defined by `Model`, such as `getColumns()`, `getActions()`, and `getPolicies()`, public when overriding them. Reserve the `get` prefix for the public methods provided by `Model`.
+- Do not introduce the deprecated `cancreate()`, `canread()`, `canupdate()`, `candelete()`, or `canclone()` guards. Define operation policies instead. This does not prohibit policy names such as `can_publish`.
+- Prefer specific boolean policy names prefixed with `is_`, `can_`, or `has_`. Implement each policy in a dedicated `protected static` method prefixed with `policy`. See [policy handler conventions](#policy-handlers).
+- Declare an operation on the current objects as an action in `getActions()`. Implement action handlers as `protected static` methods prefixed with `do`. Always invoke entity actions through `->do('action_name')` on the target `Collection`, for example with `$self->do('action_name')` in a callback or `Entity::id($id)->do('action_name')` in a controller.
+- Do not call a method declared by the model class directly from another method using `self::...`. For object behavior, define and invoke an ORM action. Framework APIs provided by `Model` or `Collection`, such as `self::id(...)`, remain available.
+- In callbacks, prefer `$self`. Request `$orm` only when indispensable, by declaring it in the callback signature for framework injection.
+- Do not add helper methods to entity classes. Use ORM actions for business operations, policies for authorization, and field handlers for computed values. Avoid class constants.
+- Keep collections as `Collection` objects during processing, including in callbacks and controllers. Iterate over them directly or use the collection API. Use `toArray()` only when a PHP array is required. See the [best practices for collections](collections/collections-best-practices.md#keep-collections-during-processing).
+- Field `function` handlers for computed values use `protected static` methods prefixed with `calc`. Keep calculations free of side effects; see [Computed Fields](computed-fields.md).
+- Use `protected static` for other newly declared callbacks and handlers.
+
+### Overriding action and policy handlers
+
+An overriding `do*()` or `policy*()` method replaces the inherited handler in full. Implement the behavior required by the child class directly in the override, including any checks or operations that are still needed from the parent. Never call the corresponding inherited handler, such as `parent::doPublish()` or `parent::policyCanPublish()`.
+
+The child class then shows the entire handler and the order of its checks and operations. This avoids duplicate execution from chaining the handlers and keeps changes to the parent handler from implicitly changing the child's behavior.
+
+Declaration methods defined by `Model` follow their own contracts. A child can call `parent::getActions()` or `parent::getPolicies()` to extend the returned declarations.
 
 ## Entity Storage
 
@@ -143,7 +168,7 @@ This convention ensures a clear and controlled interface for exposing object dat
 | getRoles()           | Returns the list of [roles](../business-logic/actions.md#groups-vs-roles) explicitly associated with the entity.           |
 | getActions()         | Returns a list of available [actions](../business-logic/actions.md) that can be triggered on the entity.                 |
 | getPolicies()        | Returns the [access control policies](../security-access/access-control-lists.md) applicable to the entity. |
-| getOperationPolicies() | Returns the operation-policy map used by secured collection operations. CREATE rules currently apply to clone targets; READ, UPDATE and DELETE rules apply to their generic operations. |
+| getOperationPolicies() | Returns the operation-policy map used by secured collection operations. CREATE, READ, UPDATE and DELETE rules apply to their generic operations; cloning also evaluates CREATE and UPDATE on the target class. |
 | getFlags()           | Returns structural flags that describe transversal characteristics of the entity.                         |
 | isAbstract()         | Returns whether the entity is declared abstract in PHP.                                                   |
 | getCapabilities()    | Returns structural CRUD capabilities for generic Collection operations.                                   |
@@ -180,6 +205,8 @@ Model handlers, including `oncreate()`, `onbeforeupdate()`, `onupdate()`, `onaft
 
 An injected `$self` parameter is a collection scoped to the affected identifiers; it is not a fully populated mutable entity. Handlers must use an explicit projection such as `$self->read(['status', 'owner_id'])` before consuming current record data. Likewise, `$values` contains the submitted operation values, not a complete record.
 
+Prefer `$self` as the entry point for model callbacks. It already carries the affected identifiers and current language. Request injectable services such as `$orm`, `$auth`, `$dispatch` or `$context` only when the callback genuinely needs capabilities that the collection does not provide.
+
 Treat data read by the handler as immutable input. Changing a returned PHP array or object does not persist anything; persistent changes require an explicit collection operation or named entity action. See the [computed-field callback contract](computed-fields.md#callback-data-contract) for signatures and an example.
 
 Creation hooks run whenever a persistent object is created, including by `draft()` and by `create(['state' => 'draft'])`. They also run for `create()` when the object is created directly in the `instance` state. In the latter case, `onafterinstantiate()` runs after `oncreate()` and `onaftercreate()` because the operation performs both creation and instantiation.
@@ -199,6 +226,8 @@ Creation hooks run whenever a persistent object is created, including by `draft(
         ]);
     }
     ```
+
+Automatic assignments that belong to the moment an object becomes an active instance should normally be performed in `onafterinstantiate()`. Do not use a CREATE policy or a computed field for such mutations: policies authorize operations, while computed functions should remain side-effect free. If a value must already exist on a draft, use the appropriate creation hook and preserve the draft state explicitly.
 
 ## Custom Methods
 
@@ -376,12 +405,12 @@ Capabilities should not encode contextual or business-specific rules.
 The following concepts should not be added as capability contexts:
 
 ```text
-same_organization
-same_condo
-accounting_period_open
-invoice_not_posted
-feature_enabled
-requires_mfa
+is_same_organization
+is_same_condo
+is_accounting_period_open
+is_invoice_not_posted
+is_feature_enabled
+has_mfa
 booking_operator
 accountant
 project_manager
@@ -411,12 +440,12 @@ Example:
 ```php
 public static function getPolicies(): array {
     return [
-        'same_organization' => [
+        'is_same_organization' => [
             'description' => 'Verifies that the current user belongs to the same organization as the object.',
             'function'    => 'policySameOrganization'
         ],
 
-        'accounting_period_open' => [
+        'is_accounting_period_open' => [
             'description' => 'Verifies that the accounting period related to the object is open.',
             'function'    => 'policyAccountingPeriodOpen'
         ],
@@ -424,10 +453,17 @@ public static function getPolicies(): array {
         'can_publish' => [
             'description' => 'Verifies that all required information is provided before publication.',
             'function'    => 'policyCanPublish'
+        ],
+
+        'is_deletable' => [
+            'description' => 'Verifies that the object is in a state that allows deletion.',
+            'function'    => 'policyIsDeletable'
         ]
     ];
 }
 ```
+
+Policy names should read as boolean predicates whenever possible. Prefer `is_...` or `has_...` for a state or characteristic, and `can_...` for a right or permitted business operation. Keep the predicate specific: `can_publish`, `is_same_organization` and `has_mfa` are clearer than `publishable`, `same_organization` or a generic `can_update`.
 
 `getPolicies()` only declares policies. It does not, by itself, decide when those policies are applied.
 
@@ -439,6 +475,14 @@ Policies may be used by:
 * workflow transitions;
 * dedicated controllers or internal services.
 
+
+#### Policy handlers
+
+Define a dedicated `policy*()` method for each policy declared in `getPolicies()`. Write all the authorization and business checks directly in that method. A policy must not call or aggregate other policies, or delegate all or part of its rules to private methods such as `validateAccountingPrerequisites()`. Repeat a check in multiple policies when each needs it.
+
+A handler can use the ORM to read data and call generic technical utilities for tasks such as format conversion. Keep each condition that determines whether the policy passes visible in the handler itself.
+
+When an operation or action requires several policies, list their names in `getOperationPolicies()` or in the action's `policies` declaration. The framework evaluates the declared policies individually.
 
 ### Operation Policies
 
@@ -474,29 +518,29 @@ An operation rule can use one of these forms:
 | `['policy_a', 'policy_b']` | Allow the operation only if all listed policies are satisfied.                          |
 | `['*' => ...]`             | Define a scoped rule map. `*` is the default rule for the whole operation.              |
 
-For `EQ_R_UPDATE`, scoped rule maps may also use field names:
+For `EQ_R_READ` and `EQ_R_UPDATE`, scoped rule maps may also use field names:
 
 ```php
 public static function getOperationPolicies(): array {
     return [
         EQ_R_CREATE => [
-            'same_organization'
+            'is_same_organization'
         ],
 
         EQ_R_READ => [
-            'same_organization'
+            'is_same_organization'
         ],
 
         EQ_R_UPDATE => [
             '*' => [
-                'same_organization'
+                'is_same_organization'
             ],
 
             'name' => true,
 
             'amount' => [
-                'same_organization',
-                'accounting_period_open'
+                'is_same_organization',
+                'is_accounting_period_open'
             ],
 
             'internal_reference' => false
@@ -504,8 +548,8 @@ public static function getOperationPolicies(): array {
 
         EQ_R_DELETE => [
             '*' => [
-                'same_organization',
-                'can_be_deleted'
+                'is_same_organization',
+                'is_deletable'
             ]
         ]
     ];
@@ -514,19 +558,21 @@ public static function getOperationPolicies(): array {
 
 In this example:
 
-* generic creation and cloning into the target class require `same_organization` for their CREATE step;
-* the generic read operation is allowed only if the `same_organization` policy is satisfied;
-* generic updates inherit the `*` rule and therefore require `same_organization`;
+* generic creation and cloning into the target class require `is_same_organization` for their CREATE step;
+* the generic read operation is allowed only if the `is_same_organization` policy is satisfied;
+* generic updates inherit the `*` rule and therefore require `is_same_organization`;
 * updating `name` does not require an additional operation policy beyond capabilities, ACLs and deprecated compatibility guards;
-* updating `amount` requires both `same_organization` and `accounting_period_open`;
+* updating `amount` requires both `is_same_organization` and `is_accounting_period_open`;
 * updating `internal_reference` is denied by operation policy;
-* the generic delete operation is allowed only if both `same_organization` and `can_be_deleted` are satisfied.
+* the generic delete operation is allowed only if both `is_same_organization` and `is_deletable` are satisfied.
 
-For `EQ_R_UPDATE`, a field without an explicit rule inherits the `*` rule. If `*` is missing, the default is `true`.
+For `EQ_R_READ` and `EQ_R_UPDATE`, a field without an explicit rule inherits the `*` rule. If `*` is missing, the default is `true`.
 
-For `EQ_R_CREATE`, `EQ_R_READ` and `EQ_R_DELETE`, a scoped rule map only uses the `*` rule. If `*` is missing, no operation policy is checked.
+For `EQ_R_CREATE` and `EQ_R_DELETE`, a scoped rule map only uses the `*` rule. If `*` is missing, no operation policy is checked.
 
 Each policy name must refer to a policy declared by `getPolicies()`. `Collection` checks policies through `AccessController::isCompliant()` for the target class, target ids, current user and operation values. During CREATE, target ids are empty and policy callbacks receive the sanitized submitted values. All listed policies must pass. If a policy returns inconsistencies, the operation is rejected.
+
+`EQ_R_CREATE` is the policy-based replacement for the deprecated `cancreate()` guard. It accepts a direct list of policy names or the global `*` rule and can enforce arbitrary contextual creation rules from the sanitized submitted values. It is not a per-field assignment map: named field scopes are ignored for CREATE and are supported only for READ and UPDATE.
 
 Operation policies are evaluated after capabilities and ACLs. Deprecated `can...()` guards may still run afterwards for backward compatibility.
 
@@ -537,13 +583,13 @@ They answer the following question:
 They should be used for contextual, transversal or reusable rules, such as:
 
 ```text
-same_organization
-same_condo
-accounting_period_open
-feature_enabled
-requires_mfa
-not_guest
-owned_by_current_customer
+is_same_organization
+is_same_condo
+is_accounting_period_open
+is_feature_enabled
+has_mfa
+is_not_guest
+is_owned_by_current_customer
 ```
 
 They do not replace ACLs or capabilities. Use field constraints for validation that depends on submitted values, and named actions or workflow transitions for dedicated business operations.
@@ -580,11 +626,11 @@ Names such as `can_update` or `can_delete` should be avoided unless they describ
 Prefer more explicit policy names:
 
 ```text
-same_organization
-same_condo
-accounting_period_open
-editable_scope
-requires_mfa
+is_same_organization
+is_same_condo
+is_accounting_period_open
+is_scope_editable
+has_mfa
 ```
 
 
@@ -792,10 +838,10 @@ project_manager
 They must not describe domain-specific contextual rules such as:
 
 ```text
-same_condo
-same_organization
-period_open
-invoice_not_posted
+is_same_condo
+is_same_organization
+is_period_open
+is_invoice_not_posted
 ```
 
 These concepts belong to ACLs, groups, object roles, operation policies, action policies, workflow rules or business guards.
@@ -1194,12 +1240,12 @@ public static function getCapabilities(): array {
 
 public static function getPolicies(): array {
     return [
-        'same_organization' => [
+        'is_same_organization' => [
             'description' => 'Verifies that the current user belongs to the same organization as the object.',
             'function'    => 'policySameOrganization'
         ],
 
-        'editable_state' => [
+        'is_in_editable_state' => [
             'description' => 'Verifies that the object is in a state that allows generic edition.',
             'function'    => 'policyEditableState'
         ]
@@ -1209,12 +1255,12 @@ public static function getPolicies(): array {
 public static function getOperationPolicies(): array {
     return [
         EQ_R_READ => [
-            'same_organization'
+            'is_same_organization'
         ],
 
         EQ_R_UPDATE => [
-            'same_organization',
-            'editable_state'
+            'is_same_organization',
+            'is_in_editable_state'
         ]
     ];
 }

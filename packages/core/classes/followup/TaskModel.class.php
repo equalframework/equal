@@ -73,7 +73,7 @@ class TaskModel extends Model {
 
     /*
     // #todo - implies that `code` is mandatory
-    public function getUniques(): array {
+    public static function getUniqueKeys(): array {
         return [
             ['object_class', 'code']
         ];

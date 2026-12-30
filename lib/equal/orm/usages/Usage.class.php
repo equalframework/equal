@@ -76,6 +76,13 @@ class Usage {
     protected $max = null;
 
     /**
+     * Return the canonical internal value. Implementations preserve null and are idempotent.
+     */
+    public function normalize(mixed $value): mixed {
+        return $value;
+    }
+
+    /**
      * Return the constraints descriptors, according to the Usage instance.
      * Since `function` properties returned by this method expect a non-static context,
      * using the ORM, those callbacks are bound to a Usage instance using `bindTo()`.

@@ -19,6 +19,10 @@ class UsagePhone extends Usage {
         }
     }
 
+    public function normalize(mixed $value): mixed {
+        return is_string($value) ? str_replace([' ', "\t", '(', ')', '.', '-', '/'], '', $value) : $value;
+    }
+
     /**
      * Validates a phone number in a normalized format (only digits and an optional + or 00 prefix).
      *

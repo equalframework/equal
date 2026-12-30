@@ -449,6 +449,9 @@ class Collection implements \Iterator, \Countable {
         return $result;
     }
 
+    /**
+     * @deprecated
+     */
     private function assertCapabilities(int $operation, array $fields=[], array $ids=[]): self {
         $user_id = $this->am->userId();
 
@@ -813,7 +816,7 @@ class Collection implements \Iterator, \Countable {
         // 3) perform search
 
         // search according to resulting domain and specific params, if given
-        $ids = $this->orm->search($this->class, $domain, $params['sort'], $params['start'], $params['limit'], $lang ?? $this->lang);
+        $ids = $this->orm->search($this->class, $domain, $params['sort'], $params['start'], $params['limit'], $lang ?: $this->lang);
 
         // $ids is an error code
         if($ids < 0) {
@@ -866,7 +869,7 @@ class Collection implements \Iterator, \Countable {
         $res = $this->orm->read($this->class, $ids, $fields, ($lang)?$lang:$this->lang);
 
         // #todo - this should be done in ObjectManager
-        $uniques = $this->model->getUnique();
+        $uniques = $this->model->getResultingUniqueKeys();
 
         // 3) duplicate each object of the collection
         foreach($res as $id => $obj) {
@@ -1178,7 +1181,7 @@ class Collection implements \Iterator, \Countable {
             ->assertOperationGuards(EQ_R_READ, $requested_fields);
 
         // 3) read values
-        $res = $this->orm->read($this->class, $ids, $requested_fields, $lang ?? $this->lang);
+        $res = $this->orm->read($this->class, $ids, $requested_fields, $lang ?: $this->lang);
         // $res is an error code, something prevented to fetch requested fields
         if($res < 0) {
             throw new \Exception($this->class.'::'.implode(',', $fields), $res);
@@ -1266,7 +1269,7 @@ class Collection implements \Iterator, \Countable {
                 $searchDomain->merge(new Domain([ 'id', 'in', $this->objects[$id][$field] ?? [] ]));
 
                 /** @var Collection */
-                $children = $target['foreign_object']::search($searchDomain->toArray(), $subparams)->read($subfields, $lang ?? $this->lang);
+                $children = $target['foreign_object']::search($searchDomain->toArray(), $subparams)->read($subfields, $lang ?: $this->lang);
 
                 if($target['result_type'] === 'many2one') {
                     // many2one might be either null or a Model object (which might contain sub-collections)
@@ -1306,7 +1309,7 @@ class Collection implements \Iterator, \Countable {
 
         $ids = $this->ids();
 
-        $res = $this->orm->instantiate($this->class, $ids, ($lang) ? $lang : $this->lang);
+        $res = $this->orm->instantiate($this->class, $ids, $lang ?: $this->lang, ['modified' => time(), 'modifier' => $user_id]);
 
         if(is_int($res) && $res < 0) {
             $last_error = $this->orm->getLastError();
@@ -1331,16 +1334,14 @@ class Collection implements \Iterator, \Countable {
     /**
      * Persists the same values on every selected object through the secured technical-write path.
      *
-     * Unlike update(), write() enforces UPDATE capabilities, ACLs, operation policies, and the legacy
-     * `canupdate()` guard, but skips ORM validation and lifecycle processing.
+     * Enforces UPDATE capabilities, ACLs, operation policies, and the legacy `canupdate()` guard (same as `update()`),
+     * but skips objects validation and lifecycle processing.
      *
      * Consequences:
      *   - `readonly` are writable, `required` can be set to null, and `unique` are not checked;
      *   - entity and field callbacks are not invoked (onupdate..., onbefore..., onafter...);
      *   - dependent fields are neither invalidated nor recomputed;
      *   - `state` values are ignored and no workflow transition is triggered.
-     *
-     * Database constraints still apply.
      *
      * @param   array       $values   Associative array mapping fields and values.
      * @param   string|null $lang     Language for multilang fields.
@@ -1391,7 +1392,8 @@ class Collection implements \Iterator, \Countable {
             ->assertOperationPolicies(EQ_R_UPDATE, $fields, $ids, $values)
             ->assertOperationGuards(EQ_R_UPDATE, array_diff_key($values, Model::getSpecialColumns()));
 
-        // by convention, update operation sets modifier as current user
+        // Set the audit fields for this write.
+        $values['modified'] = time();
         $values['modifier'] = $user_id;
 
         // 3) update objects
@@ -1488,6 +1490,7 @@ class Collection implements \Iterator, \Countable {
 
         // 4) update objects
         // #memo - unless explicitly assigned to another value than 'draft', update operation sets state to 'instance'
+        $values['modified'] = time();
         $res = $this->orm->update($this->class, $ids, $values, ($lang) ? $lang : $this->lang);
         if($res <= 0) {
             $last_error = $this->orm->getLastError();
@@ -1553,7 +1556,7 @@ class Collection implements \Iterator, \Countable {
                 ->assertOperationGuards(EQ_R_DELETE);
 
             // 3) delete objects
-            $res = $this->orm->delete($this->class, $ids, $permanent);
+            $res = $this->orm->delete($this->class, $ids, $permanent, ['modified' => time(), 'modifier' => $user_id]);
             if($res <= 0) {
                 trigger_error("ORM::unexpected error when updating {$this->class} objects:".$this->orm->getLastError(), EQ_REPORT_INFO);
                 throw new \Exception('deletion_failed', $res);
@@ -1589,14 +1592,14 @@ class Collection implements \Iterator, \Countable {
         // retrieve targeted identifiers
         $ids = $this->ids();
         if(count($ids)) {
+            $user_id = $this->am->userId();
             // attempt to perform transition
-            $can_transition = $this->orm->transition($this->class, $ids, $transition, $strict);
-            if($can_transition < 0) {
-                trigger_error("ORM::unexpected error for transition '{$transition}' on '{$this->class}' objects:".$this->orm->getLastError(), EQ_REPORT_WARNING);
-                throw new \Exception('transition_failed', $can_transition);
-            }
-            elseif(count($can_transition)) {
+            $can_transition = $this->orm->transition($this->class, $ids, $transition, $strict, ['modified' => time(), 'modifier' => $user_id]);
+            if(count($can_transition)) {
                 throw new \Exception(serialize($can_transition), EQ_ERROR_INVALID_PARAM);
+            }
+            foreach($ids as $id) {
+                $this->logger->log($user_id, 'transition', $this->class, $id, ['transition' => $transition]);
             }
         }
         return $this;

@@ -9,15 +9,14 @@ The pipeline is implemented with CircleCI. Its source of truth is [`.circleci/co
 
 ## Workflow overview
 
-CircleCI runs the `build_and_test` workflow. The configuration has no branch or tag filters, so filtering, if any, is controlled outside the repository by the CircleCI project settings.
+CircleCI runs `build_and_test` automatically and starts the PHP 8.3 coverage job after manual approval in `test_php_8_3_with_code_coverage`. The configuration has no branch or tag filters, so filtering, if any, is controlled outside the repository by the CircleCI project settings.
 
-The workflow uses the following compatibility matrix:
-
-| Job | PHP image | Database image | Test mode |
-| --- | --- | --- | --- |
-| `php_8-3` | `cimg/php:8.3` | `mysql:5.7` | Full core tests with line coverage |
-| `php_8-4` | `cimg/php:8.4` | `mysql:5.7` | Full core tests |
-| `php_8-5` | `cimg/php:8.5` | `mysql:5.7` | Full core tests |
+| Workflow | Job | PHP image | Database image | Test mode |
+| --- | --- | --- | --- | --- |
+| `build_and_test` | `php_8-4` | `cimg/php:8.4` | `mysql:5.7` | Full core tests |
+| `build_and_test` | `php_8-5` | `cimg/php:8.5` | `mysql:5.7` | Full core tests |
+| `build_and_test` | `php_8-6` | `cimg/php:8.6` | `mysql:5.7` | Full core tests |
+| `test_php_8_3_with_code_coverage` | `php_8-3` | `cimg/php:8.3` | `mysql:5.7` | Full core tests with line coverage |
 
 All jobs use `~/repo` as their working directory. MySQL is started as a secondary container with database `equal` and root password `test`.
 
@@ -52,7 +51,7 @@ The database and package initialization steps are intentional: CI validates the 
 
 ## Static analysis
 
-Every PHP job installs PHPStan 2.x and runs:
+Every PHP job installs the Composer development dependency `phpstan/phpstan:^2.3` and runs the same level 3 analysis.
 
 ```bash
 vendor/bin/phpstan analyse \
@@ -70,7 +69,33 @@ The configuration:
 - declares runtime constants whose values depend on the generated configuration;
 - treats PHPDoc types as useful information, but not as certain runtime facts.
 
-The `packages/` path is recursive. In a developer checkout where application submodules and their dependencies are installed, PHPStan can also discover PHP files under nested `node_modules/` or `vendor/` directories. The CI checkout does not initialize those application submodules. When reproducing the check locally, analyze only repository-owned source directories or ensure third-party dependency directories are excluded.
+### Running PHPStan locally
+
+Use PHP 8.3 or later on the CLI and Composer 2. Run the commands from the repository root. Check the active runtime with `php -v` and use the same PHP version as the CI job you want to reproduce. The PHPStan configuration loads `eq.lib.php`, which uses `config/schema.json` and reads `config/config.json` if present. The default eQual configuration is sufficient for standalone analysis, which can run without a database or Xdebug.
+
+PHPStan is installed on demand in CircleCI. Install it locally as a development dependency, check the installed version, and run the same analysis.
+
+On Linux, macOS, or WSL:
+
+```bash
+composer require --dev --no-interaction --prefer-dist 'phpstan/phpstan:^2.3'
+vendor/bin/phpstan --version
+vendor/bin/phpstan analyse --no-progress --level=3 --memory-limit=-1 --configuration=.circleci/phpstan.neon
+```
+
+On Windows with PowerShell, Composer's `~2.3` selects the same range as `^2.3` and avoids caret escaping in the Windows Composer launcher.
+
+```powershell
+composer require --dev --no-interaction --prefer-dist 'phpstan/phpstan:~2.3'
+.\vendor\bin\phpstan.bat --version
+.\vendor\bin\phpstan.bat analyse --no-progress --level=3 --memory-limit=-1 --configuration=.circleci/phpstan.neon
+```
+
+The install command updates `composer.json` and `composer.lock` in the checkout where you run it.
+
+For a focused check, append the file or directory to analyze. For example, append `lib/equal` to limit analysis to framework code. Explicit paths replace the paths from the configuration. The full command scans `packages/` recursively, including PHP files in initialized application submodules and their nested dependencies. Use a checkout without initialized application submodules to match CI's file scope.
+
+See the [PHPStan command-line guide](https://phpstan.org/user-guide/command-line-usage) and [Composer version constraints](https://getcomposer.org/doc/articles/versions.md) for additional options.
 
 ## Tests and package consistency
 
@@ -86,7 +111,7 @@ For more information about these controllers, see [Package utilities](../../oper
 
 ## Code coverage
 
-Only the PHP 8.3 job collects coverage. This keeps coverage tied to the lowest supported PHP version while the other jobs focus on compatibility.
+The PHP 8.3 job collects coverage after manual approval. See [Code coverage](code-coverage.md) for the approval step and the local procedure.
 
 The coverage stage:
 
@@ -110,22 +135,9 @@ Coverage artifacts and failure logs are build artifacts; they are not committed 
 
 ## Reproducing CI locally
 
-Use a disposable environment with a reachable MySQL instance because the initialization commands recreate framework state. From the repository root, run the validation sequence shown above, then run PHPStan with the repository configuration.
+To reproduce the full workflow, use a disposable environment with a reachable MySQL instance and run the [validation sequence](#validation-sequence) from the repository root. After initializing the `core` package, [install and run PHPStan](#running-phpstan-locally). Then run the package consistency check and core tests.
 
-The repository supports the `./equal.run` wrapper for local Unix-like environments. For example:
-
-```bash
-./equal.run --do=test_db-connectivity
-./equal.run --do=init_db
-./equal.run --do=init_package --package=core --import=true
-./equal.run --do=test_package-consistency --level=error --package=core
-./equal.run --do=test_package --package=core --scope=*
-vendor/bin/phpstan analyse --no-progress --level=3 \
-  --memory-limit=-1 \
-  --configuration=.circleci/phpstan.neon
-```
-
-Running the coverage job exactly also requires Xdebug and the compatible `phpunit/php-code-coverage` autoloader expected by `.circleci/coverage.php`. The CircleCI configuration remains the reference for that setup.
+To reproduce the optional coverage job, follow the [local coverage procedure](code-coverage.md#running-coverage-locally).
 
 ## CI versus deployment
 

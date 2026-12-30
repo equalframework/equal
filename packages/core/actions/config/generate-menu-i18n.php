@@ -87,7 +87,7 @@ if(file_exists($file) && !$params['overwrite']) {
 }
 
 if(!is_dir(EQ_BASEDIR."/packages/$package/i18n/$lang")) {
-    mkdir(EQ_BASEDIR."/packages/$package/i18n/$lang", 0777, true);
+    mkdir(EQ_BASEDIR."/packages/$package/i18n/$lang", 0755, true);
     if(!is_dir(EQ_BASEDIR."/packages/$package/i18n/$lang")) {
         throw new Exception("file_access_denied", EQ_ERROR_UNKNOWN);
     }

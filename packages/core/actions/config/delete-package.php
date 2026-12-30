@@ -24,7 +24,7 @@
     ],
     'access'        => [
         'visibility'    => 'protected',
-        'groups'        => ['users']
+        'groups'        => ['admins']
     ],
     'response'      => [
         'content-type'  => 'text/plain',

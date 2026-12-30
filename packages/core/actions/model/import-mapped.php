@@ -102,8 +102,15 @@ $createMapColMapping = function(array $entity_mapping, array $data, array $index
             break;
     }
 
-    foreach($map_col_mapping as $col_mapping) {
-        usort($col_mapping['data_transformers_ids'], 'order');
+    foreach($map_col_mapping as $column_key => $col_mapping) {
+        if($col_mapping === null) {
+            continue;
+        }
+
+        usort(
+            $map_col_mapping[$column_key]['data_transformers_ids'],
+            static fn($left, $right): int => ($left['order'] ?? 1) <=> ($right['order'] ?? 1)
+        );
     }
 
     return $map_col_mapping;

@@ -105,6 +105,8 @@ The ORM implements methods allowing to:
 
 In the ORM system, object definitions are structured using classes that inherit from `equal\orm\Model`. This base class provides methods and properties that are common to all objects within the system.
 
+Inside a package, every file matching `packages/{package}/classes/**/*.class.php` is an ORM model definition. The `classes/` tree is not a location for service, utility, or `Helper` classes. Logic that belongs to a model should be declared in that model's own `.class.php` file; use the dedicated controller, data-provider, view, or translation directories only for their respective artifacts.
+
 #### Fields Definition
 
 Each model class must implement at least one mandatory method: `getColumns()`. This method is essential as it defines the model fields.
@@ -116,12 +118,50 @@ Below is a basic implementation of the `getColumns()` method:
 ```php
 <?php
 [...]
-    
+
 public static function getColumns() {
     // Returns an empty array by default
     return [];
 }
 ```
+
+#### Use adapted field values directly
+
+When the ORM loads scalar field values, `DataAdapter::adaptIn()` converts them to the PHP representation selected by the field's usage. The model declares a usage explicitly or derives it from the field type. Use correctly adapted values directly so the declared type and any `null` value are preserved.
+
+For an invoice whose `organization_id` is a `many2one` field, reading it without relational subfields yields `int|null`.
+
+```php
+$self->read([
+    'id',
+    'organization_id'
+]);
+
+foreach($self as $id => $invoice) {
+    $organization_id = $invoice['organization_id'];
+
+    // ...
+}
+```
+
+Adding `(int)` to the assignment is redundant for an integer and would turn an absent relation (`null`) into `0`. If the operation requires an organization, check that the relation is present.
+
+Use an explicit conversion at system boundaries when the source does not guarantee the required type. This includes unadapted external data, raw query results, files, values from third-party libraries, and processing that bypasses the adapters.
+
+#### Overriding an Inherited Field
+
+When a child model overrides an inherited field, its descriptor replaces the parent descriptor as a whole. The child must therefore repeat the complete field definition, including every property that must remain effective.
+
+Do not build a partial override from the parent descriptor:
+
+```php
+'operation_assignment' => array_replace(
+    ParentModel::getColumns()['operation_assignment'],
+    ['dependents' => ['is_reconcilable']]
+)
+```
+
+Instead, declare the complete descriptor in the child model. This keeps the resulting schema explicit and prevents an ancestor change from silently altering the child field.
 
 ---
 
@@ -245,7 +285,7 @@ To store objects, the ORM utilizes a dedicated table in the database following t
 
 However, it is also possible to have inheritance that is distinct from the table assignment in the database.
 
-For example, the classes `sale\customer\Customer` and `identity\Contact` both inherit from the class `identity\Partner`. However, they are distinct objects which are preferable not to mix. In such cases, it is possible to manually define the table to be used for a class via the `getModelTable()` method.
+When concrete descendants share inherited behavior but must remain distinct persistence models, each class can explicitly define its table through the `getModelTable()` method.
 
 ### Model Storage and Discrimination
 

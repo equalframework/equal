@@ -16,7 +16,8 @@ No single tool establishes code quality:
 | --- | --- | --- |
 | Review and focused tests | Protect behavior, security, and compatibility | Required; core tests run in every job |
 | Code coverage | Reveal unexecuted framework lines | Enforced for **lib/equal/** with an 80% threshold |
-| PHPStan | Detect type and control-flow problems | Runs at level 3 on PHP 8.3, 8.4, and 8.5 |
+| PHPStan | Detect type and control-flow problems | Runs at level 3 on PHP 8.4, 8.5, and 8.6, and on PHP 8.3 in the optional coverage job |
+| [Fluid Attacks SAST](#security-assessment-with-casa) | Identify potential security weaknesses ahead of a CASA assessment | Run locally on demand |
 | **core_test_package-consistency** | Validate eQual package structure and references | Runs for **core** in every job |
 | **php -l** | Validate PHP syntax | Required locally for changed PHP files |
 | **core_config_format-php** | Apply a small set of mechanical package-formatting rules | Not currently run by CircleCI |
@@ -60,9 +61,45 @@ CircleCI runs level 3 analysis using **.circleci/phpstan.neon**:
 vendor/bin/phpstan analyse --no-progress --level=3 --memory-limit=-1 --configuration=.circleci/phpstan.neon
 ~~~
 
-The configuration analyzes **lib/** and **packages/**, bootstraps the framework through **eq.lib.php**, and declares dynamic configuration constants.
+The configuration analyzes **lib/** and **packages/**, bootstraps the framework through **eq.lib.php**, and declares dynamic configuration constants. See [Running PHPStan locally](ci-cd.md#running-phpstan-locally) for installation and commands on Linux, macOS, WSL, and Windows.
 
 Do not change behavior merely to silence a report. Determine whether the message identifies a real defect, incomplete type information, or unsupported dynamic framework behavior, then make the smallest justified correction.
+
+## Security assessment with CASA
+
+The Cloud Application Security Assessment (CASA) is an App Defense Alliance framework based on the OWASP Application Security Verification Standard (ASVS). It defines security controls for web applications and APIs, with the depth of review based on the application's risk and the data it handles. [CASA overview](https://www.appdefensealliance.org/standards/casa).
+
+Fluid Attacks performs static application security testing (SAST). It looks for potential weaknesses in supported source files without running the application. Use the findings to review and fix issues before an assessment. For formal verification, follow the instructions in your CASA notification and work with an authorized assessment lab. [CASA static scanning guidance](https://appdefensealliance.dev/casa/tier-2/ast-guide/static-scan).
+
+### Run the SAST scan with Docker
+
+You need Git and a running Docker engine with Linux container support. Run the following in Bash on Linux, macOS, or WSL with Docker integration enabled. The example scans a fresh eQual checkout without starting eQual or MySQL. For an application assessment, use the application's repository and check out the revision in scope.
+
+~~~bash
+mkdir fluidattacks
+cd fluidattacks
+git clone https://github.com/equalframework/equal.git my_app/
+
+cat > config.yaml <<'EOF'
+namespace: my_app
+output:
+  file_path: /working-dir/Fluid-Attacks-Results.csv
+  format: CSV
+working_dir: /working-dir/my_app
+language: EN
+sast:
+  include:
+    - .
+EOF
+
+docker pull fluidattacks/sast:latest
+docker run --rm -v "$(pwd):/working-dir" \
+  fluidattacks/sast:latest sast scan /working-dir/config.yaml
+~~~
+
+Docker mounts the current directory at `/working-dir`, so `Fluid-Attacks-Results.csv` is written beside `config.yaml` on the host. The scan covers supported files present in `my_app/`. If the assessment scope includes submodules, initialize them before scanning. [Fluid Attacks Docker guide](https://docs.fluidattacks.com/find-fix/use-cli/use-scanners/docker) and [scanner configuration reference](https://docs.fluidattacks.com/integrations/scanners/set-up/configure).
+
+Review each finding in the CSV, confirm whether it applies to the scanned code, and rerun the scan after fixing confirmed issues. Keep the report out of Git because it can contain source snippets and details about weaknesses. [Report fields](https://docs.fluidattacks.com/find-fix/use-cli/use-scanners/understanding-outputs).
 
 ## Package consistency
 

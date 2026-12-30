@@ -11,6 +11,15 @@ namespace core\tests\fixtures\workflow {
     class WorkflowTransitionProbe extends \core\security\AuthenticationFactor
     {
         private static $transition_events = [];
+        private static $fail_id = null;
+        private static $cascade_id = null;
+        private static $failure_code = 0;
+
+        public static function configureFailure($fail_id = null, $cascade_id = null, $failure_code = 0) {
+            self::$fail_id = $fail_id;
+            self::$cascade_id = $cascade_id;
+            self::$failure_code = $failure_code;
+        }
 
         public static function getColumns(): array {
             return [
@@ -28,6 +37,7 @@ namespace core\tests\fixtures\workflow {
                     'transitions' => [
                         'activate' => [
                             'status'   => 'active',
+                            'watch'    => ['confirmed_at'],
                             'onbefore' => 'onbeforeActivate',
                             'onafter'  => 'onafterActivate'
                         ],
@@ -76,6 +86,12 @@ namespace core\tests\fixtures\workflow {
                 'ids'  => $self->ids()
             ];
             $self->update(['label' => 'after']);
+            if(self::$cascade_id !== null && $self->ids()[0] !== self::$cascade_id) {
+                self::id(self::$cascade_id)->transition('activate');
+            }
+            if($self->ids()[0] === self::$fail_id) {
+                throw new \RuntimeException('workflow_test_failure', self::$failure_code);
+            }
         }
     }
 }
@@ -326,6 +342,169 @@ namespace {
                     WorkflowTransitionProbe::ids($ids)->delete(true);
                 }
             }
+        ],
+        '6107' => [
+            'description' => 'Workflow: a hook failure rolls back every object and clears cached values.',
+            'act' => function() {
+                $ids = [];
+                foreach([1, 2] as $_) {
+                    $ids[] = WorkflowTransitionProbe::create([
+                        'user_id' => EQ_ROOT_USER_ID, 'type' => 'totp', 'label' => 'pending'
+                    ])->read(['id'])->first()['id'];
+                }
+                WorkflowTransitionProbe::configureFailure($ids[1]);
+                $error = 0;
+                $message = null;
+                $type = null;
+                try {
+                    WorkflowTransitionProbe::ids($ids)->transition('activate');
+                }
+                catch(\Exception $e) {
+                    $error = $e->getCode();
+                    $message = $e->getMessage();
+                    $type = get_class($e);
+                }
+                finally {
+                    WorkflowTransitionProbe::configureFailure();
+                }
+                return [
+                    'ids' => $ids,
+                    'error' => $error,
+                    'message' => $message,
+                    'type' => $type,
+                    'objects' => WorkflowTransitionProbe::ids($ids)->read(['status', 'label'])->toArray()
+                ];
+            },
+            'assert' => fn($result) => $result['error'] === 0
+                && $result['message'] === 'workflow_test_failure'
+                && $result['type'] === \RuntimeException::class
+                && array_column($result['objects'], 'status') === ['pending', 'pending']
+                && array_column($result['objects'], 'label') === ['pending', 'pending'],
+            'rollback' => fn($result) => WorkflowTransitionProbe::ids($result['ids'])->delete(true)
+        ],
+        '6108' => [
+            'description' => 'Workflow: a failed cascading transition rolls back the outer transition.',
+            'act' => function() {
+                $ids = [];
+                foreach([1, 2] as $_) {
+                    $ids[] = WorkflowTransitionProbe::create([
+                        'user_id' => EQ_ROOT_USER_ID, 'type' => 'totp', 'label' => 'pending'
+                    ])->read(['id'])->first()['id'];
+                }
+                WorkflowTransitionProbe::configureFailure($ids[1], $ids[1]);
+                $error = 0;
+                $message = null;
+                $type = null;
+                try {
+                    WorkflowTransitionProbe::id($ids[0])->transition('activate');
+                }
+                catch(\Exception $e) {
+                    $error = $e->getCode();
+                    $message = $e->getMessage();
+                    $type = get_class($e);
+                }
+                finally {
+                    WorkflowTransitionProbe::configureFailure();
+                }
+                return [
+                    'ids' => $ids,
+                    'error' => $error,
+                    'message' => $message,
+                    'type' => $type,
+                    'objects' => WorkflowTransitionProbe::ids($ids)->read(['status', 'label'])->toArray()
+                ];
+            },
+            'assert' => fn($result) => $result['error'] === 0
+                && $result['message'] === 'workflow_test_failure'
+                && $result['type'] === \RuntimeException::class
+                && array_column($result['objects'], 'status') === ['pending', 'pending']
+                && array_column($result['objects'], 'label') === ['pending', 'pending'],
+            'rollback' => fn($result) => WorkflowTransitionProbe::ids($result['ids'])->delete(true)
+        ],
+        '6109' => [
+            'description' => 'Workflow: cascading transitions commit together.',
+            'act' => function() {
+                $ids = [];
+                foreach([1, 2] as $_) {
+                    $ids[] = WorkflowTransitionProbe::create([
+                        'user_id' => EQ_ROOT_USER_ID, 'type' => 'totp', 'label' => 'pending'
+                    ])->read(['id'])->first()['id'];
+                }
+                WorkflowTransitionProbe::configureFailure(null, $ids[1]);
+                try {
+                    WorkflowTransitionProbe::id($ids[0])->transition('activate');
+                }
+                finally {
+                    WorkflowTransitionProbe::configureFailure();
+                }
+                return [
+                    'ids' => $ids,
+                    'objects' => WorkflowTransitionProbe::ids($ids)->read(['status', 'label'])->toArray()
+                ];
+            },
+            'assert' => fn($result) => array_column($result['objects'], 'status') === ['active', 'active']
+                && array_column($result['objects'], 'label') === ['after', 'after'],
+            'rollback' => fn($result) => WorkflowTransitionProbe::ids($result['ids'])->delete(true)
+        ],
+        '6110' => [
+            'description' => 'Workflow: an automatic transition failure is raised by Collection::update().',
+            'act' => function() {
+                $id = WorkflowTransitionProbe::create([
+                    'user_id' => EQ_ROOT_USER_ID, 'type' => 'totp', 'label' => 'pending'
+                ])->read(['id'])->first()['id'];
+                WorkflowTransitionProbe::configureFailure($id);
+                $error = null;
+                try {
+                    WorkflowTransitionProbe::id($id)->update(['confirmed_at' => time()]);
+                }
+                catch(\Exception $e) {
+                    $error = [get_class($e), $e->getMessage(), $e->getCode()];
+                }
+                finally {
+                    WorkflowTransitionProbe::configureFailure();
+                }
+                return [
+                    'id' => $id,
+                    'error' => $error,
+                    'object' => WorkflowTransitionProbe::id($id)->read(['status', 'label'])->first()
+                ];
+            },
+            'assert' => fn($result) => $result['error'] === [\Exception::class, 'update_failed', EQ_ERROR_UNKNOWN]
+                && $result['object']['status'] === 'pending'
+                && $result['object']['label'] === 'pending',
+            'rollback' => fn($result) => WorkflowTransitionProbe::id($result['id'])->delete(true)
+        ],
+        '6111' => [
+            'description' => 'Workflow: automatic transition errors normalize positive codes and preserve negative codes.',
+            'act' => function() {
+                $ids = [];
+                $errors = [];
+                foreach([42, EQ_ERROR_SQL] as $code) {
+                    $id = WorkflowTransitionProbe::create([
+                        'user_id' => EQ_ROOT_USER_ID, 'type' => 'totp', 'label' => 'pending'
+                    ])->read(['id'])->first()['id'];
+                    $ids[] = $id;
+                    WorkflowTransitionProbe::configureFailure($id, null, $code);
+                    try {
+                        WorkflowTransitionProbe::id($id)->update(['confirmed_at' => time()]);
+                    }
+                    catch(\Exception $e) {
+                        $errors[] = $e->getCode();
+                    }
+                    finally {
+                        WorkflowTransitionProbe::configureFailure();
+                    }
+                }
+                return [
+                    'ids' => $ids,
+                    'errors' => $errors,
+                    'objects' => WorkflowTransitionProbe::ids($ids)->read(['status', 'label'])->toArray()
+                ];
+            },
+            'assert' => fn($result) => $result['errors'] === [EQ_ERROR_UNKNOWN, EQ_ERROR_SQL]
+                && array_column($result['objects'], 'status') === ['pending', 'pending']
+                && array_column($result['objects'], 'label') === ['pending', 'pending'],
+            'rollback' => fn($result) => WorkflowTransitionProbe::ids($result['ids'])->delete(true)
         ]
     ];
 }

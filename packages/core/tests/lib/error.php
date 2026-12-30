@@ -112,6 +112,9 @@ $tests = [
             if(!mkdir($log_dir, 0700)) {
                 throw new RuntimeException('Unable to create the Reporter test log directory.');
             }
+            if(!touch($log_path)) {
+                throw new RuntimeException('Unable to create the Reporter test log file.');
+            }
 
             try {
                 // Run fatal() in a child process so its exit leaves the test runner active.

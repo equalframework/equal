@@ -175,7 +175,7 @@ class Message extends Model {
         return $result;
     }
 
-    public function getUniques(): array {
+    public static function getUniqueKeys(): array {
         return [
             ['object_class', 'object_id', 'message_model_id']
         ];

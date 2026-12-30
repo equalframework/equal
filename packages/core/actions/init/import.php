@@ -59,6 +59,10 @@ use equal\db\DBManipulator;
         'charset'       => 'utf-8',
         'accept-origin' => '*'
     ],
+    'access'        => [
+        'visibility'    => 'protected',
+        'groups'        => ['admins']
+    ],
     'constants'     => ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_DBMS'],
     'providers'     => ['context', 'adapt']
 ]);

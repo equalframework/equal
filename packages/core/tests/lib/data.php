@@ -244,8 +244,8 @@ $tests = [
             ['validate' => $validator] = eQual::inject(['validate']);
 
             return [
-                $validator->checkConstraints($field, 'new'),
-                $validator->checkConstraints($field, 'other')
+                $validator->validateValue('new', $field),
+                $validator->validateValue('other', $field)
             ];
         },
         'assert'      => fn($results) => $results[0] === [] && $results[1] === [
@@ -254,12 +254,12 @@ $tests = [
         ]
     ],
     '4002' => [
-        'description' => 'Allow a null value when checking an optional field.',
-        'arrange'     => fn() => new Field(['type' => 'string', 'usage' => 'text/plain:3'], 'status'),
+        'description' => 'Allow a null value when validating an optional URL field.',
+        'arrange'     => fn() => new Field(['type' => 'string', 'usage' => 'uri/url'], 'url'),
         'act'         => function($field) {
             ['validate' => $validator] = eQual::inject(['validate']);
 
-            return $validator->checkConstraints($field, null);
+            return $validator->validateValue(null, $field);
         },
         'assert'      => fn($errors) => $errors === []
     ],

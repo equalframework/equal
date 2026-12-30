@@ -11,12 +11,12 @@ eQual::run('do', 'sale_booking_Booking_confirm', ['id' => $booking_id]);
 ```php
 'confirm' => [
   'description' => 'Confirm booking.',
-  'policies' => ['confirmable'],
+  'policies' => ['can_confirm'],
   'function' => 'doConfirm'
 ]
 ```
 
-The `confirmable` policy must be declared in `getPolicies()` and must validate every predictable prerequisite, such as the current status and the presence and compatibility of required relations. It must complete those checks for the full target collection before the action starts mutating objects.
+The `can_confirm` policy must be declared in `getPolicies()` and must validate every predictable prerequisite, such as the current status and the presence and compatibility of required relations. It must complete those checks for the full target collection before the action starts mutating objects.
 
 The action body then contains only the success path:
 

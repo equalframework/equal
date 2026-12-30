@@ -27,9 +27,9 @@ $credential_type_definitions = [
         'code'        => 'microsoft-outlook',
         'description' => 'Microsoft Entra application credentials used to access Outlook.',
         'template'    => [
-            'MS_TENANT_ID'             => 'exemple.onmicrosoft.com',
-            'MS_OUTLOOK_CLIENT_ID'     => 'cbdd9d60-b691-1026-8748-45e596dbd65e',
-            'MS_OUTLOOK_CLIENT_SECRET' => 'xIH8Q~.1tYaUl3IxPm3eRYamBLc4Ptc_3l3vDanQ'
+            'MICROSOFT_TENANT_ID'             => 'exemple.onmicrosoft.com',
+            'MICROSOFT_OUTLOOK_CLIENT_ID'     => 'cbdd9d60-b691-1026-8748-45e596dbd65e',
+            'MICROSOFT_OUTLOOK_CLIENT_SECRET' => 'xIH8Q~.1tYaUl3IxPm3eRYamBLc4Ptc_3l3vDanQ'
         ],
         'translations' => [
             'fr' => [
@@ -41,10 +41,10 @@ $credential_type_definitions = [
         'code'        => 'microsoft-business-central',
         'description' => 'Microsoft Entra application credentials used to access Business Central.',
         'template'    => [
-            'MS_TENANT_ID'        => 'example.onmicrosoft.com',
-            'MS_COMPANY_ID'       => '11111111-2222-3333-4444-555555555555',
-            'MS_BC_CLIENT_ID'     => 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-            'MS_BC_CLIENT_SECRET' => 'BC_CLIENT_SECRET_EXAMPLE_0123456789'
+            'MICROSOFT_TENANT_ID'           => 'example.onmicrosoft.com',
+            'MICROSOFT_COMPANY_ID'          => '11111111-2222-3333-4444-555555555555',
+            'MICROSOFT_OAUTH_CLIENT_ID'     => 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+            'MICROSOFT_OAUTH_CLIENT_SECRET' => 'BC_CLIENT_SECRET_EXAMPLE_0123456789'
         ],
         'translations' => [
             'fr' => [

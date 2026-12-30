@@ -505,10 +505,16 @@ foreach($classes as $class) {
 
     $getUniqueMethod = new ReflectionMethod($class_name, 'getUnique');
     if($getUniqueMethod->getDeclaringClass()->getName() === $class_name) {
-        $result[] = "WARN  - ORM - Class $class_name: Usage of deprecated method 'getUnique()'; use 'getUniques()' instead ($class_filename)";
+        $result[] = "WARN  - ORM - Class $class_name: Usage of deprecated method 'getUnique()'; use 'getUniqueKeys()' instead ($class_filename)";
     }
 
-    $uniques = $model->getUnique();
+    $getUniqueMethod = new ReflectionMethod($class_name, 'getUniques');
+    if($getUniqueMethod->getDeclaringClass()->getName() === $class_name) {
+        $result[] = "WARN  - ORM - Class $class_name: Usage of deprecated method 'getUniques()'; use 'getUniqueKeys()' instead ($class_filename)";
+    }
+
+    $uniques = $class_name::getUniqueKeys();
+
     if(!is_array($uniques)) {
         $result[] = "ERROR - ORM - Class $class_name: Unique constraints must be an array ($class_filename)";
         $uniques = [];

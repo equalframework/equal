@@ -35,17 +35,38 @@ use equal\services\Container;
      CLI
              equal.run --get=test_hello
      HTTP
-             /?get=resiway_tests&id=1&test=2
+             /?get=model_read&entity=core\Group&ids[]=2&fields[]=id
      PHP
              run('get', 'utils_sql-schema', ['package'=>'core']);
 */
 
 // Bootstrap the library holding system constants and functions definitions and autoload support.
-$bootstrap = dirname(__FILE__).'/eq.lib.php';
+try {
+    $bootstrap = __DIR__ . '/eq.lib.php';
 
-if( (include($bootstrap)) === false ) {
-    die('Great Scott! eQual lib is missing.');
+    if(!is_file($bootstrap)) {
+        throw new RuntimeException('missing_eq_lib');
+    }
+
+    require $bootstrap;
 }
+catch(Throwable $e) {
+    $prev = $e->getPrevious();
+    $status = http_response_code();
+    if($status === false || $status < 400) {
+        http_response_code(500);
+    }
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+        'errors' => [
+            'INVALID_CONFIG' => [
+                'bootstrap_failed' => ($prev !== null) ? $prev->getMessage() : $e->getMessage()
+            ]
+        ]
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    exit(1);
+}
+
 // remove PHP signature in prod
 if(constant('ENV_MODE') == 'production') {
     header_remove('x-powered-by');
@@ -122,7 +143,7 @@ try {
         }
         // if route cannot be resolved, raise a "UNKNOWN_OBJECT" exception (HTTP 404)
         if(!($route = $router->resolve($path, $method))) {
-            throw new Exception("Unknown route '$method':'$path'", EQ_ERROR_UNKNOWN_OBJECT);
+            throw new Exception('unknown_route', EQ_ERROR_UNKNOWN_OBJECT);
         }
         // fetch resolved parameters
         $params = $route['params'];
@@ -178,7 +199,7 @@ try {
                 'ip'        => (string) $ip_address,
                 'headers'   => $request->getHeaders(true),
                 'body'      => $request->getBody()
-            ], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
         );
 
     if($route['operation']['name'] === 'core' && $route['operation']['type'] !== 'show') {
@@ -275,7 +296,7 @@ catch(Throwable $e) {
                 'headers'   => $request_headers,
                 'status'    => $http_status,
                 'error'     => eq_error_name($error_code) . ": " . $msg
-            ], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES),
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
             ($http_status < 500) ? EQ_REPORT_WARNING : EQ_REPORT_ERROR
         );
     }

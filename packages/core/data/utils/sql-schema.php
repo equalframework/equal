@@ -187,7 +187,7 @@ foreach($classes as $class) {
     if(count($columns_diff) === count($columns_full)) {
         $map_indexed_columns = [];
         if(method_exists($model, 'getUnique')) {
-            $constraints = (array) $model->getUnique();
+            $constraints = (array) $model->getResultingUniqueKeys();
 
             foreach($constraints as $unique_fields) {
 

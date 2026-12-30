@@ -19,8 +19,30 @@
 19. Use `--announce=true` to inspect or validate a controller contract without executing its business logic after `eQual::announce()`.
 20. When one controller must call another, use `eQual::run('do', '{controller}', $params)` for action handlers and `eQual::run('get', '{controller}', $params)` for data providers; do not duplicate the target controller logic.
 21. When testing a controller that calls another controller, verify both the caller behavior and the target controller contract, using `--announce=true` on the target when only its declared params/response need to be checked.
-22. For model synchronization logic, prefer a named ORM action triggered with `$self->do('action_name')` from hooks instead of a private helper call.
-23. Do not add public model helper methods unless an existing consumer or stable cross-entity API clearly requires them.
+22. Define reusable model synchronization as a named ORM action and invoke it with `$self->do('action_name')` from hooks.
+23. Use model actions, policies, computed fields, or data providers as appropriate.
+
+## Model conventions
+
+- Apply these rules to package model classes; see `AGENTS/reference/orm.md` and `DOC/application-developers/core-development/entities-persistence/entities.md#model-class-conventions`.
+- Treat every `packages/{package}/classes/**/*.class.php` file as an ORM model definition. Never create a `Helper` class or place a general-purpose utility class in a package `classes/` directory.
+- Keep model-specific PHP logic in the model's own `.class.php` file, including fields, callbacks, policies, ORM actions, and calculations. Do not move model behavior to a companion helper class; controllers, data providers, views, and translations remain in their dedicated directories.
+- Keep `get...()` methods defined by `Model` public when overriding them, and reserve the `get` prefix for those public `Model` methods.
+- Do not introduce deprecated `cancreate()`, `canread()`, `canupdate()`, `candelete()`, or `canclone()` guards; use operation policies. Policy names such as `can_publish` remain appropriate.
+- Give each policy its own `policy*()` method and write every authorization and business check directly in that handler. Do not call or aggregate other policies or delegate checks to private methods. Repeat shared checks where needed. Declare multiple policies on the action or operation. Use generic technical utilities for tasks such as format conversion.
+- Define a named ORM action for object behavior. Always invoke entity actions through `->do('action_name')` on the target `Collection`, for example with `$self->do('action_name')` or `self::id($id)->do('action_name')`. Do not call a model's own methods directly with `self::...`. Framework `Model` and `Collection` APIs remain available.
+- Override a `do*()` or `policy*()` handler in full. Write any behavior the child still needs directly in its handler and never call the corresponding parent handler. `Model` methods such as `getActions()` and `getPolicies()` can extend inherited declarations.
+- Declare the full argument map explicitly at `create()`, `update()`, and other business calls that accept named values. Reserve array unions, merges, filters, and key transformations for cases where the data actually needs to change.
+- Use `protected static` for newly declared callbacks and handlers: prefix action handlers with `do`, policy handlers with `policy`, and computed field `function` handlers with `calc`. Public `Model` overrides are exceptions.
+- Do not add helper methods to entity classes. Avoid class constants.
+- Inject `$orm` into a callback only when indispensable and only through its method signature; prefer `$self`.
+- When overriding an inherited field, repeat its complete descriptor. Do not construct a partial override with `array_replace()` or another merge against `Parent::getColumns()`.
+- Name policies as boolean predicates whenever possible: `is_...` or `has_...` for states and characteristics, and `can_...` for rights or permitted operations. Keep names business-specific; avoid generic names such as `can_update` or `can_delete`.
+- In model callbacks, prefer the injected `$self` collection, which carries the affected identifiers and current language. Request `$orm`, `$auth`, `$dispatch`, `$context` or other injectable services only when needed.
+- Keep collections as `Collection` objects (which are Iterator and Countable) during processing, including in callbacks and controllers. Use `foreach` or the collection API directly. Use `toArray()` only when the receiving code requires a PHP array.
+- Use the PHP values produced by `DataAdapter::adaptIn()` directly (without casting). Preserve their nullable types and apply explicit conversions at system boundaries when unadapted input needs normalization. See `AGENTS/reference/orm.md` for the effect of ORM projections on relation values.
+- For automatic assignments that belong to activation of an instance, prefer `onafterinstantiate()`. Policies authorize operations and must not perform assignments; computed functions must remain side-effect free.
+- Every `function` declared by a new entry in an overridden `getActions()` map must name a protected static method implemented in that same class.
 
 ## Framework and package boundaries
 
@@ -31,7 +53,7 @@
 
 ## Common anti-patterns
 
-28. Do not add a public helper method for one narrow caller; prefer existing model actions, policies, providers, or local private methods as appropriate.
+28. Avoid converting collections to arrays merely to iterate over them.
 29. Do not put write-side workflows in data providers.
 30. Do not create an HTTP action handler when an inline ORM action, workflow transition, or existing controller is the correct entry point.
 31. Do not call `update()` from computed field logic.

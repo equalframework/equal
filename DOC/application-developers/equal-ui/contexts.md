@@ -153,19 +153,93 @@ This route points directly to a file generation endpoint. It does not use a `con
 }
 ```
 
-#### Example: Fallback context in `on_error`
-Automatically redirects to a list view when the main object is missing or deleted.
+### Handling a missing object in a form view
+
+When a form view receives an empty object collection, its `on_error.missing`
+configuration can define how eQualUI reacts. This commonly occurs when the
+requested object no longer exists or does not match the context domain.
+
+Exactly one action is allowed:
+
+| Property | Type | Behavior |
+| --- | --- | --- |
+| `close` | boolean | When `true`, closes the current context and returns to the previous one. |
+| `close_all` | boolean | When `true`, closes all contexts in the current frame. |
+| `context` | object | Closes all contexts in the current frame, then opens the specified context. |
+| `message` | string | Keeps the form open and displays the value in the form body. The value can be a UI translation key or literal text. |
+
+#### Close the current context
+
 ```json
-"on_error": {
-    "missing": {
-        "context": {
-            "entity": "sale\\pay\\Funding",
-            "view": "list.default",
-            "domain": ["status", "!=", "archived"]
-        },
-        "label": "Funding list"
+{
+    "on_error": {
+        "missing": {
+            "close": true
+        }
     }
 }
 ```
+
+#### Close all contexts in the frame
+
+```json
+{
+    "on_error": {
+        "missing": {
+            "close_all": true
+        }
+    }
+}
+```
+
+#### Open a fallback context
+
+This resets the context stack in the current frame before opening the target
+list view.
+
+```json
+{
+    "on_error": {
+        "missing": {
+            "context": {
+                "entity": "sale\\pay\\Funding",
+                "view": "list.default",
+                "domain": ["status", "!=", "archived"]
+            }
+        }
+    }
+}
+```
+
+#### Display a message
+
+The value can be a UI translation key:
+
+```json
+{
+    "on_error": {
+        "missing": {
+            "message": "SB_VIEW_UNKNOWN_OBJECT"
+        }
+    }
+}
+```
+
+It can also be literal text:
+
+```json
+{
+    "on_error": {
+        "missing": {
+            "message": "This object is no longer available."
+        }
+    }
+}
+```
+
+If `on_error.missing` is absent, empty, or does not contain a valid action,
+eQualUI displays the generic `SB_VIEW_UNKNOWN_OBJECT` message. A configuration
+that defines more than one action is invalid and produces a warning in the
+browser console.
 
 ---

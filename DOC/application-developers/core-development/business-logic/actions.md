@@ -2,7 +2,7 @@
 
 Actions are a convenient way to describe the operations available for a given entity, which can be manually applied to it. Each action can be associated with a series of [policies](../security-access/authorization-overview.md#policies) to automatically restrict its availability based on the context (e.g., user, object, collection).
 
-Actions can be invoked using the `::do($action)` method on any entity [Collection](../entities-persistence/collections/collections-overview.md). If the action is unknown or cannot be performed due to one or more broken policies, an exception is raised.
+Always invoke an entity action with `->do($action)` on the target [Collection](../entities-persistence/collections/collections-overview.md). If the action is unknown or cannot be performed due to one or more broken policies, an exception is raised.
 
 ## Defining Actions
 
@@ -13,16 +13,16 @@ The following example demonstrates how actions are defined for the `Report` enti
 ```php
 <?php
 public static function getActions() {
-    return [
+    return array_merge(parent::getActions(), [
         'init' => [
             'description'   => "Generates the lines of the Report.",
             'policies'      => [],
             'function'      => 'doInit'
         ]
-    ];
+    ]);
 }
 
-public static function doInit($self) {
+protected static function doInit($self) {
     $self->read(['status', 'account_lines_ids' => ['account_id', 'total']]);
     foreach ($self as $id => $report) {
         foreach ($report['account_lines_ids'] as $line_id => $line) {
@@ -35,6 +35,12 @@ public static function doInit($self) {
     }
 }
 ```
+
+When a class extends inherited actions with `array_merge(parent::getActions(), [...])`, every `function` declared by the new entries must name a method implemented in that same class. Use a protected static `doXxx()` method. Keeping the handler local makes the action definition readable and prevents hidden cross-class dispatch.
+
+When overriding an inherited action handler, implement the complete behavior directly in the child. See [overriding action and policy handlers](../entities-persistence/entities.md#overriding-action-and-policy-handlers).
+
+The action receives its target collection in `$self`, including the selected identifiers and current language. Add injectable services such as `$auth`, `$orm`, `$context` or `$dispatch` to the method signature only when they are actually required.
 
 ### Example: Invoking Actions
 

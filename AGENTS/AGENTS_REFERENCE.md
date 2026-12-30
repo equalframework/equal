@@ -47,6 +47,8 @@ Each class:
 - Is located at `classes/{namespace}/Entity.class.php`
 - Defines fields via `getColumns()`
 
+Every `.class.php` file under a package `classes/` directory is an ORM model. Never create a `Helper` or general-purpose utility class there. Keep logic that belongs to a model in that model's own file; separate controllers, data providers, views, and translations continue to use their dedicated directories.
+
 ### Field Types
 
 | Type      | Description                   |
@@ -80,6 +82,8 @@ Each class:
 | `domain`                                            | Filters valid values for relation                   |
 | `dependents`                                        | Triggers refresh of related computed fields         |
 
+When overriding an inherited field, repeat the complete descriptor in the child class. Do not construct a partial override by merging `Parent::getColumns()['field']` with a small patch: the child definition must remain explicit and independent from later parent changes.
+
 ------
 
 ## 🧮 Computed Fields
@@ -103,11 +107,15 @@ The relation type alone does not determine the runtime value. The projection pas
 - with subfields, `many2one` yields a related `Model|null`, while `one2many` and `many2many` yield a `Collection`;
 - `toArray()` recursively converts models and nested collections to PHP arrays.
 
-Keep a `Collection` as a collection and iterate over it by default; do not call `get()` merely to iterate. When a PHP array is actually required, prefer the explicit `toArray()` method. Use PHP array functions only for array values and the ORM collection API only for `Collection` values. Never pass a `Collection` directly to a relational `update()`. Before generating or reviewing code that consumes a relation, read the complete rules and examples in `AGENTS/reference/orm.md`.
+Keep collections as `Collection` objects during processing, including in callbacks and controllers. Iterate with `foreach` or use the collection API directly. Use `toArray()` only when a PHP array is required. Use PHP array functions only for array values and the ORM collection API only for `Collection` values. Never pass a `Collection` directly to a relational `update()`. Before generating or reviewing code that consumes a relation, read the complete rules and examples in `AGENTS/reference/orm.md`.
 
 ------
 
 ## 🚀 Inline Actions on Entities
+
+For all package model method visibility, naming, injection, and call conventions, follow `AGENTS/00-general/INSTRUCTIONS.md` and `AGENTS/reference/orm.md`.
+
+Name policies as boolean predicates whenever possible. Use `is_...` or `has_...` for states and characteristics, and `can_...` for rights or permitted operations. Keep names specific: prefer `can_publish` or `is_in_editable_state` over `publishable`, `editable_state`, or a generic `can_update`.
 
 Defined via `getActions()` inside the entity class:
 
@@ -116,7 +124,7 @@ public static function getActions() {
   return [
     'init' => [
       'description' => 'Initialize report lines.',
-      'policies'    => ['initializable'],
+      'policies'    => ['can_initialize'],
       'function'    => 'doInit'
     ]
   ];
@@ -147,7 +155,7 @@ If the required preconditions cannot be checked before mutation and the operatio
 
 ### ORM Actions and Synchronization Logic
 
-When a model needs to run synchronization logic, prefer exposing it as an ORM action instead of calling a private helper directly.
+Define reusable model synchronization as a named ORM action in `getActions()`.
 
 Recommended pattern:
 
@@ -156,14 +164,14 @@ public static function getActions() {
   return array_merge(parent::getActions(), [
     'sync_primary_lang' => [
       'description' => 'Synchronize the primary language.',
-      'policies'    => ['primary_lang_syncable'],
+      'policies'    => ['can_sync_primary_lang'],
       'function'    => 'doSyncPrimaryLang'
     ]
   ]);
 }
 ```
 
-The `primary_lang_syncable` policy must be declared through `getPolicies()` and must validate all prerequisites of the synchronization before `doSyncPrimaryLang()` is called.
+The `can_sync_primary_lang` policy must be declared through `getPolicies()` and must validate all prerequisites of the synchronization before `doSyncPrimaryLang()` is called.
 
 Implement the logic in a `do*` method:
 
@@ -173,7 +181,9 @@ protected static function doSyncPrimaryLang($self) {
 }
 ```
 
-Trigger the action from hooks by chaining on `$self`:
+Every `function` declared by a new action entry must name a protected static method implemented in the same class. In callbacks and action methods, prefer `$self`, which carries the affected identifiers and current language; request additional injectable services only when needed.
+
+Always invoke entity actions through `->do('action_name')` on the target `Collection`. A hook can use the injected `$self` collection.
 
 ```php
 protected static function onupdateLangId($self) {
@@ -181,28 +191,17 @@ protected static function onupdateLangId($self) {
 }
 ```
 
-Avoid bypassing the ORM action entry point:
-
-```php
-self::syncPrimaryLang($self);
-```
-
 Using ORM actions keeps business operations explicit, reusable, and consistent with the framework's execution model. It also makes synchronization behavior easier to trigger from other workflows, tests, controllers, or future batch operations.
 
-### Avoid Multiplying Public Helpers
+### Model Methods
 
-Do not add public helper methods unless they are clearly required by an existing consumer or a stable cross-entity API.
+Do not add helper methods to entity classes. Avoid class constants.
 
-Avoid adding narrowly scoped helpers such as:
-
-```php
-public static function getUsedLangCodes(...)
-public static function getPrimaryLangCode(...)
-```
+Examples of helper methods include `getUsedLangCodes()` and `getPrimaryLangCode()`.
 
 Prefer keeping business behavior inside model fields, actions, policies, or dedicated data providers depending on how the behavior is consumed.
 
-Unnecessary helpers increase the public API surface and make future refactoring harder. For model synchronization, a named ORM action is usually the better abstraction.
+For object behavior such as synchronization, use a named ORM action and invoke it through the ORM.
 
 ------
 

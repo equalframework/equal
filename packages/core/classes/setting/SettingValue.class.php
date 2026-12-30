@@ -69,7 +69,7 @@ class SettingValue extends Model {
         ];
     }
 
-    public function getUniques(): array {
+    public static function getUniqueKeys(): array {
         return [
             ['setting_id', 'user_id']
         ];

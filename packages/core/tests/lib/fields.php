@@ -21,7 +21,7 @@ $tests = [
                     return $field;
                 },
             'assert'            =>  function($field) use($providers) {
-                    $issues = $providers['validate']->checkConstraints($field, 'd');
+                    $issues = $providers['validate']->validateValue('d', $field);
                     return (isset($issues['invalid_choice']) && $issues['invalid_choice'] == 'Value is not amongst selection choices.');
                 }
         ],
@@ -36,7 +36,7 @@ $tests = [
                     return $field;
                 },
             'assert'            =>  function($field) use($providers) {
-                    $issues = $providers['validate']->checkConstraints($field, 'b');
+                    $issues = $providers['validate']->validateValue('b', $field);
                     return empty($issues);
                 }
         ],
@@ -50,7 +50,7 @@ $tests = [
                     return $field;
                 },
             'assert'            =>  function($field) use($providers) {
-                    $issues = $providers['validate']->checkConstraints($field, 10.5);
+                    $issues = $providers['validate']->validateValue(10.5, $field);
                     return !(empty($issues));
                 }
         ],
@@ -65,7 +65,7 @@ $tests = [
                     return $field;
                 },
             'assert'            =>  function($field) use($providers) {
-                    $issues = $providers['validate']->checkConstraints($field, 3);
+                    $issues = $providers['validate']->validateValue(3, $field);
                     return empty($issues);
                 }
         ],
@@ -80,7 +80,7 @@ $tests = [
                     return $field;
                 },
             'assert'            =>  function($field) use($providers) {
-                    $issues = $providers['validate']->checkConstraints($field, 'b');
+                    $issues = $providers['validate']->validateValue('b', $field);
                     return empty($issues);
                 }
         ],

@@ -383,12 +383,28 @@ class DBManipulator {
     /**
      * Escape a possibly qualified SQL field name.
      *
+     * The ORM marks column references with backticks and uses both `t.id` and `t`.`id`.
+     * Strip that marker before splitting the name. The active driver quotes each part.
+     *
      * @param mixed $field_name Field name using dot notation when qualified.
      * @return string
      */
     protected static final function escapeFieldName($field_name) {
         $parts = explode('.', str_replace('`', '', (string) $field_name));
         return implode('.', array_map(fn($part) => static::escapeIdentifier($part), $parts));
+    }
+
+    /**
+     * Escape a table name used as a SQL identifier.
+     *
+     * By default, the entire name is escaped as a single identifier. Drivers may
+     * override this method to handle qualified table names.
+     *
+     * @param string $table_name Raw table name.
+     * @return string
+     */
+    protected static function escapeTableName($table_name) {
+        return static::escapeIdentifier($table_name);
     }
 
     /**
@@ -421,6 +437,19 @@ class DBManipulator {
     protected static final function normalizeSortDirection($direction) {
         $direction = strtoupper(trim((string) $direction));
         return in_array($direction, ['ASC', 'DESC'], true) ? $direction : 'ASC';
+    }
+
+    /**
+     * Reject operators outside the supported SQL condition syntax.
+     *
+     * @param mixed $operator Condition operator.
+     * @throws \Exception If the operator is invalid.
+     */
+    protected static final function assertValidConditionOperator($operator) {
+        $allowed = ['=', '!=', '<>', '<', '<=', '>', '>=', 'in', 'not in', 'like', 'not like', 'ilike', 'is', 'is not'];
+        if(!is_string($operator) || !in_array(strtolower($operator), $allowed, true)) {
+            throw new \Exception('sql_invalid_parameter', EQ_ERROR_SQL);
+        }
     }
 
     /**
@@ -508,8 +537,7 @@ class DBManipulator {
      */
     public function getCompositeIndexName($columns) {
         $index_name = 'idx_' . implode('_', $columns ?? []);
-        // #todo - use global constant - to adapt depending on DBMS and/or version
-        $MAX_LEN = 64;
+        $MAX_LEN = 63;
         // prevent index name size overflow
         if(strlen($index_name) > $MAX_LEN) {
             $index_name = 'idx_' . md5($index_name);
@@ -570,6 +598,7 @@ class DBManipulator {
     /**
      * Fetch and increment the column of a series of records in a single operation.
      * This method implements FAA instruction (fetch-and-add) in order to read and update a column as an atomic operation.
+     * The SQL drivers reuse the caller's transaction when one is active.
      *
      * @param string           $table      Table name.
      * @param array|int|string $ids        Identifiers of the records to update.
@@ -577,7 +606,7 @@ class DBManipulator {
      * @param int|float        $increment  Value to add, or to subtract when negative.
      * @param string           $id_field   Name of the identifier field (`id` by default).
      * @return mixed Driver-specific query result containing the values before the increment.
-     * @throws \Exception If a transaction is active.
+     * @throws \Exception If the operation fails.
      */
     public function incRecords($table, $ids, $field, $increment, $id_field='id') {
         $this->assertNoActiveTransaction(__METHOD__);
@@ -689,6 +718,17 @@ class DBManipulator {
      * @return string|null SQL query to add an index, or null when the active driver does not implement composite indexes.
      */
     public function getQueryAddCompositeIndex($table_name, $columns) {
+        return null;
+    }
+
+    /**
+     * Generates a SQL query to drop a composite index from a table.
+     *
+     * @param string $table_name The name of the table.
+     * @param string[] $columns Names of the columns included in the composite index.
+     * @return string|null SQL query to drop the index, or null when the active driver does not implement composite indexes.
+     */
+    public function getQueryDropCompositeIndex($table_name, $columns) {
         return null;
     }
 
